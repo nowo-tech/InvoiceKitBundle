@@ -33,6 +33,7 @@ use Psr\Clock\ClockInterface;
 
 use function array_is_list;
 use function array_map;
+use function bin2hex;
 use function count;
 use function hash;
 use function in_array;
@@ -42,6 +43,7 @@ use function is_string;
 use function json_encode;
 use function ksort;
 use function preg_match;
+use function random_bytes;
 use function strlen;
 
 use const JSON_THROW_ON_ERROR;
@@ -198,7 +200,7 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
         $p      = $call->params;
         $b      = $call->body;
         $now    = $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
-        $caller = fn (?Closure $respond = null, bool $claim = false): ApiCaller => new ApiCaller($call, $this->access, $this->store, $now, $hash, $respond, $claim);
+        $caller = fn (?Closure $respond = null, ?string $claim = null): ApiCaller => new ApiCaller($call, $this->access, $this->store, $now, $hash, $respond, $claim);
         $id     = static fn (): string => ApiInput::id($p);
         $tenant = $call->tenant;
 
@@ -249,12 +251,14 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
                 $input   = ApiInput::send($b);
                 $target  = $id();
                 $respond = fn (mixed $r): ?InvoiceApiResult => $r === null ? self::ok(['id' => $target, 'number' => $this->store->invoice($tenant, $target)?->getNumber(), 'recipients' => count($input->recipients), 'mail_ref' => null]) : null;
+                // The key is claimed in the send's first unit, with a nonce of this call, so a concurrent call with it
+                // never mails twice (not even when this call's claim unit is replayed: ZEV-v-L1).
+                $claim = bin2hex(random_bytes(16));
                 try {
-                    // The key is claimed in the send's first unit, so a concurrent call with it never mails twice.
-                    $sent = $this->delivery->as($caller($respond, true))->send($target, $input);
+                    $sent = $this->delivery->as($caller($respond, $claim))->send($target, $input);
                 } catch (UnavailableException $e) {
                     // The mail did not leave: free the key so the same request can be retried.
-                    $this->release($call);
+                    $this->release($call, $claim);
 
                     throw $e;
                 }
@@ -277,13 +281,13 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
     }
 
     /**
-     * Deletes the pending claim of the call's key (the send's mail did not leave).
+     * Deletes this call's pending claim of the key (the send's mail did not leave); another call's claim is kept.
      */
-    private function release(InvoiceApiCall $call): void
+    private function release(InvoiceApiCall $call, string $claim): void
     {
-        $this->runner->write(function () use ($call): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
+        $this->runner->write(function () use ($call, $claim): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $record = $this->store->idempotency($call->tenant, (string) $call->idempotencyKey, $call->operation->value);
-            if ($record instanceof IdempotencyRecord && $record->isPending()) {
+            if ($record instanceof IdempotencyRecord && $record->isClaimedBy($claim)) {
                 $this->store->remove($record); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             }
         });

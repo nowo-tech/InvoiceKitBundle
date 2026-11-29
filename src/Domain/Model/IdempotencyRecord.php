@@ -70,6 +70,15 @@ class IdempotencyRecord
     }
 
     /**
+     * Whether the row is a pending claim stored by the call with this nonce (a send's replayed unit adopts only its own
+     * claim, never another call's).
+     */
+    public function isClaimedBy(string $claim): bool
+    {
+        return $this->isPending() && ($this->response['claim'] ?? null) === $claim;
+    }
+
+    /**
      * Stores the outcome of a claimed key.
      *
      * @param array<string, mixed> $response
