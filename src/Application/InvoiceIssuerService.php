@@ -193,6 +193,10 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 return [$number->value, $invoice->getVersion(), $warnings];
             });
         } catch (DuplicateRowException $e) {
+            if (!$e->numberKey) {
+                // Another key (an API idempotency key of a concurrent call): not a taken number.
+                throw $e;
+            }
             $this->auditTaken($context, $invoiceId, $draft->getSeriesKey());
 
             throw new ConflictException(ConflictException::NUMBER_TAKEN, null, $e, ['reason' => 'series_overlap', 'series' => $draft->getSeriesKey()]);
