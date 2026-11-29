@@ -8,7 +8,8 @@ use DateTimeImmutable;
 
 /**
  * A stored API write outcome (table `<prefix>invoice_idempotency`, REQ-RUNTIME-003 rule 7): per tenant, key and
- * operation, the request hash and the JSON response, kept 24 hours.
+ * operation, the request hash and the JSON response, kept `api.idempotency_hours` (default 24, 1 to 168; the purge
+ * command deletes older rows).
  */
 class IdempotencyRecord
 {

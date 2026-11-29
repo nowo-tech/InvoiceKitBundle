@@ -24,6 +24,7 @@ use Nowo\InvoiceKitBundle\Tests\Fixtures\TestSeriesProvider;
 use Nowo\InvoiceKitBundle\Tests\Integration\Kernel\Host;
 use Nowo\InvoiceKitBundle\Tests\Integration\Kernel\TestKernel;
 use Nowo\TransactionDoctrine\WriteUnit\WriteUnitRetryEvent;
+use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
@@ -126,6 +127,41 @@ final class SendClaimRaceTest extends InvoiceTestCase
         $stored = $other->getConnection()->fetchOne('SELECT response FROM nowo_invoice_idempotency');
         self::assertIsString($stored);
         self::assertSame(['claim' => 'call-a', 'pending' => true], $this->sorted(json_decode($stored, true)));
+    }
+
+    public function testFailedReleaseKeepsTheUnavailableAnswer(): void
+    {
+        [$a, , $send] = $this->twoCalls();
+        // The hand-over fails and so does the release of the claim: the call still answers INV_009, and the claim stays
+        // pending (the same key answers CONFLICT_001 until the purge, never a second mail).
+        $this->state($a)->failMail = true;
+        $broken                    = new class {
+            public bool $done = false;
+
+            public function onFlush(OnFlushEventArgs $args): void
+            {
+                foreach ($args->getObjectManager()->getUnitOfWork()->getScheduledEntityDeletions() as $entity) {
+                    if ($entity instanceof IdempotencyRecord) {
+                        $this->done = true;
+
+                        throw new RuntimeException('The database is gone.');
+                    }
+                }
+            }
+        };
+        $this->manager($a)->getEventManager()->addEventListener(Events::onFlush, $broken);
+        $ops = $this->service($a, InvoiceApiOperationsInterface::class);
+
+        $result = $ops->run($send);
+
+        self::assertTrue($broken->done);
+        self::assertSame(503, $result->status);
+        self::assertSame('INV_009', $this->code($result));
+        $this->state($a)->failMail = false;
+        $retry                     = $ops->run($send);
+        self::assertSame(409, $retry->status);
+        self::assertSame('CONFLICT_001', $this->code($retry));
+        self::assertCount(0, $this->state($a)->mails);
     }
 
     /**

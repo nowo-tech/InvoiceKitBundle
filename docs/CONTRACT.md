@@ -182,7 +182,7 @@ column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the 
 | `<p>invoice_delivery` | the sends (recipients as JSON text plus an NFC, lower-cased match key, actor, mail reference, `redacted_at`) |
 | `<p>invoice_settings` | per-tenant retention years and e-mail template |
 | `<p>invoice_issuer` | the kit-stored issuer (fields JSON, `iban_sealed`, `iban_last4`, payment terms, version) |
-| `<p>invoice_idempotency` | API write outcomes per tenant + key + operation (24 h) |
+| `<p>invoice_idempotency` | API write outcomes per tenant + key + operation (`api.idempotency_hours`) |
 
 No foreign key to host tables (ids only). The exact DDL per platform is in [UPGRADING.md](UPGRADING.md).
 
@@ -345,7 +345,7 @@ which is the API's CSRF rule (the session-authenticated API included).
 operation), `destructive`, `fiscal`), reach (every tenant or a list), token id / name, channel (`api` / `mcp`). Order of
 checks: off / out of reach / gate off / missing ⇒ 404 `ACCESS_001`; grant ⇒ 403 `TOKEN_001`; person ⇒ `ACCESS_002`
 answered with `deny_status`. Writes on an existing invoice need `If-Match: "<version>"` (412 `VERSION_001`); every POST
-needs `Idempotency-Key` (stored 24 h per tenant + key + operation; another body ⇒ 422 `IDEMP_002`).
+needs `Idempotency-Key` (stored `api.idempotency_hours` per tenant + key + operation; another body ⇒ 422 `IDEMP_002`).
 
 | Operation | Tool | Level / ticks |
 |---|---|---|

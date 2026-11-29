@@ -30,6 +30,7 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceFeatureGateInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\StoredPdf;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Psr\Clock\ClockInterface;
+use Throwable;
 
 use function array_is_list;
 use function array_map;
@@ -281,16 +282,23 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
     }
 
     /**
-     * Deletes this call's pending claim of the key (the send's mail did not leave); another call's claim is kept.
+     * Deletes this call's pending claim of the key (the send's mail did not leave); another call's claim is kept. When
+     * the database fails here, the claim stays pending until the purge (`api.idempotency_hours`): the key answers
+     * `CONFLICT_001` meanwhile, never a second mail, and the call still answers its own `INV_009` (the release failure
+     * never replaces it).
      */
     private function release(InvoiceApiCall $call, string $claim): void
     {
-        $this->runner->write(function () use ($call, $claim): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $record = $this->store->idempotency($call->tenant, (string) $call->idempotencyKey, $call->operation->value);
-            if ($record instanceof IdempotencyRecord && $record->isClaimedBy($claim)) {
-                $this->store->remove($record); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
-            }
-        });
+        try {
+            $this->runner->write(function () use ($call, $claim): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
+                $record = $this->store->idempotency($call->tenant, (string) $call->idempotencyKey, $call->operation->value);
+                if ($record instanceof IdempotencyRecord && $record->isClaimedBy($claim)) {
+                    $this->store->remove($record); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
+                }
+            });
+        } catch (Throwable) {
+            // Kept pending (see above): the UnavailableException the caller rethrows is the call's answer.
+        }
     }
 
     /**
