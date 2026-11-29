@@ -14,11 +14,11 @@ use function max;
 use function preg_match;
 use function preg_match_all;
 use function preg_replace_callback;
-use function str_split;
 use function str_pad;
+use function str_split;
 use function strlen;
-use function substr;
 use function strtoupper;
+use function substr;
 
 use const PREG_SET_ORDER;
 use const STR_PAD_LEFT;
@@ -124,10 +124,10 @@ final class NumberFormat
     {
         return (string) preg_replace_callback('/\{(SERIES|YYYY|YY|MM|NUM(?::([0-9]{1,3}))?)\}/', static fn (array $m): string => match ($m[1]) {
             'SERIES' => strtoupper($seriesKey),
-            'YYYY'  => substr($date->value, 0, 4),
-            'YY'    => substr($date->value, 2, 2),
-            'MM'    => substr($date->value, 5, 2),
-            default => $counter ?? str_pad((string) $value, (int) ($m[2] ?? '1'), '0', STR_PAD_LEFT),
+            'YYYY'   => substr($date->value, 0, 4),
+            'YY'     => substr($date->value, 2, 2),
+            'MM'     => substr($date->value, 5, 2),
+            default  => $counter ?? str_pad((string) $value, (int) ($m[2] ?? '1'), '0', STR_PAD_LEFT),
         }, $format);
     }
 
@@ -162,9 +162,9 @@ final class NumberFormat
                 }
             } else {
                 $elements[] = match ($token) {
-                    'YYYY'  => [null, 4, 4],
+                    'YYYY'     => [null, 4, 4],
                     'YY', 'MM' => [null, 2, 2],
-                    default => [null, max(1, (int) ($piece[2] ?? '1')), 20],
+                    default    => [null, max(1, (int) ($piece[2] ?? '1')), 20],
                 };
             }
         }
@@ -178,7 +178,7 @@ final class NumberFormat
      *
      * @param list<array{0: ?string, 1: int, 2: int}> $a
      * @param list<array{0: ?string, 1: int, 2: int}> $b
-     * @param array<string, bool>                      $memo
+     * @param array<string, bool> $memo
      */
     private static function meet(array $a, int $i, int $ci, array $b, int $j, int $cj, array &$memo): bool
     {
@@ -198,8 +198,8 @@ final class NumberFormat
             return $memo[$key] = true;
         }
         if ($i < count($a) && $j < count($b) && $ci < $a[$i][2] && $cj < $b[$j][2]) {
-            $x = $a[$i][0];
-            $y = $b[$j][0];
+            $x          = $a[$i][0];
+            $y          = $b[$j][0];
             $compatible = match (true) {
                 $x === null && $y === null => true,
                 $x === null                => ctype_digit((string) $y),

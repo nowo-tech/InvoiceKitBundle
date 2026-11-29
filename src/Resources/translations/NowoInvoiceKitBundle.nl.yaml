@@ -1,0 +1,347 @@
+# InvoiceKit texts (nl). Keys mirrored in the 7 locales (REQ-I18N-002).
+conflict:
+  INV_001: 'Iemand heeft deze factuur intussen gewijzigd: laad ze opnieuw en probeer het nog eens.'
+  INV_002: Niet mogelijk in de huidige status van de factuur.
+  INV_005: 'Het volgende nummer is al in gebruik door een andere reeks met een overlappend formaat: wijzig het formaat van een van de reeksen.'
+  INV_011: 'De pdf is nog niet klaar: probeer het zo dadelijk opnieuw.'
+  INV_012: 'De instellingen zijn intussen gewijzigd: laad de pagina opnieuw en probeer het nog eens.'
+  INV_013: De reeks heeft al een factuur met een latere datum.
+customer_kind:
+  business: Bedrijf
+  consumer: Consument
+delivery:
+  not_sent: Niet verzonden
+  sent: Verzonden
+draft:
+  currency: Valuta
+  customer_address_line1: Adres
+  customer_city: Plaats
+  customer_country: Land (ISO-code)
+  customer_email: E-mail klant
+  customer_kind: Soort klant
+  customer_name: Naam klant
+  customer_notes: Opmerkingen voor de klant
+  customer_postal_code: Postcode
+  customer_tax_id: Btw-nummer klant
+  due_date: Vervaldatum
+  lines: Regels
+  locale: Taal van het document
+  operation_date: Datum van de handeling
+  payment_terms: Betalingsvoorwaarden
+  rate: Eenheden per euro
+  rate_help: Alleen voor facturen in een andere valuta dan de euro.
+  series: Reeks
+edit:
+  intro: Regels zonder omschrijving worden genegeerd.
+  title: Concept bewerken
+error:
+  currency: Onbekende valuta.
+  customer: 'Controleer de klant: naam, land van twee letters en geldig e-mailadres.'
+  customer_required: De factuur heeft een klant nodig.
+  customer_tax_id_required: Een zakelijke klant heeft een btw-nummer nodig.
+  customer_unknown: De klant is niet beschikbaar.
+  date: Geen geldige datum.
+  discount: De korting is ongeldig (maximaal het regelbedrag).
+  discount_both: Gebruik een percentage of een bedrag, niet beide.
+  document_type: Dit documenttype is nog niet beschikbaar.
+  exemption_code: Een vrijgestelde regel heeft een vrijstellingsgrond nodig.
+  exemption_reason: Een vrijgestelde regel heeft een reden nodig.
+  issuer: Controleer de gegevens van de uitgever (landcode, e-mail, IBAN, BIC).
+  issuer_incomplete: 'Vul eerst de gegevens van de uitgever aan: %fields%.'
+  json: De inhoud is geen geldige JSON.
+  line: Controleer de getallen van deze regel.
+  line_description: Een regel heeft een omschrijving nodig.
+  lines_required: De factuur heeft minstens één regel nodig.
+  locale: Onbekende taal.
+  negative_total: Het totaal mag niet negatief zijn.
+  number_format_chars: Het formaat bevat andere tekens dan letters, cijfers, / . _ -.
+  number_format_counter: Het formaat heeft precies één {NUM} nodig.
+  number_format_month: '{MM} heeft {YYYY} of {YY} nodig.'
+  number_format_padding: '{NUM:n} heeft een breedte van 1 tot 10.'
+  number_format_token: Onbekend token in het formaat.
+  number_format_too_long: De nummers zouden langer zijn dan 60 tekens.
+  on_line: 'Regel %line%: %error%'
+  over_invoicing: 'Hiermee factureert u meer dan het brondocument: bevestig om verder te gaan.'
+  quantity: Het aantal moet groter zijn dan 0.
+  rate: Geen geldige wisselkoers.
+  rate_currency: De koers is voor een andere valuta.
+  recipients: Geef 1 tot 10 geldige e-mailadressen op.
+  reference: Een referentie is één regel tekst.
+  retention_years: De bewaartermijn is 4 tot 30 jaar.
+  sending_unavailable: Verzenden is momenteel niet beschikbaar.
+  series_unknown: Onbekende of niet-beschikbare reeks.
+  subject: Het onderwerp is één regel van maximaal 200 tekens.
+  tax_category: Voorlopig zijn alleen regels met btw of vrijgesteld mogelijk.
+  tax_id_checksum: Het controlecijfer van het btw-nummer klopt niet.
+  tax_id_format: Het formaat van het btw-nummer is ongeldig voor het land.
+  tax_rate: Het btw-tarief ligt tussen 0 en 100.
+  tax_rate_unknown: Dit btw-tarief hoort niet bij de tarieven van het land.
+  text: De tekst is te lang of bevat ongeldige tekens.
+  too_many_lines: Te veel regels.
+  total_too_large: De bedragen zijn te groot.
+  unit_price: De prijs per stuk valt buiten het bereik.
+exemption:
+  E1: E1 · art. 20 LIVA
+  E2: E2 · art. 21 LIVA (uitvoer)
+  E3: E3 · art. 22 LIVA
+  E4: E4 · art. 23–24 LIVA
+  E5: E5 · art. 25 LIVA
+  E6: E6 · overig
+flash:
+  created: Concept aangemaakt.
+  deleted: Concept verwijderd.
+  invalid: Het formulier kon niet worden opgeslagen.
+  issued: Factuur %number% uitgegeven.
+  issued_pdf_pending: Factuur %number% uitgegeven; de pdf wordt binnenkort opgeslagen.
+  saved: Opgeslagen.
+  sent: Factuur %number% verzonden naar %count% ontvanger(s).
+form:
+  cancel: Annuleren
+  save: Opslaan
+issue:
+  confirm_over_invoicing: Ik bevestig dat ik meer factureer dan het brondocument
+  intro: 'Bij uitgifte krijgt de factuur het volgende nummer van de reeks en wordt ze vastgezet: ze kan daarna niet meer worden gewijzigd of verwijderd.'
+  submit: Uitgeven
+  title: Factuur uitgeven
+issuer:
+  field:
+    account_holder: Rekeninghouder
+    address_line1: Adres
+    address_line2: Adres (2)
+    bic: BIC
+    city: Plaats
+    country: Land (ISO-code)
+    default_notes: Standaardopmerkingen
+    email: E-mail
+    iban: IBAN
+    legal_footer: Juridische voettekst
+    legal_name: Juridische naam
+    payment_terms_days: Betalingstermijn (dagen)
+    phone: Telefoon
+    postal_code: Postcode
+    rate: Wisselkoers
+    region: Regio
+    tax_id: Btw-nummer
+    trade_name: Handelsnaam
+  iban_help: Wordt nooit opnieuw getoond; laat leeg om het opgeslagen nummer te behouden.
+lifecycle:
+  cancelled: Geannuleerd
+  converted: Omgezet
+  draft: Concept
+  issued: Uitgegeven
+  rectified_partially: Gedeeltelijk gecorrigeerd
+  voided: Vervallen
+  withdrawn: Ingetrokken
+line:
+  base: Grondslag
+  description: Omschrijving
+  discount: Korting
+  discount_amount: Kortingsbedrag
+  discount_percent: Korting %
+  exemption_code: Vrijstellingsgrond
+  exemption_reason: Reden van vrijstelling
+  no_exemption: Geen
+  quantity: Aantal
+  supply_kind: Goederen of diensten
+  tax: Btw
+  tax_category: Belasting
+  tax_rate: Btw %
+  unit_price: Prijs per stuk
+list:
+  col:
+    customer: Klant
+    delivery: Verzending
+    due_date: Vervaldatum
+    issue_date: Factuurdatum
+    lifecycle: Status
+    number: Nummer
+    payment: Betaling
+    series: Reeks
+    total: Totaal
+  direction:
+    asc: Oudste eerst
+    desc: Nieuwste eerst
+  draft: Concept
+  empty: Geen facturen
+  empty_hint: Maak een concept om te beginnen met factureren.
+  filter:
+    any: Alle
+    currency: Valuta
+    delivery: Verzending
+    direction: Volgorde
+    from: Van
+    lifecycle: Status
+    payment: Betaling
+    per_page: Rijen per pagina
+    q: Zoek nummer of klant
+    series: Reeksen
+    sort: Sorteren op
+    to: Tot
+    type: Type
+  intro: Concepten en uitgegeven facturen van de organisatie.
+  new: Nieuwe factuur
+  open: Openen
+  sort:
+    created_at: Aangemaakt
+    customer: Klant
+    due_date: Vervaldatum
+    issue_date: Factuurdatum
+    number: Nummer
+    total: Totaal
+  title: Facturen
+locale:
+  de: Deutsch
+  en: English
+  es: Español
+  fr: Français
+  it: Italiano
+  nl: Nederlands
+  pt: Português
+mail:
+  body: 'Beste {customer},
+
+
+    In de bijlage vindt u factuur {number} van {total}, te betalen voor {due_date}.
+
+
+    Met vriendelijke groet,
+
+    {issuer}'
+  subject: Factuur {number} van {issuer}
+mention:
+  exempt:
+    E1: Van btw vrijgestelde handeling op grond van artikel 20 van Wet 37/1992.
+    E2: Van btw vrijgestelde uitvoer op grond van artikel 21 van Wet 37/1992.
+    E3: Van btw vrijgestelde handeling op grond van artikel 22 van Wet 37/1992.
+    E4: Van btw vrijgestelde handeling op grond van de artikelen 23 en 24 van Wet 37/1992.
+    E5: Van btw vrijgestelde intracommunautaire levering op grond van artikel 25 van Wet 37/1992.
+    E6: Van btw vrijgestelde handeling.
+  export_goods: Uitvoer van goederen vrijgesteld van btw (artikel 21 van Wet 37/1992).
+  export_services: Diensten niet onderworpen aan Spaanse btw volgens de plaatsbepaling (artikel 69 van Wet 37/1992).
+new:
+  from_source_intro: De regels, valuta en klant worden naar een nieuw concept gekopieerd.
+  from_source_submit: Concept maken
+  from_source_title: Factuur uit een document
+  intro: Een concept krijgt pas een nummer bij uitgifte.
+  title: Nieuwe factuur
+payment:
+  overdue: Achterstallig
+  paid: Betaald
+  partially_paid: Gedeeltelijk betaald
+  refundable: Terug te betalen
+  unpaid: Onbetaald
+pdf:
+  base: Grondslag
+  customer: Klant
+  description: Omschrijving
+  discount: Korting
+  draft: CONCEPT
+  due_date: Vervaldatum
+  heading: Factuur
+  issue_date: Factuurdatum
+  issuer: Uitgever
+  lines: Regels
+  net: Netto
+  operation_date: Datum van de handeling
+  payment: Betaling
+  payment_terms: Betalingsvoorwaarden
+  quantity: Aantal
+  rate: Wisselkoers
+  tax: Btw
+  tax_eur: Btw in EUR
+  tax_group: Belasting
+  tax_rate: Btw
+  title: Factuur %number%
+  total: Totaal
+  unit_price: Prijs per stuk
+  withholding: Inhouding
+pdf_status:
+  failed: Mislukt, wordt opnieuw geprobeerd
+  none: Geen
+  pending: In behandeling
+  removed: Verwijderd na bewaartermijn
+  stored: Opgeslagen
+rate:
+  general: Algemeen
+  reduced: Verlaagd
+  super_reduced: Superverlaagd
+  zero: Nul
+rate_source:
+  ecb: ECB
+  manual: handmatig
+send:
+  body: Bericht
+  intro: De opgeslagen pdf wordt bijgevoegd.
+  locale: Taal van de e-mail
+  recipients: Ontvangers
+  recipients_help: Tot 10 adressen, gescheiden door komma’s.
+  subject: Onderwerp
+  submit: Verzenden
+  title: Factuur verzenden
+settings:
+  complete: 'Niets: klaar om uit te geven'
+  form:
+    invoice_issuer: Gegevens van de uitgever
+    invoice_settings: Bewaartermijn en e-mail
+  intro: De uitgever op elke factuur, de bewaartermijn en het e-mailsjabloon.
+  intro_provider: De uitgever wordt elders in de applicatie beheerd.
+  issuer_iban: IBAN
+  issuer_name: Juridische naam
+  issuer_section: Uitgever
+  issuer_tax_id: Btw-nummer
+  mail_body: Bericht van de e-mail
+  mail_subject: Onderwerp van de e-mail
+  mail_tokens: 'Tokens: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  missing: Ontbreekt om uit te geven
+  retention_years: Bewaartermijn (jaren)
+  retention_years_help: Jaren bewaard na het einde van het jaar van uitgifte (minstens 4).
+  title: Factuurinstellingen
+show:
+  action:
+    delete: Verwijderen
+    edit: Bewerken
+    issue: Uitgeven
+    pdf: Pdf downloaden
+    preview: Pdf-voorbeeld
+    send: Verzenden
+  customer: Naam
+  customer_address: Adres
+  customer_email: E-mail
+  customer_section: Klant
+  customer_tax_id: Btw-nummer
+  delete_confirm: Dit concept verwijderen? Het heeft geen nummer, er ontstaat geen gat.
+  deliveries: Verzendingen
+  delivery: Verzending
+  details: Details
+  draft_title: Conceptfactuur
+  due_date: Vervaldatum
+  group: Belasting
+  groups: Belastingoverzicht
+  internal_notes: Interne notities (nooit afgedrukt)
+  intro: Reeks %series%
+  issue_date: Factuurdatum
+  lifecycle: Status
+  lines: Regels
+  net: Netto
+  no_deliveries: Nog niet verzonden.
+  no_lines: Nog geen regels.
+  number: Nummer
+  payment: Betaling
+  pdf: Document
+  rate: Wisselkoers
+  series: Reeks
+  tax: Btw
+  tax_eur: Btw in EUR
+  total: Totaal
+supply:
+  goods: Goederen
+  services: Diensten
+tax_category:
+  exempt: Vrijgesteld
+  not_subject: Niet onderworpen
+  reverse_charge: Btw verlegd
+  standard: Btw
+type:
+  invoice: Factuur
+  proforma: Proforma
+  rectifying: Creditfactuur

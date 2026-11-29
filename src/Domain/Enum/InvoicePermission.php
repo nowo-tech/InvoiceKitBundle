@@ -9,8 +9,8 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
  */
 enum InvoicePermission: string
 {
-    case View = 'view';
-    case Issue = 'issue';
-    case Manage = 'manage';
+    case View        = 'view';
+    case Issue       = 'issue';
+    case Manage      = 'manage';
     case AmountsView = 'amounts_view';
 }

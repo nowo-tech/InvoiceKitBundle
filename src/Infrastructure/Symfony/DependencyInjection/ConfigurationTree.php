@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Infrastructure\Symfony\DependencyInjection;
 
+use InvalidArgumentException;
 use Nowo\InvoiceKitBundle\Domain\Numbering\NumberFormat;
 use Nowo\InvoiceKitBundle\Domain\Value\Currency;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
-use InvalidArgumentException;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 
 use function array_keys;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Domain\Exception;
 
+use Nowo\InvoiceKitBundle\Domain\Numbering\NumberFormat;
 use RuntimeException;
 use Throwable;
 
@@ -22,7 +23,7 @@ final class ConflictException extends RuntimeException
     /**
      * The rendered number is taken by another scope of the tenant (numbers are unique per tenant across document types
      * and series): two series formats overlap. The counter is rolled back, so the series keeps failing until the host
-     * changes one of the formats ({@see \Nowo\InvoiceKitBundle\Domain\Numbering\NumberFormat::overlaps()});
+     * changes one of the formats ({@see NumberFormat::overlaps()});
      * audited `invoice.number_taken`, details `{reason: series_overlap, series}`.
      */
     public const NUMBER_TAKEN = 'INV_005';

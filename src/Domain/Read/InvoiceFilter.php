@@ -30,11 +30,11 @@ final readonly class InvoiceFilter
     public const MAX_SERIES = 50;
 
     /**
-     * @param list<DocumentType>   $types
-     * @param list<Lifecycle>      $lifecycles
+     * @param list<DocumentType> $types
+     * @param list<Lifecycle> $lifecycles
      * @param list<DeliveryStatus> $deliveries
-     * @param list<PaymentStatus>  $payments
-     * @param list<string>         $seriesKeys
+     * @param list<PaymentStatus> $payments
+     * @param list<string> $seriesKeys
      *
      * @throws InvalidArgumentException too many or malformed series keys, a text over 100 characters
      */

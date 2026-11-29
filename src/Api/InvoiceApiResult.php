@@ -12,7 +12,7 @@ namespace Nowo\InvoiceKitBundle\Api;
 final readonly class InvoiceApiResult
 {
     /**
-     * @param array<string, mixed>  $body
+     * @param array<string, mixed> $body
      * @param array<string, string> $headers
      */
     public function __construct(public int $status, public array $body, public array $headers = [])
@@ -23,7 +23,7 @@ final readonly class InvoiceApiResult
      * A success.
      *
      * @param array<string, mixed>|list<mixed> $data
-     * @param array<string, mixed>|null        $meta
+     * @param array<string, mixed>|null $meta
      */
     public static function ok(array $data, int $status = 200, ?array $meta = null): self
     {
@@ -33,7 +33,7 @@ final readonly class InvoiceApiResult
     /**
      * An error.
      *
-     * @param array<string, mixed>  $details
+     * @param array<string, mixed> $details
      * @param array<string, string> $headers
      */
     public static function error(int $status, string $code, string $message, array $details = [], array $headers = []): self

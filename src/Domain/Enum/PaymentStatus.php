@@ -9,8 +9,8 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
  */
 enum PaymentStatus: string
 {
-    case Unpaid = 'unpaid';
+    case Unpaid        = 'unpaid';
     case PartiallyPaid = 'partially_paid';
-    case Paid = 'paid';
-    case Refundable = 'refundable';
+    case Paid          = 'paid';
+    case Refundable    = 'refundable';
 }

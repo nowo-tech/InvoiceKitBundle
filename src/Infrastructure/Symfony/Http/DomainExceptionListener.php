@@ -46,15 +46,15 @@ final readonly class DomainExceptionListener
         }
         $e      = $event->getThrowable();
         $mapped = match (true) {
-            $e instanceof NotAvailableException                                      => new HttpException(404, 'Not Found', $e),
-            $e instanceof AccessDeniedException                                      => new HttpException($this->denyStatus, $this->denyStatus === 403 ? 'Forbidden' : 'Not Found', $e),
-            $e instanceof RateLimitedException                                       => new HttpException(429, 'Too Many Requests', $e, ['Retry-After' => (string) $e->retryAfter]),
-            $e instanceof ConflictException                                          => new HttpException(409, 'Conflict', $e, $e->retryAfter === null ? [] : ['Retry-After' => (string) $e->retryAfter]),
-            $e instanceof InvoiceLockedException                                     => new HttpException(409, 'Conflict', $e),
+            $e instanceof NotAvailableException                                          => new HttpException(404, 'Not Found', $e),
+            $e instanceof AccessDeniedException                                          => new HttpException($this->denyStatus, $this->denyStatus === 403 ? 'Forbidden' : 'Not Found', $e),
+            $e instanceof RateLimitedException                                           => new HttpException(429, 'Too Many Requests', $e, ['Retry-After' => (string) $e->retryAfter]),
+            $e instanceof ConflictException                                              => new HttpException(409, 'Conflict', $e, $e->retryAfter === null ? [] : ['Retry-After' => (string) $e->retryAfter]),
+            $e instanceof InvoiceLockedException                                         => new HttpException(409, 'Conflict', $e),
             $e instanceof InvalidInputException, $e instanceof IssuerIncompleteException => new HttpException(422, 'Unprocessable Content', $e),
-            $e instanceof UnavailableException                                       => new HttpException(503, 'Service Unavailable', $e),
-            $e instanceof DocumentTamperedException                                  => new HttpException(500, 'Internal Server Error', $e),
-            default                                                                  => null,
+            $e instanceof UnavailableException                                           => new HttpException(503, 'Service Unavailable', $e),
+            $e instanceof DocumentTamperedException                                      => new HttpException(500, 'Internal Server Error', $e),
+            default                                                                      => null,
         };
         if ($mapped instanceof HttpException) {
             $event->setThrowable($mapped);

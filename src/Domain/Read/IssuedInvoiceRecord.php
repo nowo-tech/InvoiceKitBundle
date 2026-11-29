@@ -20,7 +20,7 @@ final readonly class IssuedInvoiceRecord
 {
     /**
      * @param array<string, string|null> $issuer issuer snapshot fields
-     * @param list<TaxGroupTotal>         $groups
+     * @param list<TaxGroupTotal> $groups
      */
     public function __construct(
         public TenantRef $tenant,

@@ -9,7 +9,7 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
  */
 enum DocumentType: string
 {
-    case Invoice = 'invoice';
+    case Invoice    = 'invoice';
     case Rectifying = 'rectifying';
-    case Proforma = 'proforma';
+    case Proforma   = 'proforma';
 }

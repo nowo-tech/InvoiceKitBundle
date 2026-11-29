@@ -9,9 +9,9 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
  */
 enum PdfStatus: string
 {
-    case None = 'none';
+    case None    = 'none';
     case Pending = 'pending';
-    case Stored = 'stored';
-    case Failed = 'failed';
+    case Stored  = 'stored';
+    case Failed  = 'failed';
     case Removed = 'removed';
 }

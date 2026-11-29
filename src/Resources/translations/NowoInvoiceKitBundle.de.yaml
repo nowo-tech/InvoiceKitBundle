@@ -1,0 +1,347 @@
+# InvoiceKit texts (de). Keys mirrored in the 7 locales (REQ-I18N-002).
+conflict:
+  INV_001: 'Jemand hat diese Rechnung inzwischen geändert: Laden Sie sie neu und versuchen Sie es erneut.'
+  INV_002: Im aktuellen Zustand der Rechnung nicht möglich.
+  INV_005: 'Die nächste Nummer wird bereits von einer anderen Serie mit überschneidendem Format verwendet: Ändern Sie das Format einer der Serien.'
+  INV_011: 'Das PDF ist noch nicht bereit: Versuchen Sie es gleich noch einmal.'
+  INV_012: 'Die Einstellungen wurden inzwischen geändert: Laden Sie die Seite neu und versuchen Sie es erneut.'
+  INV_013: Die Serie enthält bereits eine Rechnung mit späterem Datum.
+customer_kind:
+  business: Unternehmen
+  consumer: Verbraucher
+delivery:
+  not_sent: Nicht versendet
+  sent: Versendet
+draft:
+  currency: Währung
+  customer_address_line1: Adresse
+  customer_city: Ort
+  customer_country: Land (ISO-Code)
+  customer_email: E-Mail des Kunden
+  customer_kind: Kundenart
+  customer_name: Kundenname
+  customer_notes: Hinweise für den Kunden
+  customer_postal_code: Postleitzahl
+  customer_tax_id: Steuernummer des Kunden
+  due_date: Fälligkeit
+  lines: Positionen
+  locale: Dokumentsprache
+  operation_date: Leistungsdatum
+  payment_terms: Zahlungsbedingungen
+  rate: Einheiten pro Euro
+  rate_help: Nur für Rechnungen in einer anderen Währung als Euro.
+  series: Serie
+edit:
+  intro: Zeilen ohne Beschreibung werden ignoriert.
+  title: Entwurf bearbeiten
+error:
+  currency: Unbekannte Währung.
+  customer: 'Prüfen Sie den Kunden: Name, zweistelliges Land und gültige E-Mail.'
+  customer_required: Die Rechnung braucht einen Kunden.
+  customer_tax_id_required: Ein Firmenkunde braucht eine Steuernummer.
+  customer_unknown: Der Kunde ist nicht verfügbar.
+  date: Kein gültiges Datum.
+  discount: Der Rabatt ist ungültig (höchstens der Zeilenbetrag).
+  discount_both: Prozent oder Betrag, nicht beides.
+  document_type: Diese Dokumentart ist noch nicht verfügbar.
+  exemption_code: Eine steuerfreie Zeile braucht ihren Befreiungsgrund.
+  exemption_reason: Eine steuerfreie Zeile braucht ihre Begründung.
+  issuer: Prüfen Sie die Daten des Rechnungsstellers (Ländercode, E-Mail, IBAN, BIC).
+  issuer_incomplete: 'Vervollständigen Sie zuerst die Daten des Rechnungsstellers: %fields%.'
+  json: Der Inhalt ist kein gültiges JSON.
+  line: Prüfen Sie die Zahlen dieser Zeile.
+  line_description: Eine Zeile braucht eine Beschreibung.
+  lines_required: Die Rechnung braucht mindestens eine Zeile.
+  locale: Unbekannte Sprache.
+  negative_total: Der Gesamtbetrag darf nicht negativ sein.
+  number_format_chars: Das Format enthält andere Zeichen als Buchstaben, Ziffern, / . _ -.
+  number_format_counter: Das Format braucht genau ein {NUM}.
+  number_format_month: '{MM} braucht {YYYY} oder {YY}.'
+  number_format_padding: '{NUM:n} erlaubt eine Breite von 1 bis 10.'
+  number_format_token: Unbekannter Platzhalter im Format.
+  number_format_too_long: Die Nummern wären länger als 60 Zeichen.
+  on_line: 'Zeile %line%: %error%'
+  over_invoicing: 'Damit wird mehr als das Ursprungsdokument berechnet: bestätigen Sie, um fortzufahren.'
+  quantity: Die Menge muss größer als 0 sein.
+  rate: Kein gültiger Wechselkurs.
+  rate_currency: Der Kurs gilt für eine andere Währung.
+  recipients: Geben Sie 1 bis 10 gültige E-Mail-Adressen an.
+  reference: Eine Referenz ist eine Textzeile.
+  retention_years: Die Aufbewahrung beträgt 4 bis 30 Jahre.
+  sending_unavailable: Der Versand ist derzeit nicht verfügbar.
+  series_unknown: Unbekannte oder nicht verfügbare Serie.
+  subject: Der Betreff ist eine Zeile mit höchstens 200 Zeichen.
+  tax_category: Derzeit sind nur Zeilen mit MwSt. oder steuerfrei möglich.
+  tax_id_checksum: Die Prüfziffer der Steuernummer ist falsch.
+  tax_id_format: Das Format der Steuernummer ist für das Land ungültig.
+  tax_rate: Der MwSt.-Satz liegt zwischen 0 und 100.
+  tax_rate_unknown: Dieser MwSt.-Satz gehört nicht zu den Sätzen des Landes.
+  text: Der Text ist zu lang oder enthält ungültige Zeichen.
+  too_many_lines: Zu viele Zeilen.
+  total_too_large: Die Beträge sind zu groß.
+  unit_price: Der Einzelpreis liegt außerhalb des zulässigen Bereichs.
+exemption:
+  E1: E1 · Art. 20 LIVA
+  E2: E2 · Art. 21 LIVA (Ausfuhr)
+  E3: E3 · Art. 22 LIVA
+  E4: E4 · Art. 23–24 LIVA
+  E5: E5 · Art. 25 LIVA
+  E6: E6 · sonstige
+flash:
+  created: Entwurf angelegt.
+  deleted: Entwurf gelöscht.
+  invalid: Das Formular konnte nicht gespeichert werden.
+  issued: Rechnung %number% ausgestellt.
+  issued_pdf_pending: Rechnung %number% ausgestellt; das PDF wird in Kürze gespeichert.
+  saved: Gespeichert.
+  sent: Rechnung %number% an %count% Empfänger gesendet.
+form:
+  cancel: Abbrechen
+  save: Speichern
+issue:
+  confirm_over_invoicing: Ich bestätige, mehr als das Ursprungsdokument zu berechnen
+  intro: 'Die Ausstellung vergibt die nächste Nummer der Serie und sperrt die Rechnung: Sie kann danach nicht mehr geändert oder gelöscht werden.'
+  submit: Ausstellen
+  title: Rechnung ausstellen
+issuer:
+  field:
+    account_holder: Kontoinhaber
+    address_line1: Adresse
+    address_line2: Adresse (2)
+    bic: BIC
+    city: Ort
+    country: Land (ISO-Code)
+    default_notes: Standardhinweise
+    email: E-Mail
+    iban: IBAN
+    legal_footer: Rechtlicher Fußtext
+    legal_name: Firmenname
+    payment_terms_days: Zahlungsziel (Tage)
+    phone: Telefon
+    postal_code: Postleitzahl
+    rate: Wechselkurs
+    region: Region
+    tax_id: Steuernummer
+    trade_name: Handelsname
+  iban_help: Wird nie wieder angezeigt; leer lassen, um das gespeicherte zu behalten.
+lifecycle:
+  cancelled: Annulliert
+  converted: Umgewandelt
+  draft: Entwurf
+  issued: Ausgestellt
+  rectified_partially: Teilweise korrigiert
+  voided: Storniert
+  withdrawn: Zurückgezogen
+line:
+  base: Netto
+  description: Beschreibung
+  discount: Rabatt
+  discount_amount: Rabattbetrag
+  discount_percent: Rabatt %
+  exemption_code: Befreiungsgrund
+  exemption_reason: Begründung der Befreiung
+  no_exemption: Keiner
+  quantity: Menge
+  supply_kind: Waren oder Dienstleistungen
+  tax: MwSt.
+  tax_category: Steuer
+  tax_rate: MwSt. %
+  unit_price: Einzelpreis
+list:
+  col:
+    customer: Kunde
+    delivery: Versand
+    due_date: Fälligkeit
+    issue_date: Rechnungsdatum
+    lifecycle: Status
+    number: Nummer
+    payment: Zahlung
+    series: Serie
+    total: Gesamt
+  direction:
+    asc: Älteste zuerst
+    desc: Neueste zuerst
+  draft: Entwurf
+  empty: Keine Rechnungen
+  empty_hint: Legen Sie einen Entwurf an, um mit der Rechnungsstellung zu beginnen.
+  filter:
+    any: Alle
+    currency: Währung
+    delivery: Versand
+    direction: Reihenfolge
+    from: Von
+    lifecycle: Status
+    payment: Zahlung
+    per_page: Zeilen pro Seite
+    q: Nummer oder Kunde suchen
+    series: Serien
+    sort: Sortieren nach
+    to: Bis
+    type: Typ
+  intro: Entwürfe und ausgestellte Rechnungen der Organisation.
+  new: Neue Rechnung
+  open: Öffnen
+  sort:
+    created_at: Erstellt
+    customer: Kunde
+    due_date: Fälligkeit
+    issue_date: Rechnungsdatum
+    number: Nummer
+    total: Gesamt
+  title: Rechnungen
+locale:
+  de: Deutsch
+  en: English
+  es: Español
+  fr: Français
+  it: Italiano
+  nl: Nederlands
+  pt: Português
+mail:
+  body: 'Guten Tag {customer},
+
+
+    anbei erhalten Sie die Rechnung {number} über {total}, fällig am {due_date}.
+
+
+    Mit freundlichen Grüßen
+
+    {issuer}'
+  subject: Rechnung {number} von {issuer}
+mention:
+  exempt:
+    E1: Umsatzsteuerfreier Umsatz nach Artikel 20 des Gesetzes 37/1992.
+    E2: Umsatzsteuerfreie Ausfuhr nach Artikel 21 des Gesetzes 37/1992.
+    E3: Umsatzsteuerfreier Umsatz nach Artikel 22 des Gesetzes 37/1992.
+    E4: Umsatzsteuerfreier Umsatz nach den Artikeln 23 und 24 des Gesetzes 37/1992.
+    E5: Steuerfreie innergemeinschaftliche Lieferung nach Artikel 25 des Gesetzes 37/1992.
+    E6: Umsatzsteuerfreier Umsatz.
+  export_goods: Steuerfreie Ausfuhr von Waren (Artikel 21 des Gesetzes 37/1992).
+  export_services: Nicht der spanischen Umsatzsteuer unterliegende Leistungen nach dem Leistungsort (Artikel 69 des Gesetzes 37/1992).
+new:
+  from_source_intro: Positionen, Währung und Kunde werden in einen neuen Entwurf übernommen.
+  from_source_submit: Entwurf anlegen
+  from_source_title: Rechnung aus einem Dokument
+  intro: Ein Entwurf erhält seine Nummer erst bei der Ausstellung.
+  title: Neue Rechnung
+payment:
+  overdue: Überfällig
+  paid: Bezahlt
+  partially_paid: Teilweise bezahlt
+  refundable: Zu erstatten
+  unpaid: Offen
+pdf:
+  base: Netto
+  customer: Kunde
+  description: Beschreibung
+  discount: Rabatt
+  draft: ENTWURF
+  due_date: Fällig am
+  heading: Rechnung
+  issue_date: Rechnungsdatum
+  issuer: Rechnungssteller
+  lines: Positionen
+  net: Netto
+  operation_date: Leistungsdatum
+  payment: Zahlung
+  payment_terms: Zahlungsbedingungen
+  quantity: Menge
+  rate: Wechselkurs
+  tax: MwSt.
+  tax_eur: MwSt. in EUR
+  tax_group: Steuer
+  tax_rate: MwSt.
+  title: Rechnung %number%
+  total: Gesamtbetrag
+  unit_price: Einzelpreis
+  withholding: Einbehalt
+pdf_status:
+  failed: Fehlgeschlagen, wird wiederholt
+  none: Keins
+  pending: Ausstehend
+  removed: Nach Aufbewahrungsfrist entfernt
+  stored: Gespeichert
+rate:
+  general: Regelsatz
+  reduced: Ermäßigt
+  super_reduced: Stark ermäßigt
+  zero: 'Null'
+rate_source:
+  ecb: EZB
+  manual: manuell
+send:
+  body: Nachricht
+  intro: Das gespeicherte PDF wird angehängt.
+  locale: Sprache der E-Mail
+  recipients: Empfänger
+  recipients_help: Bis zu 10 Adressen, durch Kommas getrennt.
+  subject: Betreff
+  submit: Senden
+  title: Rechnung senden
+settings:
+  complete: 'Nichts: bereit zum Ausstellen'
+  form:
+    invoice_issuer: Daten des Rechnungsstellers
+    invoice_settings: Aufbewahrung und E-Mail
+  intro: Der Rechnungssteller auf jeder Rechnung, die Aufbewahrung und die E-Mail-Vorlage.
+  intro_provider: Der Rechnungssteller wird an anderer Stelle der Anwendung verwaltet.
+  issuer_iban: IBAN
+  issuer_name: Firmenname
+  issuer_section: Rechnungssteller
+  issuer_tax_id: Steuernummer
+  mail_body: E-Mail-Text
+  mail_subject: E-Mail-Betreff
+  mail_tokens: 'Platzhalter: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  missing: Fehlt zum Ausstellen
+  retention_years: Aufbewahrung (Jahre)
+  retention_years_help: Jahre nach Ende des Ausstellungsjahres (mindestens 4).
+  title: Rechnungseinstellungen
+show:
+  action:
+    delete: Löschen
+    edit: Bearbeiten
+    issue: Ausstellen
+    pdf: PDF herunterladen
+    preview: PDF-Vorschau
+    send: Senden
+  customer: Name
+  customer_address: Adresse
+  customer_email: E-Mail
+  customer_section: Kunde
+  customer_tax_id: Steuernummer
+  delete_confirm: Diesen Entwurf löschen? Er hat keine Nummer, es entsteht keine Lücke.
+  deliveries: Versand
+  delivery: Versand
+  details: Details
+  draft_title: Rechnungsentwurf
+  due_date: Fälligkeit
+  group: Steuer
+  groups: Steueraufschlüsselung
+  internal_notes: Interne Notizen (werden nie gedruckt)
+  intro: Serie %series%
+  issue_date: Rechnungsdatum
+  lifecycle: Status
+  lines: Positionen
+  net: Netto
+  no_deliveries: Noch nicht versendet.
+  no_lines: Noch keine Positionen.
+  number: Nummer
+  payment: Zahlung
+  pdf: Dokument
+  rate: Wechselkurs
+  series: Serie
+  tax: MwSt.
+  tax_eur: MwSt. in EUR
+  total: Gesamt
+supply:
+  goods: Waren
+  services: Dienstleistungen
+tax_category:
+  exempt: Steuerfrei
+  not_subject: Nicht steuerbar
+  reverse_charge: Steuerschuldnerschaft des Leistungsempfängers
+  standard: MwSt.
+type:
+  invoice: Rechnung
+  proforma: Proforma
+  rectifying: Rechnungskorrektur

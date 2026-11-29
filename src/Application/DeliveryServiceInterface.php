@@ -22,7 +22,7 @@ interface DeliveryServiceInterface
     /**
      * Sends the invoice.
      *
-     * @throws NotAvailableException|AccessDeniedException|InvalidInputException
+     * @throws AccessDeniedException|InvalidInputException|NotAvailableException
      * @throws ConflictException INV_002 not allowed, INV_011 PDF not ready (Retry-After)
      * @throws UnavailableException INV_009 no mail sender, or the hand-over failed
      * @throws RateLimitedException `rate_limits.send`

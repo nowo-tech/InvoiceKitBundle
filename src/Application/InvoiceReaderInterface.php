@@ -31,21 +31,21 @@ interface InvoiceReaderInterface
     /**
      * One page of the list.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      */
     public function list(InvoiceListQuery $query): InvoiceListResult;
 
     /**
      * One invoice.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      */
     public function get(string $invoiceId): InvoiceDetail;
 
     /**
      * The stored PDF, its hash re-checked.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      * @throws ConflictException INV_011 not stored yet, INV_002 a draft
      * @throws DocumentTamperedException the bytes no longer match the hash
      * @throws RateLimitedException
@@ -55,25 +55,25 @@ interface InvoiceReaderInterface
     /**
      * What a source has been invoiced.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      */
     public function sourceLedger(SourceRef $source): SourceLedgerView;
 
     /**
      * The tenant's series of a type with the default flag and the next-number preview.
      *
-     * @return list<SeriesOption>
+     * @throws AccessDeniedException|NotAvailableException
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @return list<SeriesOption>
      */
     public function series(DocumentType $type = DocumentType::Invoice): array;
 
     /**
      * Every series key of the type that has documents, archived ones included (the series filter, D-20261129-24).
      *
-     * @return list<SeriesUsage>
+     * @throws AccessDeniedException|NotAvailableException
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @return list<SeriesUsage>
      */
     public function seriesInUse(DocumentType $type = DocumentType::Invoice): array;
 
@@ -81,7 +81,7 @@ interface InvoiceReaderInterface
      * The invoices of one customer for a 360° panel: counts and statuses need `view` only; the amounts are filled only
      * with `amounts_view`.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      */
     public function counts(CustomerRef $customer): CustomerInvoiceSummary;
 }

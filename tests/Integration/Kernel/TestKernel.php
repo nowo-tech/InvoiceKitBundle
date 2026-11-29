@@ -38,9 +38,9 @@ final class TestKernel extends Kernel
     use MicroKernelTrait;
 
     /**
-     * @param array<string, mixed>                          $bundleConfig `nowo_invoice_kit` configuration
-     * @param Closure(ContainerConfigurator, string): void $configure    host configuration
-     * @param list<string>                                  $routes       route loaders to import
+     * @param array<string, mixed> $bundleConfig `nowo_invoice_kit` configuration
+     * @param Closure(ContainerConfigurator, string): void $configure host configuration
+     * @param list<string> $routes route loaders to import
      */
     public function __construct(private readonly string $id, private readonly array $bundleConfig, private readonly Closure $configure, private readonly array $routes = [], string $env = 'test')
     {

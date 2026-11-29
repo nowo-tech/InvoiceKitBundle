@@ -9,8 +9,8 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
  */
 enum TaxCategory: string
 {
-    case Standard = 'standard';
-    case Exempt = 'exempt';
-    case NotSubject = 'not_subject';
+    case Standard      = 'standard';
+    case Exempt        = 'exempt';
+    case NotSubject    = 'not_subject';
     case ReverseCharge = 'reverse_charge';
 }

@@ -10,5 +10,5 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
 enum DeliveryStatus: string
 {
     case NotSent = 'not_sent';
-    case Sent = 'sent';
+    case Sent    = 'sent';
 }

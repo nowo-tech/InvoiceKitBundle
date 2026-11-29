@@ -9,6 +9,6 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
  */
 enum SupplyKind: string
 {
-    case Goods = 'goods';
+    case Goods    = 'goods';
     case Services = 'services';
 }

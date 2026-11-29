@@ -45,10 +45,11 @@ abstract class KernelTestCase extends TestCase
      * Boots a kernel with every test double wired (`$config` merged over it) and a fresh schema.
      *
      * @param array<string, mixed> $config
-     * @param list<string>         $routes
+     * @param list<string> $routes
      */
     protected function boot(array $config = [], ?Closure $host = null, array $routes = [], bool $schema = true): ContainerInterface
     {
+        /** @var array<string, mixed> $full */
         $full   = array_replace_recursive(['enabled' => true] + TestServices::PORTS, $config);
         $id     = 'k' . hash('xxh128', serialize([$full, $routes, $host === null ? 'standard' : count($this->kernels) . static::class . $this->name()]));
         $kernel = new TestKernel($id, $full, $host ?? Host::standard(), $routes);

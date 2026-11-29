@@ -90,7 +90,7 @@ final readonly class KitSupport
     /**
      * Keeps an audit entry of the call.
      *
-     * @param array<string, bool|int|string|list<string>> $data
+     * @param array<string, bool|int|list<string>|string> $data
      */
     public function audit(Effects $effects, InvoiceContext $context, string $action, ?string $invoiceId, ?string $number = null, array $data = []): void
     {

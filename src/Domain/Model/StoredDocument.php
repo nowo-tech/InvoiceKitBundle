@@ -19,7 +19,7 @@ class StoredDocument
     /**
      * Wires the row.
      *
-     * @param string|resource $content
+     * @param resource|string $content
      */
     public function __construct(
         private string $invoiceId,

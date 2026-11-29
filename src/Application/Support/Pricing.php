@@ -28,9 +28,9 @@ final class Pricing
      *
      * @param list<LineInput> $lines
      *
-     * @return array{0: TaxScenario, 1: list<LineInput>, 2: InvoiceTotals}
-     *
      * @throws InvalidInputException
+     *
+     * @return array{0: TaxScenario, 1: list<LineInput>, 2: InvoiceTotals}
      */
     public static function price(?string $issuerCountry, ?PostalAddress $customer, array $lines, string $currency, int $exponent, ?ExchangeRate $rate): array
     {

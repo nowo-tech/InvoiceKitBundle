@@ -23,7 +23,7 @@ interface InvoiceDraftServiceInterface
     /**
      * A blank draft; its id.
      *
-     * @throws NotAvailableException|AccessDeniedException|InvalidInputException
+     * @throws AccessDeniedException|InvalidInputException|NotAvailableException
      */
     public function createBlank(DraftInput $input): string;
 
@@ -31,14 +31,14 @@ interface InvoiceDraftServiceInterface
      * A draft with the source's lines, currency and customer (overrides applied); its id. Invoicing more than the
      * source is a warning re-checked at issue (Q-IK-22), never a refusal here.
      *
-     * @throws NotAvailableException|AccessDeniedException|InvalidInputException
+     * @throws AccessDeniedException|InvalidInputException|NotAvailableException
      */
     public function createFromSource(SourceRef $source, ?DraftInput $overrides = null): string;
 
     /**
      * Updates a draft at `$expectedVersion`; its new version.
      *
-     * @throws NotAvailableException|AccessDeniedException|InvalidInputException
+     * @throws AccessDeniedException|InvalidInputException|NotAvailableException
      * @throws ConflictException INV_001 stale, INV_002 not a draft
      */
     public function update(string $invoiceId, DraftInput $input, int $expectedVersion): int;
@@ -46,7 +46,7 @@ interface InvoiceDraftServiceInterface
     /**
      * Deletes a draft at `$expectedVersion` (hard delete; no number, no gap).
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      * @throws ConflictException INV_001 stale, INV_002 not a draft
      */
     public function delete(string $invoiceId, int $expectedVersion): void;
@@ -54,14 +54,14 @@ interface InvoiceDraftServiceInterface
     /**
      * The next number of a series (approximate, not reserved); null when the series is unknown.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      */
     public function previewNumber(DocumentType $type, ?string $seriesKey): ?string;
 
     /**
      * The DRAFT-watermarked PDF of a draft (never stored).
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      * @throws RateLimitedException `rate_limits.preview`
      * @throws ConflictException INV_002 not a draft
      */
@@ -70,7 +70,7 @@ interface InvoiceDraftServiceInterface
     /**
      * Changes the internal notes of any invoice (never printed; writable after issue); its new version.
      *
-     * @throws NotAvailableException|AccessDeniedException|InvalidInputException
+     * @throws AccessDeniedException|InvalidInputException|NotAvailableException
      * @throws ConflictException INV_001 stale
      */
     public function changeInternalNotes(string $invoiceId, ?string $notes, int $expectedVersion): int;

@@ -101,10 +101,10 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
         }
         $today = $context->today();
         /** @var Invoice $draft */
-        $draft    = $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId));
-        $customer = $this->customer($context, $draft);
-        $rate     = $this->rate($issuer, $draft, $today);
-        $country  = (string) $issuer->country();
+        $draft     = $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId));
+        $customer  = $this->customer($context, $draft);
+        $rate      = $this->rate($issuer, $draft, $today);
+        $country   = (string) $issuer->country();
         $catalogue = $this->rates->rates($country, $today);
         $sealed    = $issuer->iban === null ? null : $this->box->seal($issuer->iban->value, new SecretContext($context->tenant, DocumentService::SNAPSHOT_IBAN_PURPOSE));
         try {

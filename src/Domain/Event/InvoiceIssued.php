@@ -6,9 +6,9 @@ namespace Nowo\InvoiceKitBundle\Domain\Event;
 
 use DateTimeImmutable;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
-use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
 /**

@@ -9,9 +9,9 @@ namespace Nowo\InvoiceKitBundle\Domain\Enum;
  */
 enum VerifactuStatus: string
 {
-    case Off = 'off';
-    case Chained = 'chained';
+    case Off       = 'off';
+    case Chained   = 'chained';
     case Submitted = 'submitted';
-    case Rejected = 'rejected';
-    case Failed = 'failed';
+    case Rejected  = 'rejected';
+    case Failed    = 'failed';
 }

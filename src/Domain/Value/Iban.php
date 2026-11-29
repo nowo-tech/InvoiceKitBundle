@@ -59,8 +59,8 @@ final readonly class Iban
         $moved     = substr($normal, 4) . substr($normal, 0, 4);
         $remainder = 0;
         for ($i = 0, $n = strlen($moved); $i < $n; ++$i) {
-            $c         = $moved[$i];
-            $digits    = $c >= 'A' ? (string) (ord($c) - 55) : $c;
+            $c      = $moved[$i];
+            $digits = $c >= 'A' ? (string) (ord($c) - 55) : $c;
             for ($j = 0, $d = strlen($digits); $j < $d; ++$j) {
                 $remainder = ($remainder * 10 + (int) $digits[$j]) % 97;
             }

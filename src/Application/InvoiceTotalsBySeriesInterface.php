@@ -19,9 +19,9 @@ interface InvoiceTotalsBySeriesInterface
     /**
      * The totals, ordered by series key.
      *
-     * @return list<InvoiceSeriesTotals>
+     * @throws AccessDeniedException|NotAvailableException
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @return list<InvoiceSeriesTotals>
      */
     public function totals(InvoiceFilter $filter = new InvoiceFilter()): array;
 }

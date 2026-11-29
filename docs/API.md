@@ -63,7 +63,9 @@ reach.
    (404 by default).
 4. Rate limit `rate_limits.api` per token (else per actor) ⇒ 429 `RATE_001` + `Retry-After`; the issue, send and PDF
    buckets apply as on the pages.
-5. Writes: `Content-Type: application/json` (HTTP) else 415 `INPUT_002`; `Idempotency-Key` on every POST else 400
+5. Writes: `Content-Type: application/json` (HTTP) else 415 `INPUT_002`; a replayed outcome carries
+   `Idempotent-Replayed: true` and the body as it stood at the commit (a replayed `invoice.issue` shows the document
+   `pending`, a replayed `invoice.send` no `mail_ref`); `Idempotency-Key` on every POST else 400
    `IDEMP_001` (1 – 128 visible ASCII characters); the outcome is stored 24 h (`api.idempotency_hours`) per tenant + key +
    operation and replayed for the same body; another body ⇒ 422 `IDEMP_002`. `If-Match: "<version>"` on
    `draft.update`, `draft.delete` and `invoice.issue` else 412 `VERSION_001`.
@@ -99,12 +101,12 @@ integers. An invoice:
 | `invoices.list` | `GET /invoices` | `invoice_list` | view + amounts | `type[]`, `lifecycle[]`, `delivery[]`, `payment[]`, `overdue`, `customer` (`type:id`), `series_key` (repeatable, ≤ 50, `^[a-z][a-z0-9_-]{0,31}$`, historic keys allowed), `from`, `to`, `currency`, `source`, `q`, `sort`, `direction`, `page`, `per_page` | invoice rows + meta |
 | `invoice.get` | `GET /invoices/{id}` | `invoice_get` | view + amounts | — | invoice with lines, groups, deliveries |
 | `invoice.pdf` | `GET /invoices/{id}/pdf` | `invoice_pdf_info` | view + amounts | — | HTTP: the PDF bytes (hash re-checked); tool: `{number, sha256, bytes}` |
-| `series.list` | `GET /series` | `invoice_series_list` | view + amounts | `type` | `[{key, label, format, default, next_number}]` + `in_use` |
+| `series.list` | `GET /series` | `invoice_series_list` | view + amounts | `type` | `[{key, label, format, default, next_number}]`, `meta.in_use` (every key with documents) |
 | `series.totals` | `GET /series/totals` | `invoice_series_totals` | view + amounts | the list filters | `[{series_key, series_label, count, per_currency: [{currency, count, net, tax, surcharge, withholding, total}]}]` |
 | `source.ledger` | `GET /sources/{type}/{id}/ledger` | `invoice_source_ledger` | view + amounts | — | `{currency, source_total, issued_total, draft_total, remaining, percent, invoices}` |
 | `draft.create` | `POST /invoices` | `invoice_draft_create` | issue + amounts | `source` (`type:id`) or blank; `customer` (object) or `customer_ref`; `series_key`, `currency`, `locale`, `due_date`, `operation_date`, `payment_terms`, `customer_notes`, `internal_notes`, `rate` (`{per_eur, date}`, stored as manual), `lines[]` | 201 `{id, version}` |
 | `draft.update` | `PATCH /invoices/{id}` | `invoice_draft_update` | issue + amounts | as create (absent fields kept; `lines` replaces the set) | `{id, version}` |
-| `draft.delete` | `DELETE /invoices/{id}` | `invoice_draft_delete` | issue + amounts + destructive | — | 204 / `{deleted: true}` |
+| `draft.delete` | `DELETE /invoices/{id}` | `invoice_draft_delete` | issue + amounts + destructive | — | `{id, deleted: true}` |
 | `invoice.issue` | `POST /invoices/{id}/issue` | `invoice_issue` | issue + amounts + fiscal | `confirm_over_invoicing` | `{id, number, version, pdf, verifactu, warnings}` |
 | `invoice.send` | `POST /invoices/{id}/send` | `invoice_send` | issue + amounts + fiscal | `recipients[]`, `subject`, `body`, `locale` | `{id, number, recipients, mail_ref}` |
 
@@ -124,7 +126,7 @@ discount_percent_e4?, discount?, exemption_code?, exemption_reason?, product_ref
 | `INV_011` | 409 | PDF not ready (`Retry-After`) |
 | `INV_012` | 409 | settings stale |
 | `INV_013` | 409 | issue date earlier than the series' latest (chronology) |
-| `INPUT_001` / `INPUT_002` / `INPUT_003` | 422 / 415 / 404 | invalid input / media type / unknown operation |
+| `INPUT_001` / `INPUT_002` / `INPUT_003` | 422 / 415 / 404 | invalid input (bad JSON included) / media type / unknown operation (reserved: the call takes the enum, an unknown HTTP path is a routing 404) |
 | `IDEMP_001` / `IDEMP_002` | 400 / 422 | missing key / key reused with another body |
 | `VERSION_001` | 412 | missing `If-Match` |
 | `ACCESS_001` / `ACCESS_002` | 404 / deny_status | not found / person denied |

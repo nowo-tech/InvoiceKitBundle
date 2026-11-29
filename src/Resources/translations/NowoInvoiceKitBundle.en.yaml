@@ -1,0 +1,347 @@
+# InvoiceKit texts (en). Keys mirrored in the 7 locales (REQ-I18N-002).
+conflict:
+  INV_001: 'Someone changed this invoice meanwhile: reload it and try again.'
+  INV_002: This is not possible in the invoice’s current state.
+  INV_005: 'The next number is already used by another series with an overlapping format: change the format of one of the series.'
+  INV_011: 'The PDF is not ready yet: try again in a moment.'
+  INV_012: 'The settings changed meanwhile: reload the page and try again.'
+  INV_013: The series already has an invoice issued on a later date.
+customer_kind:
+  business: Business
+  consumer: Consumer
+delivery:
+  not_sent: Not sent
+  sent: Sent
+draft:
+  currency: Currency
+  customer_address_line1: Address
+  customer_city: City
+  customer_country: Country (ISO code)
+  customer_email: Customer e-mail
+  customer_kind: Customer kind
+  customer_name: Customer name
+  customer_notes: Notes for the customer
+  customer_postal_code: Postal code
+  customer_tax_id: Customer tax id
+  due_date: Due date
+  lines: Lines
+  locale: Document language
+  operation_date: Operation date
+  payment_terms: Payment terms
+  rate: Units per euro
+  rate_help: Only for invoices in another currency than the euro.
+  series: Series
+edit:
+  intro: Rows without a description are ignored.
+  title: Edit draft
+error:
+  currency: Unknown currency.
+  customer: 'Check the customer: name, a two-letter country and a valid e-mail.'
+  customer_required: The invoice needs a customer.
+  customer_tax_id_required: A business customer needs a tax id.
+  customer_unknown: The customer is not available.
+  date: Not a valid date.
+  discount: The discount is not valid (at most the line amount).
+  discount_both: Use a percentage or an amount, not both.
+  document_type: This document type is not available yet.
+  exemption_code: An exempt line needs its exemption cause.
+  exemption_reason: An exempt line needs its reason.
+  issuer: Check the issuer data (country code, e-mail, IBAN, BIC).
+  issuer_incomplete: 'Complete the issuer data first: %fields%.'
+  json: The body is not valid JSON.
+  line: Check the numbers of this line.
+  line_description: A line needs a description.
+  lines_required: The invoice needs at least one line.
+  locale: Unknown language.
+  negative_total: The total cannot be negative.
+  number_format_chars: The format has characters other than letters, digits, / . _ -.
+  number_format_counter: The format needs exactly one {NUM}.
+  number_format_month: '{MM} needs {YYYY} or {YY}.'
+  number_format_padding: '{NUM:n} takes a width from 1 to 10.'
+  number_format_token: Unknown token in the format.
+  number_format_too_long: The numbers would be longer than 60 characters.
+  on_line: 'Line %line%: %error%'
+  over_invoicing: 'This invoices more than the source document: confirm to continue.'
+  quantity: The quantity must be greater than 0.
+  rate: Not a valid exchange rate.
+  rate_currency: The rate is for another currency.
+  recipients: Give 1 to 10 valid e-mail addresses.
+  reference: A reference is one line of text.
+  retention_years: Retention is 4 to 30 years.
+  sending_unavailable: Sending is not available right now.
+  series_unknown: Unknown or unavailable series.
+  subject: The subject is one line of up to 200 characters.
+  tax_category: Only VAT or exempt lines are possible for now.
+  tax_id_checksum: The tax id check digit is wrong.
+  tax_id_format: The tax id format is not valid for the country.
+  tax_rate: The VAT rate is between 0 and 100.
+  tax_rate_unknown: This VAT rate is not one of the country’s rates.
+  text: The text is too long or has invalid characters.
+  too_many_lines: Too many lines.
+  total_too_large: The amounts are too large.
+  unit_price: The unit price is out of range.
+exemption:
+  E1: E1 · art. 20 LIVA
+  E2: E2 · art. 21 LIVA (export)
+  E3: E3 · art. 22 LIVA
+  E4: E4 · arts. 23–24 LIVA
+  E5: E5 · art. 25 LIVA
+  E6: E6 · other
+flash:
+  created: Draft created.
+  deleted: Draft deleted.
+  invalid: The form could not be saved.
+  issued: Invoice %number% issued.
+  issued_pdf_pending: Invoice %number% issued; its PDF will be stored shortly.
+  saved: Saved.
+  sent: Invoice %number% sent to %count% recipient(s).
+form:
+  cancel: Cancel
+  save: Save
+issue:
+  confirm_over_invoicing: I confirm invoicing more than the source document
+  intro: 'Issuing assigns the next number of the series and freezes the invoice: it cannot be edited or deleted afterwards.'
+  submit: Issue
+  title: Issue invoice
+issuer:
+  field:
+    account_holder: Account holder
+    address_line1: Address
+    address_line2: Address (2)
+    bic: BIC
+    city: City
+    country: Country (ISO code)
+    default_notes: Default notes
+    email: E-mail
+    iban: IBAN
+    legal_footer: Legal footer
+    legal_name: Legal name
+    payment_terms_days: Payment terms (days)
+    phone: Phone
+    postal_code: Postal code
+    rate: Exchange rate
+    region: Region
+    tax_id: Tax id
+    trade_name: Trade name
+  iban_help: Never shown again; leave empty to keep the stored one.
+lifecycle:
+  cancelled: Cancelled
+  converted: Converted
+  draft: Draft
+  issued: Issued
+  rectified_partially: Partially rectified
+  voided: Voided
+  withdrawn: Withdrawn
+line:
+  base: Base
+  description: Description
+  discount: Discount
+  discount_amount: Discount amount
+  discount_percent: Discount %
+  exemption_code: Exemption cause
+  exemption_reason: Exemption reason
+  no_exemption: None
+  quantity: Quantity
+  supply_kind: Goods or services
+  tax: VAT
+  tax_category: Tax
+  tax_rate: VAT %
+  unit_price: Unit price
+list:
+  col:
+    customer: Customer
+    delivery: Delivery
+    due_date: Due date
+    issue_date: Issue date
+    lifecycle: Status
+    number: Number
+    payment: Payment
+    series: Series
+    total: Total
+  direction:
+    asc: Oldest first
+    desc: Newest first
+  draft: Draft
+  empty: No invoices
+  empty_hint: Create a draft to start invoicing.
+  filter:
+    any: Any
+    currency: Currency
+    delivery: Delivery
+    direction: Order
+    from: From
+    lifecycle: Status
+    payment: Payment
+    per_page: Rows per page
+    q: Search number or customer
+    series: Series
+    sort: Sort by
+    to: To
+    type: Type
+  intro: Drafts and issued invoices of the organization.
+  new: New invoice
+  open: Open
+  sort:
+    created_at: Created
+    customer: Customer
+    due_date: Due date
+    issue_date: Issue date
+    number: Number
+    total: Total
+  title: Invoices
+locale:
+  de: Deutsch
+  en: English
+  es: Español
+  fr: Français
+  it: Italiano
+  nl: Nederlands
+  pt: Português
+mail:
+  body: 'Hello {customer},
+
+
+    Please find attached invoice {number} for {total}, due on {due_date}.
+
+
+    Kind regards,
+
+    {issuer}'
+  subject: Invoice {number} from {issuer}
+mention:
+  exempt:
+    E1: Operation exempt from VAT under article 20 of Law 37/1992.
+    E2: Operation exempt from VAT under article 21 of Law 37/1992 (export).
+    E3: Operation exempt from VAT under article 22 of Law 37/1992.
+    E4: Operation exempt from VAT under articles 23 and 24 of Law 37/1992.
+    E5: Intra-community supply exempt from VAT under article 25 of Law 37/1992.
+    E6: Operation exempt from VAT.
+  export_goods: Export of goods exempt from VAT (article 21 of Law 37/1992).
+  export_services: Services not subject to Spanish VAT by place of supply (article 69 of Law 37/1992).
+new:
+  from_source_intro: Its lines, currency and customer are copied into a new draft.
+  from_source_submit: Create draft
+  from_source_title: Invoice from a document
+  intro: A draft has no number until it is issued.
+  title: New invoice
+payment:
+  overdue: Overdue
+  paid: Paid
+  partially_paid: Partially paid
+  refundable: To refund
+  unpaid: Unpaid
+pdf:
+  base: Base
+  customer: Customer
+  description: Description
+  discount: Discount
+  draft: DRAFT
+  due_date: Due date
+  heading: Invoice
+  issue_date: Issue date
+  issuer: Issuer
+  lines: Lines
+  net: Net
+  operation_date: Operation date
+  payment: Payment
+  payment_terms: Payment terms
+  quantity: Qty
+  rate: Exchange rate
+  tax: VAT
+  tax_eur: VAT in EUR
+  tax_group: Tax
+  tax_rate: VAT
+  title: Invoice %number%
+  total: Total
+  unit_price: Unit price
+  withholding: Withholding
+pdf_status:
+  failed: Failed, retrying
+  none: None
+  pending: Pending
+  removed: Removed after retention
+  stored: Stored
+rate:
+  general: General
+  reduced: Reduced
+  super_reduced: Super-reduced
+  zero: Zero
+rate_source:
+  ecb: ECB
+  manual: typed
+send:
+  body: Message
+  intro: The stored PDF is attached.
+  locale: E-mail language
+  recipients: Recipients
+  recipients_help: Up to 10 addresses separated by commas.
+  subject: Subject
+  submit: Send
+  title: Send invoice
+settings:
+  complete: 'Nothing: ready to issue'
+  form:
+    invoice_issuer: Issuer data
+    invoice_settings: Retention and e-mail
+  intro: The issuer printed on every invoice, retention and the e-mail template.
+  intro_provider: The issuer is managed elsewhere in the application.
+  issuer_iban: IBAN
+  issuer_name: Legal name
+  issuer_section: Issuer
+  issuer_tax_id: Tax id
+  mail_body: E-mail message
+  mail_subject: E-mail subject
+  mail_tokens: 'Tokens: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  missing: Missing to issue
+  retention_years: Retention (years)
+  retention_years_help: Years kept after the end of the year of issue (at least 4).
+  title: Invoicing settings
+show:
+  action:
+    delete: Delete
+    edit: Edit
+    issue: Issue
+    pdf: Download PDF
+    preview: Preview PDF
+    send: Send
+  customer: Name
+  customer_address: Address
+  customer_email: E-mail
+  customer_section: Customer
+  customer_tax_id: Tax id
+  delete_confirm: Delete this draft? It has no number, so no gap is left.
+  deliveries: Sends
+  delivery: Delivery
+  details: Details
+  draft_title: Draft invoice
+  due_date: Due date
+  group: Tax
+  groups: Tax breakdown
+  internal_notes: Internal notes (never printed)
+  intro: Series %series%
+  issue_date: Issue date
+  lifecycle: Status
+  lines: Lines
+  net: Net
+  no_deliveries: Not sent yet.
+  no_lines: No lines yet.
+  number: Number
+  payment: Payment
+  pdf: Document
+  rate: Exchange rate
+  series: Series
+  tax: VAT
+  tax_eur: VAT in EUR
+  total: Total
+supply:
+  goods: Goods
+  services: Services
+tax_category:
+  exempt: Exempt
+  not_subject: Not subject
+  reverse_charge: Reverse charge
+  standard: VAT
+type:
+  invoice: Invoice
+  proforma: Pro-forma
+  rectifying: Rectifying invoice

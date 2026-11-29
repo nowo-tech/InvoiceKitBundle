@@ -36,9 +36,9 @@ final class TypedRef
     /**
      * The type and id of `type:id`.
      *
-     * @return array{0: string, 1: string}
-     *
      * @throws InvalidArgumentException
+     *
+     * @return array{0: string, 1: string}
      */
     public static function split(string $value): array
     {

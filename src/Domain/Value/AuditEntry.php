@@ -16,7 +16,7 @@ use function preg_match;
 final readonly class AuditEntry
 {
     /**
-     * @param array<string, bool|int|string|list<string>> $data counts, codes and field names only
+     * @param array<string, bool|int|list<string>|string> $data counts, codes and field names only
      *
      * @throws InvalidArgumentException a malformed action key
      */

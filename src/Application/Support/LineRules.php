@@ -36,7 +36,7 @@ final class LineRules
      * Checks the lines.
      *
      * @param list<DraftLineInput> $lines
-     * @param list<TaxRateOption>  $catalogue the issuer country's rates (empty: any rate)
+     * @param list<TaxRateOption> $catalogue the issuer country's rates (empty: any rate)
      *
      * @throws InvalidInputException
      */

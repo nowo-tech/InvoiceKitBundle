@@ -1,0 +1,99 @@
+{#
+  One invoice (contract §16): the details and customer sections (ShowPage), then its lines, tax groups, totals, legal
+  mentions, sends and the internal notes form. Descriptions, names and notes are untrusted (printed escaped). Variables:
+  page (ShowPage), detail (InvoiceDetail), lines and groups (formatted rows), notes (FormView or null: no issue
+  permission).
+#}
+{% extends '@NowoUiKit/page/show.html.twig' %}
+
+{% block nowo_ui_show_after %}
+    {%- set _d = 'NowoInvoiceKitBundle' -%}
+    {%- set _b = page.bundle -%}
+    {%- set _v = detail.invoice -%}
+    <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-lines">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            <h2 class="{{ nowo_ui_class('card_title', _b) }}" id="invoice-lines-title">{{ 'show.lines'|trans({}, _d) }}</h2>
+            {% if detail.lines is empty %}
+                <p>{{ 'show.no_lines'|trans({}, _d) }}</p>
+            {% else %}
+            <div class="nowo-invoice-kit-table-scroll" tabindex="0" role="region" aria-labelledby="invoice-lines-title">
+            <table class="{{ nowo_ui_class('table', _b) }}">
+                <thead><tr>
+                    <th scope="col">{{ 'line.description'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'line.quantity'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'line.unit_price'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'line.discount'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'line.tax'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'line.base'|trans({}, _d) }}</th>
+                </tr></thead>
+                <tbody>
+                {% for row in lines %}
+                    <tr data-testid="invoice-line">
+                        <th scope="row">{{ row.description }}{% if row.sku %} <small>{{ row.sku }}</small>{% endif %}</th>
+                        <td>{{ row.quantity }}</td>
+                        <td>{{ row.unit_price }}</td>
+                        <td>{{ row.discount }}</td>
+                        <td>{% if row.exemption %}{{ ('exemption.' ~ row.exemption)|trans({}, _d) }}{% else %}{{ row.rate }} %{% endif %}</td>
+                        <td>{{ row.base }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% if detail.groups is not empty %}
+    <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-groups">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'show.groups'|trans({}, _d) }}</h2>
+            <table class="{{ nowo_ui_class('table', _b) }}">
+                <thead><tr><th scope="col">{{ 'show.group'|trans({}, _d) }}</th><th scope="col">{{ 'line.base'|trans({}, _d) }}</th><th scope="col">{{ 'show.tax'|trans({}, _d) }}</th>{% if detail.taxEurMinor is not null %}<th scope="col">{{ 'show.tax_eur'|trans({}, _d) }}</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for group in groups %}
+                    <tr>
+                        <th scope="row">{{ ('tax_category.' ~ group.category)|trans({}, _d) }} {{ group.code ?? (group.rate ~ ' %') }}</th>
+                        <td>{{ group.base }}</td>
+                        <td>{{ group.tax }}</td>
+                        {% if detail.taxEurMinor is not null %}<td>{{ group.tax_eur }}</td>{% endif %}
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% for mention in detail.mentions %}<p><small>{{ mention }}</small></p>{% endfor %}
+        </div>
+    </section>
+    {% endif %}
+    {% if detail.paymentTerms or detail.customerNotes %}
+    <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-texts">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            {% if detail.paymentTerms %}<h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'draft.payment_terms'|trans({}, _d) }}</h2><p>{{ detail.paymentTerms }}</p>{% endif %}
+            {% if detail.customerNotes %}<h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'draft.customer_notes'|trans({}, _d) }}</h2><p>{{ detail.customerNotes|nl2br }}</p>{% endif %}
+        </div>
+    </section>
+    {% endif %}
+    <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-deliveries">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'show.deliveries'|trans({}, _d) }}</h2>
+            {% if detail.deliveries is empty %}
+                <p>{{ 'show.no_deliveries'|trans({}, _d) }}</p>
+            {% else %}
+                <ul>
+                {% for delivery in detail.deliveries %}
+                    <li>{{ delivery.sentAt|date('Y-m-d H:i') }} UTC · {{ delivery.recipients|join(', ') }}</li>
+                {% endfor %}
+                </ul>
+            {% endif %}
+        </div>
+    </section>
+    {% if notes %}
+        <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-notes">
+            <div class="{{ nowo_ui_class('card_body', _b) }}">
+                {{ form_start(notes) }}
+                {{ form_widget(notes) }}
+                <div class="{{ nowo_ui_class('form_actions', _b) }}"><button type="submit" class="{{ nowo_ui_class('btn_secondary', _b) }}">{{ 'form.save'|trans({}, _d) }}</button></div>
+                {{ form_end(notes) }}
+            </div>
+        </section>
+    {% endif %}
+{% endblock %}

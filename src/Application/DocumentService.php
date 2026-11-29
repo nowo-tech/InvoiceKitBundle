@@ -130,7 +130,7 @@ final readonly class DocumentService
     /**
      * The frozen document of an issued invoice rendered in final mode, or null when there is no renderer or it failed.
      *
-     * @param list<InvoiceLine>     $lines
+     * @param list<InvoiceLine> $lines
      * @param list<InvoiceTaxGroup> $groups
      */
     private function render(TenantRef $tenant, Invoice $invoice, array $lines, array $groups): ?RenderedPdf

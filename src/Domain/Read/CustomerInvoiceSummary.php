@@ -13,9 +13,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 final readonly class CustomerInvoiceSummary
 {
     /**
-     * @param array<string, int>                                         $byLifecycle lifecycle => count
-     * @param array<string, int>                                         $byPayment   payment status => count (issued only)
-     * @param array<string, array{total: int, outstanding: int}>|null $amounts     currency => totals of the issued ones
+     * @param array<string, int> $byLifecycle lifecycle => count
+     * @param array<string, int> $byPayment payment status => count (issued only)
+     * @param array<string, array{total: int, outstanding: int}>|null $amounts currency => totals of the issued ones
      */
     public function __construct(
         public CustomerRef $customer,

@@ -30,9 +30,9 @@ final class DocumentBuilder
     /**
      * The document of an invoice.
      *
-     * @param list<InvoiceLine>   $lines
+     * @param list<InvoiceLine> $lines
      * @param list<TaxGroupTotal> $groups
-     * @param list<string>        $mentions translated mentions (a draft's are computed; an issued invoice's are frozen)
+     * @param list<string> $mentions translated mentions (a draft's are computed; an issued invoice's are frozen)
      */
     public static function build(Invoice $invoice, array $lines, array $groups, IssuerProfile $issuer, ?CustomerSnapshot $customer, string $locale, array $mentions): InvoiceDocument
     {

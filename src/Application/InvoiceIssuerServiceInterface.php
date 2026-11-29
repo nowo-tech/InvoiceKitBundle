@@ -27,7 +27,7 @@ interface InvoiceIssuerServiceInterface
     /**
      * Issues the draft at `$expectedVersion`.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      * @throws IssuerIncompleteException INV_003 (issuer fields, or `rate`)
      * @throws InvalidInputException INV_004 series unavailable, INPUT_001 customer / lines incomplete
      * @throws ConflictException INV_001 stale, INV_002 not a draft, INV_005 number taken (overlapping series formats),

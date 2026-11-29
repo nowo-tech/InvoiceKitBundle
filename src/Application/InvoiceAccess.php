@@ -42,7 +42,7 @@ final readonly class InvoiceAccess
     /**
      * The context of the call holding every permission given.
      *
-     * @throws NotAvailableException|AccessDeniedException
+     * @throws AccessDeniedException|NotAvailableException
      */
     public function context(InvoicePermission ...$permissions): InvoiceContext
     {

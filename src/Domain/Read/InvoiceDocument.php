@@ -17,9 +17,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 final readonly class InvoiceDocument
 {
     /**
-     * @param list<InvoiceDocumentLine>  $lines
+     * @param list<InvoiceDocumentLine> $lines
      * @param list<InvoiceDocumentGroup> $groups
-     * @param list<string>               $mentions translated legal mentions
+     * @param list<string> $mentions translated legal mentions
      */
     public function __construct(
         public string $invoiceId,

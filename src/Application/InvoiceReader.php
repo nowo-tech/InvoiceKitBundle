@@ -24,25 +24,25 @@ use Nowo\InvoiceKitBundle\Domain\Numbering\NumberFormat;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentStoreInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssuerProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
+use Nowo\InvoiceKitBundle\Domain\Read\CustomerInvoiceSummary;
 use Nowo\InvoiceKitBundle\Domain\Read\DeliveryView;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDetail;
+use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceLineView;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListResult;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceSeriesTotals;
-use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
-use Nowo\InvoiceKitBundle\Domain\Read\SeriesCurrencyTotals;
-use Nowo\InvoiceKitBundle\Domain\Read\SeriesUsage;
-use Nowo\InvoiceKitBundle\Domain\Read\CustomerInvoiceSummary;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceView;
+use Nowo\InvoiceKitBundle\Domain\Read\SeriesCurrencyTotals;
 use Nowo\InvoiceKitBundle\Domain\Read\SeriesOption;
+use Nowo\InvoiceKitBundle\Domain\Read\SeriesUsage;
 use Nowo\InvoiceKitBundle\Domain\Read\SourceLedgerView;
 use Nowo\InvoiceKitBundle\Domain\Read\StoredPdf;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\DocumentHash;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
-use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -282,8 +282,8 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         [$rows, $snapshots] = $read;
         $by                 = [];
         foreach ($rows as $row) {
-            $key          = $row['series'];
-            $by[$key]   ??= ['count' => 0, 'currencies' => []];
+            $key = $row['series'];
+            $by[$key] ??= ['count' => 0, 'currencies' => []];
             $by[$key]['count'] += $row['count'];
             $by[$key]['currencies'][] = new SeriesCurrencyTotals($row['currency'], $row['count'], $row['net'], $row['tax'], $row['surcharge'], $row['withholding'], $row['total']);
         }
@@ -311,8 +311,8 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         $count   = 0;
         foreach ($this->kit->runner->read(fn (): array => $this->kit->store->byCustomer($context->tenant, $customer)) as $invoice) {
             ++$count;
-            $view                                  = self::view($invoice, $today);
-            $byLife[$view->lifecycle->value]       = ($byLife[$view->lifecycle->value] ?? 0) + 1;
+            $view                            = self::view($invoice, $today);
+            $byLife[$view->lifecycle->value] = ($byLife[$view->lifecycle->value] ?? 0) + 1;
             if (!$view->lifecycle->isIssued()) {
                 continue;
             }

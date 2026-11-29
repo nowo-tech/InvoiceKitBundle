@@ -21,11 +21,11 @@ use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 final readonly class InvoiceDetail
 {
     /**
-     * @param list<InvoiceLineView>       $lines
-     * @param list<TaxGroupTotal>         $groups
+     * @param list<InvoiceLineView> $lines
+     * @param list<TaxGroupTotal> $groups
      * @param array<string, string|null>|null $issuer issuer snapshot (field => value; `iban` masked)
-     * @param list<string>                $mentions
-     * @param list<DeliveryView>          $deliveries
+     * @param list<string> $mentions
+     * @param list<DeliveryView> $deliveries
      */
     public function __construct(
         public InvoiceView $invoice,

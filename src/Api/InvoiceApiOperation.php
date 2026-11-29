@@ -9,17 +9,17 @@ namespace Nowo\InvoiceKitBundle\Api;
  */
 enum InvoiceApiOperation: string
 {
-    case InvoicesList   = 'invoices.list';
-    case InvoiceGet     = 'invoice.get';
-    case InvoicePdf     = 'invoice.pdf';
-    case SeriesList     = 'series.list';
-    case SeriesTotals   = 'series.totals';
-    case SourceLedger   = 'source.ledger';
-    case DraftCreate    = 'draft.create';
-    case DraftUpdate    = 'draft.update';
-    case DraftDelete    = 'draft.delete';
-    case InvoiceIssue   = 'invoice.issue';
-    case InvoiceSend    = 'invoice.send';
+    case InvoicesList = 'invoices.list';
+    case InvoiceGet   = 'invoice.get';
+    case InvoicePdf   = 'invoice.pdf';
+    case SeriesList   = 'series.list';
+    case SeriesTotals = 'series.totals';
+    case SourceLedger = 'source.ledger';
+    case DraftCreate  = 'draft.create';
+    case DraftUpdate  = 'draft.update';
+    case DraftDelete  = 'draft.delete';
+    case InvoiceIssue = 'invoice.issue';
+    case InvoiceSend  = 'invoice.send';
 
     /**
      * The agent tool name.

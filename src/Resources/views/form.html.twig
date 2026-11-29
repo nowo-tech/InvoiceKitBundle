@@ -1,0 +1,12 @@
+{#
+  A kit form page: UiKit's form scaffold with the form-level errors (domain refusals that belong to no single field:
+  a stale version, an incomplete issuer, a line problem) printed first. Variable: page (FormPage).
+#}
+{% extends '@NowoUiKit/page/form.html.twig' %}
+
+{% block nowo_ui_form_body %}
+    {% if page.form.vars.errors|length > 0 %}
+        <div class="{{ nowo_ui_class('flash_error', page.bundle) }}" role="alert" data-testid="invoice-form-errors">{{ form_errors(page.form) }}</div>
+    {% endif %}
+    {{ parent() }}
+{% endblock %}

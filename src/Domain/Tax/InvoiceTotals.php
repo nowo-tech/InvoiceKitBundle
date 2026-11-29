@@ -11,8 +11,8 @@ namespace Nowo\InvoiceKitBundle\Domain\Tax;
 final readonly class InvoiceTotals
 {
     /**
-     * @param list<int>           $lineBases in line order
-     * @param list<TaxGroupTotal> $groups    ordered by key
+     * @param list<int> $lineBases in line order
+     * @param list<TaxGroupTotal> $groups ordered by key
      */
     public function __construct(
         public array $lineBases,
