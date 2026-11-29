@@ -2062,6 +2062,11 @@ use Symfony\Component\Config\Loader\ParamConfigurator as Param;
  *             rectifying?: scalar|Param|null, // Default: "R{YYYY}-{NUM:5}"
  *             proforma?: scalar|Param|null, // Default: "P{YYYY}-{NUM:5}"
  *         },
+ *         labels?: array{
+ *             invoice?: scalar|Param|null, // Default: "Invoices"
+ *             rectifying?: scalar|Param|null, // Default: "Rectifying invoices"
+ *             proforma?: scalar|Param|null, // Default: "Pro-forma invoices"
+ *         },
  *     },
  *     customers?: array{
  *         provider?: scalar|Param|null, // Service id of an InvoiceCustomerProviderInterface; null = the customer is typed on the draft. // Default: null
