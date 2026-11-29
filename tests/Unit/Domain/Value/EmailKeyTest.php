@@ -56,8 +56,8 @@ final class EmailKeyTest extends TestCase
     public function testTheKeyIsNfcWithoutTheIntlExtension(): void
     {
         // Audit ZEX-I3: `symfony/polyfill-intl-normalizer` is required, so the NFC form never depends on ext-intl. A
-        // child PHP without any extension but the built-in ones (`-n`: no intl) loads the polyfill's Normalizer and
-        // the key function, and must give the same keys as this process.
+        // child PHP without ini file (`-n`: no intl) loads the polyfill's Normalizer and the key function, and must give
+        // the same keys as this process.
         $root = dirname(__DIR__, 4);
         $code = implode('; ', [
             'require ' . var_export($root . '/vendor/symfony/polyfill-intl-normalizer/Normalizer.php', true),
@@ -65,8 +65,16 @@ final class EmailKeyTest extends TestCase
             'require ' . var_export($root . '/src/Domain/Value/Text.php', true),
             'echo json_encode([extension_loaded("intl"), class_exists("Normalizer"), Nowo\\InvoiceKitBundle\\Domain\\Value\\Text::emailKey("JOSE\u{0301}@example.com"), Nowo\\InvoiceKitBundle\\Domain\\Value\\Text::emailKey("A\xFF@example.com")])',
         ]) . ';';
-        exec(escapeshellarg(PHP_BINARY) . ' -n -r ' . escapeshellarg($code) . ' 2>&1', $lines, $exit);
-        $out = implode("\n", $lines);
+        // mbstring is built in (the dev image: the first run) or a shared extension (a CI runner: the second run loads it).
+        $out = '';
+        foreach (['', ' -d extension=mbstring'] as $extension) {
+            exec(escapeshellarg(PHP_BINARY) . ' -n -d display_errors=1' . $extension . ' -r ' . escapeshellarg($code) . ' 2>/dev/null', $lines, $exit);
+            $out   = implode("\n", $lines);
+            $lines = [];
+            if ($exit === 0) {
+                break;
+            }
+        }
 
         self::assertSame(0, $exit, $out);
         self::assertSame([false, true, "jos\u{00E9}@example.com", Text::emailKey("A\xFF@example.com")], json_decode($out, true));
