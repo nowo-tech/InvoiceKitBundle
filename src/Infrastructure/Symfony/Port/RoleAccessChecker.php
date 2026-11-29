@@ -15,6 +15,10 @@ use Throwable;
  * The default access checker (contract §14): a permission is granted when the signed-in user holds any role of its list
  * (`security.access_roles` for view, `issue_roles`, `manage_roles`, `amounts_roles`). Every permission is granted with
  * `security.allow_unauthenticated` (dev / demo only); nothing without SecurityBundle otherwise. Stateless.
+ *
+ * It ignores the `ActorRef` it is given and asks the current request's security token: right for the pages and the
+ * session API; a host whose tools act for another principal (a service token, an agent) configures
+ * `security.access_checker` with a checker that resolves the given actor.
  */
 final readonly class RoleAccessChecker implements InvoiceAccessCheckerInterface
 {

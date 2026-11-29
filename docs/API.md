@@ -49,9 +49,14 @@ from the kit's tenant resolver) and write `InvoiceApiResult` as the response. A 
 and returns the body.
 
 `Nowo\InvoiceKitBundle\Infrastructure\Symfony\Api\InvoiceApiAuthenticatorInterface::authenticate(Request):
-?InvoiceApiPrincipal` (`api.http.authenticator`): default, the signed-in user with a grant from the access checker
-(level from view / issue / manage, `amounts` with amounts_view, `destructive` and `fiscal` with issue), every tenant in
-reach.
+?InvoiceApiPrincipal` (`api.http.authenticator`): default, the signed-in user. A session carries no token, so its grant
+is the full one (level manage, every tick) and every tenant is in reach: step 3 below then checks the person's own
+permissions and answers a missing one with `security.deny_status`, as the pages do.
+
+The default access checker (`RoleAccessChecker`, `security.*_roles`) ignores the `ActorRef` it is given and asks the
+current request's security token. That is right for the session API and the pages. A host whose MCP tools act for
+another principal than the request's user (a service token, an agent) must configure `security.access_checker` with a
+checker that resolves the permissions of the given actor.
 
 **Token levels are the host's to cap.** The kit enforces exactly what the principal's grant says. A host that issues API
 or agent tokens decides which grants a token may carry — for example `view` for reporting tokens, `issue` only together

@@ -66,23 +66,19 @@ final class ApiEdgeTest extends TestCase
     {
         $actors  = $this->createMock(InvoiceActorResolverInterface::class);
         $tenants = $this->createMock(InvoiceTenantResolverInterface::class);
-        $actors->method('current')->willReturnOnConsecutiveCalls(null, new ActorRef('a'), new ActorRef('a'), new ActorRef('a'), new ActorRef('a'), new ActorRef('a'));
+        $actors->method('current')->willReturnOnConsecutiveCalls(new ActorRef('a'), null, new ActorRef('a'));
         $tenants->method('current')->willReturn(new TenantRef('t'));
         $request = new Request();
-        self::assertNull((new SecurityUserInvoiceApiAuthenticator($actors, $tenants, $this->access([])))->authenticate($request));
-        self::assertNull((new SecurityUserInvoiceApiAuthenticator($actors, $tenants, $this->access([])))->authenticate($request));
-        $view = (new SecurityUserInvoiceApiAuthenticator($actors, $tenants, $this->access(['view'])))->authenticate($request);
-        self::assertSame(InvoiceApiLevel::View, $view?->grant->level);
-        self::assertFalse($view->grant->amounts);
-        $issue = (new SecurityUserInvoiceApiAuthenticator($actors, $tenants, $this->access(['view', 'issue', 'amounts_view'])))->authenticate($request);
-        self::assertSame(InvoiceApiLevel::Issue, $issue?->grant->level);
-        self::assertTrue($issue->grant->fiscal && $issue->grant->destructive && $issue->grant->amounts);
-        $manage = (new SecurityUserInvoiceApiAuthenticator($actors, $tenants, $this->access(['manage'])))->authenticate($request);
-        self::assertSame(InvoiceApiLevel::Manage, $manage?->grant->level);
-        self::assertTrue($manage->reach->allows(new TenantRef('x')));
+        // A session has no token: the full grant, so the person's permissions decide (deny_status, never TOKEN_001).
+        $person = (new SecurityUserInvoiceApiAuthenticator($actors, $tenants))->authenticate($request);
+        self::assertNotNull($person);
+        self::assertSame(InvoiceApiLevel::Manage, $person->grant->level);
+        self::assertTrue($person->grant->amounts && $person->grant->fiscal && $person->grant->destructive);
+        self::assertTrue($person->reach->allows(new TenantRef('x')));
+        self::assertNull((new SecurityUserInvoiceApiAuthenticator($actors, $tenants))->authenticate(new Request()));
         $noTenant = $this->createMock(InvoiceTenantResolverInterface::class);
         $noTenant->method('current')->willReturn(null);
-        self::assertNull((new SecurityUserInvoiceApiAuthenticator($actors, $noTenant, $this->access(['view'])))->authenticate($request));
+        self::assertNull((new SecurityUserInvoiceApiAuthenticator($actors, $noTenant))->authenticate($request));
     }
 
     public function testRouteLoader(): void

@@ -25,7 +25,6 @@ use function is_array;
 use function is_string;
 use function json_decode;
 use function preg_match;
-use function str_contains;
 use function str_ends_with;
 use function strtolower;
 use function substr;
@@ -63,7 +62,8 @@ final readonly class InvoiceApiController
         }
         $body = [];
         if (in_array($request->getMethod(), ['POST', 'PATCH'], true)) {
-            if (!str_contains(strtolower((string) $request->headers->get('Content-Type')), 'application/json')) {
+            // The media type itself (parameters such as charset after `;` ignored), never a substring of the header.
+            if (strtolower(trim(explode(';', (string) $request->headers->get('Content-Type'), 2)[0])) !== 'application/json') {
                 return $this->json(InvoiceApiResult::error(415, InvoiceApiCode::MEDIA_TYPE, 'The body must be application/json.'));
             }
             try {

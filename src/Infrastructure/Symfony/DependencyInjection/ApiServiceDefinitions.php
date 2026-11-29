@@ -62,7 +62,7 @@ final class ApiServiceDefinitions
         if (!$c['api']['http']['enabled']) {
             return;
         }
-        $s->set(SecurityUserInvoiceApiAuthenticator::class)->args([service(InvoiceActorResolverInterface::class), service(InvoiceTenantResolverInterface::class), service(InvoiceAccessCheckerInterface::class)]);
+        $s->set(SecurityUserInvoiceApiAuthenticator::class)->args([service(InvoiceActorResolverInterface::class), service(InvoiceTenantResolverInterface::class)]);
         $s->alias(InvoiceApiAuthenticatorInterface::class, $c['api']['http']['authenticator'] ?? SecurityUserInvoiceApiAuthenticator::class);
         $s->set(InvoiceApiController::class)->args([service(InvoiceApiOperations::class), service(InvoiceApiAuthenticatorInterface::class), service(InvoiceTenantResolverInterface::class)])->public()->tag('controller.service_arguments');
         $s->set(InvoiceApiRouteLoader::class)->args([$c['api']['prefix'] . '/invoicing/v1'])->tag('routing.loader');

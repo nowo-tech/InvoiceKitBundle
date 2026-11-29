@@ -22,6 +22,8 @@ final class ApiHttpTest extends ApiTestCase
 
         self::assertSame('INPUT_002', self::dig($this->json($b, 'POST', '/invoices', self::draftBody(), ['Idempotency-Key' => 'k1'], 'text/plain'), 'error', 'code'));
         self::assertSame(415, $b->getResponse()->getStatusCode());
+        self::assertSame('INPUT_002', self::dig($this->json($b, 'POST', '/invoices', self::draftBody(), ['Idempotency-Key' => 'k1'], 'text/plain; x=application/json'), 'error', 'code'));
+        self::assertSame(415, $b->getResponse()->getStatusCode());
         $b->request('POST', self::BASE . '/invoices', [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_IDEMPOTENCY_KEY' => 'k1'], '[1');
         self::assertSame(422, $b->getResponse()->getStatusCode());
         self::assertSame('IDEMP_001', self::dig($this->json($b, 'POST', '/invoices', self::draftBody()), 'error', 'code'));
@@ -95,10 +97,17 @@ final class ApiHttpTest extends ApiTestCase
         self::assertSame(6050, self::dig($ledger, 'data', 'source_total'));
         self::assertSame('ACCESS_001', self::dig($this->json($b, 'GET', '/sources/test.quote/none/ledger'), 'error', 'code'));
 
+        // The default (session) authenticator: a missing permission of the person is answered with deny_status (404),
+        // never with the token answer 403 TOKEN_001 (contract §14).
         $state->grants['amounts_view'] = false;
-        self::assertSame('TOKEN_001', self::dig($this->json($b, 'GET', '/invoices'), 'error', 'code'));
+        self::assertSame('ACCESS_002', self::dig($this->json($b, 'GET', '/invoices'), 'error', 'code'));
+        self::assertSame(404, $b->getResponse()->getStatusCode());
+        $state->grants = ['view' => true, 'issue' => false, 'manage' => false, 'amounts_view' => true];
+        self::assertSame('ACCESS_002', self::dig($this->json($b, 'POST', '/invoices', self::draftBody(), ['Idempotency-Key' => 'v1']), 'error', 'code'));
+        self::assertSame(404, $b->getResponse()->getStatusCode());
         $state->grants = [];
-        self::assertSame('ACCESS_001', self::dig($this->json($b, 'GET', '/invoices'), 'error', 'code'));
+        self::assertSame('ACCESS_002', self::dig($this->json($b, 'GET', '/invoices'), 'error', 'code'));
+        self::assertSame(404, $b->getResponse()->getStatusCode());
         $state->grants = ['view' => true, 'issue' => true, 'manage' => true, 'amounts_view' => true];
         $state->tenant = null;
         self::assertSame('ACCESS_001', self::dig($this->json($b, 'GET', '/invoices'), 'error', 'code'));
@@ -106,6 +115,18 @@ final class ApiHttpTest extends ApiTestCase
         $state->gate   = false;
         $this->json($b, 'GET', '/invoices');
         self::assertSame(404, $b->getResponse()->getStatusCode());
+    }
+
+    public function testDenyStatusAnswersAMissingPermission(): void
+    {
+        $c                      = $this->api(['security' => ['deny_status' => 403]]);
+        $b                      = $this->browser($c);
+        $state                  = $this->state($c);
+        $state->grants['issue'] = false;
+        self::assertSame('ACCESS_002', self::dig($this->json($b, 'POST', '/invoices', self::draftBody(), ['Idempotency-Key' => 'd1']), 'error', 'code'));
+        self::assertSame(403, $b->getResponse()->getStatusCode());
+        $this->json($b, 'GET', '/invoices');
+        self::assertSame(200, $b->getResponse()->getStatusCode());
     }
 
     public function testEmptyBodyIsAnEmptyObject(): void
