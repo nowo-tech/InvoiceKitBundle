@@ -91,6 +91,7 @@ final class InvoiceTest extends TestCase
         self::assertSame(CustomerKind::Consumer, $customer->kind);
         self::assertSame(TaxIdKind::EsCif, $customer->taxId?->kind);
         self::assertSame('Buyer', $invoice->getCustomerName());
+        self::assertSame('b@x.co', $invoice->getCustomerEmailKey());
         self::assertSame('B58818501', $invoice->getCustomerTaxIdKey());
         self::assertSame('2026-11-01', $invoice->getOperationDate()?->value);
         self::assertSame('2026-12-29', $invoice->getDueDate()?->value);
