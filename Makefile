@@ -147,9 +147,7 @@ validate: ensure-up
 igor: ensure-up
 	$(COMPOSE) exec -T $(SERVICE_PHP) composer igor
 # REQ-MAKE-002: sequential chain, ensure-up first.
-release-check:
-	@$(MAKE) ensure-up
-	@$(MAKE) check-no-cursor-coauthor
+release-check: ensure-up check-no-cursor-coauthor
 	@$(MAKE) check-open-prs
 	@$(MAKE) check-no-raw-html-form
 	@$(MAKE) check-twig-extra

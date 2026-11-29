@@ -79,7 +79,7 @@
     "autoload": {"psr-4": {"Nowo\\InvoiceKitBundle\\": "src/"}},
     "autoload-dev": {"psr-4": {"Nowo\\InvoiceKitBundle\\Tests\\": "tests/"}},
     "archive": {
-        "exclude": ["/.coderabbit.yaml", "/.githooks", "/.github", "/demo", "/.php-cs-fixer.dist.php", "/.scripts", "/.scrutinizer.yml", "/Dockerfile", "/Makefile", "/docker-compose.yml", "/deptrac.yaml", "/igor.json", "/phpstan.neon.dist", "/phpunit.xml.dist", "/rector.php", "/tests"]
+        "exclude": ["/.coderabbit.yaml", "/.cursor", "/.cursorignore", "/.dockerignore", "/.specify", "/specs", "/.githooks", "/.github", "/demo", "/.php-cs-fixer.dist.php", "/.scripts", "/.scrutinizer.yml", "/Dockerfile", "/Makefile", "/docker-compose.yml", "/deptrac.yaml", "/igor.json", "/phpstan.neon.dist", "/phpunit.xml.dist", "/rector.php", "/tests"]
     },
     "extra": {"symfony": {"bundle": "Nowo\\InvoiceKitBundle\\NowoInvoiceKitBundle"}},
     "config": {
