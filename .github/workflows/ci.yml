@@ -121,7 +121,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: json, pdo_sqlite, sodium
+          extensions: json, pdo_sqlite, sodium, intl
           coverage: pcov
           tools: composer:v2
 
@@ -291,7 +291,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: json, pdo_sqlite
+          extensions: json, pdo_sqlite, intl
           tools: composer:v2
 
       - name: Install dependencies (locked)
@@ -352,7 +352,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: json, pdo_sqlite, pdo_mysql, pdo_pgsql
+          extensions: json, pdo_sqlite, pdo_mysql, pdo_pgsql, intl
           tools: composer:v2
 
       - name: Install dependencies (locked)
@@ -413,7 +413,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: json, pdo_sqlite, pdo_mysql
+          extensions: json, pdo_sqlite, pdo_mysql, intl
           tools: composer:v2
 
       - name: Install dependencies
@@ -473,7 +473,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: json, pdo_sqlite, sodium
+          extensions: json, pdo_sqlite, sodium, intl
           coverage: pcov
           tools: composer:v2
 

@@ -1,5 +1,30 @@
 # Upgrading
 
+## To 0.1.1
+
+One schema change: `customer_email_key` widens from 254 to 762 characters. The GDPR e-mail key is now NFC-normalised
+(with the intl extension) and then lower-cased, and lower-casing can lengthen an address (`İ` becomes two code
+points), so a 254-character snapshot e-mail could overflow the old column (an error on MySQL in strict mode and on
+PostgreSQL). 762 is 3 × 254, the longest key of an address the kit accepts. Write it in a migration
+(`doctrine:migrations:diff --em=nowo_invoice_kit` generates it from the mapping), or run (prefix `nowo_`):
+
+```sql
+-- MySQL 8.4
+ALTER TABLE nowo_invoice MODIFY customer_email_key VARCHAR(762) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL;
+-- MariaDB 11.4
+ALTER TABLE nowo_invoice MODIFY customer_email_key VARCHAR(762) CHARACTER SET utf8mb4 COLLATE utf8mb4_nopad_bin DEFAULT NULL;
+-- PostgreSQL 16
+ALTER TABLE nowo_invoice ALTER COLUMN customer_email_key TYPE VARCHAR(762);
+-- SQLite: nothing to run (SQLite does not enforce VARCHAR lengths; doctrine:schema:update may rebuild the table)
+```
+
+No data migration: the keys 0.1.0 stored are the lower-cased addresses, the same as the new key for every address
+typed in NFC (nearly all). For the others, export and erasure also look up the plain lower-cased form of each address
+they are given, so a 0.1.0 row is still found with the spelling it was stored with.
+
+Install the intl extension (`ext-intl`, suggested) for the NFC form; without it the key is only lower-cased, as in
+0.1.0.
+
 ## To 0.1.0 (first release)
 
 A new bundle: nothing to migrate from. To install:
@@ -28,7 +53,7 @@ CREATE TABLE nowo_invoice (
   customer_tax_id_kind VARCHAR(8) DEFAULT NULL, customer_country VARCHAR(2) DEFAULT NULL,
   customer_address_line1 VARCHAR(200) DEFAULT NULL, customer_address_line2 VARCHAR(200) DEFAULT NULL,
   customer_postal_code VARCHAR(20) DEFAULT NULL, customer_city VARCHAR(100) DEFAULT NULL, customer_region VARCHAR(100) DEFAULT NULL,
-  customer_email VARCHAR(254) DEFAULT NULL, customer_email_key VARCHAR(254) DEFAULT NULL, customer_locale VARCHAR(5) DEFAULT NULL, customer_kind VARCHAR(8) NOT NULL,
+  customer_email VARCHAR(254) DEFAULT NULL, customer_email_key VARCHAR(762) DEFAULT NULL, customer_locale VARCHAR(5) DEFAULT NULL, customer_kind VARCHAR(8) NOT NULL,
   customer_natural_person TINYINT(1) NOT NULL, customer_equivalence_surcharge TINYINT(1) NOT NULL,
   issuer_snapshot JSON DEFAULT NULL, issuer_iban_sealed VARCHAR(1024) DEFAULT NULL, payment_terms VARCHAR(500) DEFAULT NULL,
   customer_notes LONGTEXT DEFAULT NULL, legal_mentions LONGTEXT DEFAULT NULL, internal_notes LONGTEXT DEFAULT NULL,

@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- API send: a claim unit that is rolled back and replayed (a lock wait or deadlock at its flush) no longer takes
+  another call's claim of the same `Idempotency-Key` as its own, which could mail the customer twice. The pending row
+  carries a random nonce of the call; a row with another nonce is refused before the mail, and the call answers that
+  call's outcome (or `CONFLICT_001` while it is pending). Only the call's own claim is released (audit ZEV-v-L1).
+- API send: when the release of the claim fails after a failed hand-over, the call still answers `INV_009`; the claim
+  stays pending until the purge (audit ZEV-v-I4).
+- Issue: `INV_005` and the `invoice.number_taken` audit are decided by the constraint name (or the SQLite column list)
+  of the driver's message only, never by the duplicated values it also holds, so an `Idempotency-Key` such as
+  `invoice_number_uniq` no longer turns an idempotency collision into `INV_005` (audit ZEV-v-I1).
+- GDPR: the e-mail keys are NFC-normalised (with the intl extension) before lower-casing, so an NFC and an NFD
+  spelling of an address match; export and erasure also probe the plain lower-cased form 0.1.0 stored. The
+  `customer_email_key` column widens from 254 to 762 characters, so a 254-character address whose lower-case form is
+  longer (`İ`) is stored on every engine: see UPGRADING for the ALTER (audit ZEV-v-I2).
+
+### Changed
+
+- `ext-intl` is suggested; the dev image and the CI jobs install it.
+- Docs: CONCURRENCY.md, API.md and CONTRACT.md name `api.idempotency_hours` (default 24, 1 to 168) instead of "24 h"
+  (audit ZEV-v-I4).
+
+### Tests
+
+- Two-connection send races (`SendClaimRaceTest`): a replayed claim unit after another call claimed (every engine), a
+  claim collision (MySQL, MariaDB, PostgreSQL) and a failing release; unit tests of the claim nonce and of the
+  duplicate-key messages with look-alike values (audit ZEV-v-I3).
+
 ## [0.1.0] - 2026-11-29
 
 ### Added

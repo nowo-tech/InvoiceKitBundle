@@ -13,6 +13,7 @@ use Nowo\InvoiceKitBundle\Api\InvoiceApiOperation;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiPrincipal;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiReach;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiResult;
+use Nowo\InvoiceKitBundle\Application\Port\DuplicateRowException;
 use Nowo\InvoiceKitBundle\Application\Port\InvoiceStoreInterface;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord;
@@ -60,6 +61,55 @@ final class ApiEdgeTest extends TestCase
         self::assertCount(2, $added);
         (new ApiCaller($call, $access, $store, new DateTimeImmutable()))->endUnit(null);
         self::assertCount(2, $added);
+    }
+
+    public function testReplayedClaimUnitTakesOnlyItsOwnClaim(): void
+    {
+        // ZEV-v-L1: the send's claim unit, rolled back and replayed, claims again when the key has no row, takes the row
+        // as its own only with its nonce, and refuses another call's claim before the mail.
+        $store   = $this->createMock(InvoiceStoreInterface::class);
+        $added   = [];
+        $current = null;
+        $store->method('add')->willReturnCallback(static function (object $row) use (&$added): void {
+            $added[] = $row;
+        });
+        $store->method('idempotency')->willReturnCallback(static function () use (&$current): ?IdempotencyRecord {
+            return $current;
+        });
+        $call    = new InvoiceApiCall(InvoiceApiOperation::InvoiceSend, new InvoiceApiPrincipal(new ActorRef('bob'), new InvoiceApiGrant(InvoiceApiLevel::Issue, true, true), InvoiceApiReach::everything()), new TenantRef('acme'), ['id' => 'x'], [], 'key-1');
+        $respond = static fn (mixed $r): ?InvoiceApiResult => $r === null ? InvoiceApiResult::ok(['sent' => true]) : null;
+        $caller  = new ApiCaller($call, $this->access([]), $store, new DateTimeImmutable(), 'hash', $respond, 'nonce-a');
+        $caller->beginUnit();
+        $caller->endUnit('mail');
+        self::assertCount(1, $added);
+        $claim = $added[0];
+        self::assertInstanceOf(IdempotencyRecord::class, $claim);
+        self::assertTrue($claim->isClaimedBy('nonce-a'));
+        self::assertFalse($claim->isClaimedBy('nonce-b'));
+        // Rolled back (no row): the replay claims again.
+        $caller->beginUnit();
+        $caller->endUnit('mail');
+        self::assertCount(2, $added);
+        $again = $added[1];
+        self::assertInstanceOf(IdempotencyRecord::class, $again);
+        // Committed (our row): the record unit completes it, nothing is added.
+        $current = $again;
+        $caller->beginUnit();
+        $caller->endUnit(null);
+        self::assertCount(2, $added);
+        self::assertFalse($again->isPending());
+        self::assertFalse($again->isClaimedBy('nonce-a'));
+        $body = $again->getResponse()['body'] ?? null;
+        self::assertIsArray($body);
+        self::assertSame(['sent' => true], $body['data'] ?? null);
+        // Rolled back while another call claimed the key: refused before the mail.
+        $other = new ApiCaller($call, $this->access([]), $store, new DateTimeImmutable(), 'hash', $respond, 'nonce-b');
+        $other->beginUnit();
+        $other->endUnit('mail');
+        self::assertCount(3, $added);
+        $current = new IdempotencyRecord('acme', 'key-1', 'invoice.send', 'hash', ['pending' => true, 'claim' => 'nonce-c'], new DateTimeImmutable());
+        $this->expectException(DuplicateRowException::class);
+        $other->beginUnit();
     }
 
     public function testAuthenticator(): void

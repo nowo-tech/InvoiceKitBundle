@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Domain\Value;
 
 use InvalidArgumentException;
+use Normalizer;
 
+use function class_exists;
+use function is_string;
 use function mb_check_encoding;
 use function mb_strlen;
+use function mb_strtolower;
 use function preg_match;
 use function trim;
 
@@ -19,6 +23,13 @@ use function trim;
  */
 final class Text
 {
+    /**
+     * The longest e-mail key ({@see self::emailKey()}) of an address {@see self::isEmail()} accepts: NFC can turn one
+     * code point into three, and lower-casing can turn one into two (`İ` → `i̇`), never both on the same one, so 3 × 254.
+     * The length of the `customer_email_key` column.
+     */
+    public const EMAIL_KEY_LENGTH = 762;
+
     /**
      * Whether `$value` is one line of 1 to `$max` characters (not blank).
      */
@@ -87,5 +98,26 @@ final class Text
     public static function isEmail(string $value): bool
     {
         return mb_strlen($value, 'UTF-8') <= 254 && preg_match('/\A[^@\s\p{Cc}]{1,64}@[^@\s\p{Cc}.]+(\.[^@\s\p{Cc}.]+)+\z/Du', $value) === 1;
+    }
+
+    /**
+     * The key an e-mail address is compared by (GDPR export and erasure): NFC-normalised when the intl extension is
+     * there (so an NFC and an NFD spelling match), lower-cased with `mb_strtolower`, normalised again (lower-casing can
+     * leave a string that is not NFC). At most {@see self::EMAIL_KEY_LENGTH} characters for an address `isEmail()`
+     * accepts.
+     */
+    public static function emailKey(string $email): string
+    {
+        return self::nfc(mb_strtolower(self::nfc($email), 'UTF-8'));
+    }
+
+    /**
+     * `$value` in NFC, or as is without intl (or when it cannot be normalised: invalid UTF-8).
+     */
+    private static function nfc(string $value): string
+    {
+        $normalised = class_exists(Normalizer::class) ? Normalizer::normalize($value, Normalizer::FORM_C) : false;
+
+        return is_string($normalised) ? $normalised : $value;
     }
 }

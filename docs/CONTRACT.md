@@ -179,10 +179,10 @@ column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the 
 | `<p>invoice_tax_group` | the frozen tax groups of an issued invoice (PK invoice + group key) |
 | `<p>invoice_sequence` | the kit-owned counters, PK `(tenant_id, document_type, series_key, period_key)`, `next_value`, `last_issue_date` (chronology guard) |
 | `<p>invoice_document` | the stored PDFs, insert-only, with SHA-256 |
-| `<p>invoice_delivery` | the sends (recipients as JSON text plus a lower-cased match key, actor, mail reference, `redacted_at`) |
+| `<p>invoice_delivery` | the sends (recipients as JSON text plus an NFC, lower-cased match key, actor, mail reference, `redacted_at`) |
 | `<p>invoice_settings` | per-tenant retention years and e-mail template |
 | `<p>invoice_issuer` | the kit-stored issuer (fields JSON, `iban_sealed`, `iban_last4`, payment terms, version) |
-| `<p>invoice_idempotency` | API write outcomes per tenant + key + operation (24 h) |
+| `<p>invoice_idempotency` | API write outcomes per tenant + key + operation (`api.idempotency_hours`) |
 
 No foreign key to host tables (ids only). The exact DDL per platform is in [UPGRADING.md](UPGRADING.md).
 
@@ -345,7 +345,7 @@ which is the API's CSRF rule (the session-authenticated API included).
 operation), `destructive`, `fiscal`), reach (every tenant or a list), token id / name, channel (`api` / `mcp`). Order of
 checks: off / out of reach / gate off / missing ⇒ 404 `ACCESS_001`; grant ⇒ 403 `TOKEN_001`; person ⇒ `ACCESS_002`
 answered with `deny_status`. Writes on an existing invoice need `If-Match: "<version>"` (412 `VERSION_001`); every POST
-needs `Idempotency-Key` (stored 24 h per tenant + key + operation; another body ⇒ 422 `IDEMP_002`).
+needs `Idempotency-Key` (stored `api.idempotency_hours` per tenant + key + operation; another body ⇒ 422 `IDEMP_002`).
 
 | Operation | Tool | Level / ticks |
 |---|---|---|
@@ -454,8 +454,8 @@ type, source and customer references), `InvoiceDocumentStored` (hash), `InvoiceS
 ## 19. GDPR and retention
 
 Issued invoices are kept for a legal obligation (GDPR art. 6.1.c, erasure exception art. 17.3.b). A subject is matched
-by its customer reference, e-mails (snapshot e-mail and delivery recipients, case-insensitive through the lower-cased
-`customer_email_key` / `recipients_key` columns) or tax ids. `export()` lists its invoices and the deliveries to its
+by its customer reference, e-mails (snapshot e-mail and delivery recipients, case-insensitive and, with the intl extension, NFC-normalised
+through the `customer_email_key` / `recipients_key` columns: NFC, then lower case) or tax ids. `export()` lists its invoices and the deliveries to its
 e-mails (only the subject's own addresses, plus the count of other recipients); `onErasure()` (same matchers) deletes its drafts (typed customers included), forgets
 the customer reference on its issued invoices (the snapshot stays) and redacts its e-mails from the delivery recipients
 (`redacted_at`). `exportActor()` / `onActorErasure()` cover the host's people in `created_by`, `issued_by` and the

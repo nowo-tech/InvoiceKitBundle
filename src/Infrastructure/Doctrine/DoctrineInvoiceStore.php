@@ -35,6 +35,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
+use Nowo\InvoiceKitBundle\Domain\Value\Text;
 
 use function array_filter;
 use function array_map;
@@ -440,13 +441,13 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         $any = [];
         foreach (array_values($emails) as $n => $email) {
             $any[] = "d.recipientsKey LIKE :e{$n} ESCAPE '!'";
-            $qb->setParameter('e' . $n, $this->contains(substr(InvoiceDelivery::encode(InvoiceDelivery::keys([$email])), 2, -2)));
+            $qb->setParameter('e' . $n, $this->contains(substr(InvoiceDelivery::encode([$email]), 2, -2)));
         }
         $rows = $qb->andWhere(implode(' OR ', $any))->orderBy('d.sentAt')->getQuery()->getResult();
         $kept = [];
         foreach ($this->exact($rows, InvoiceDelivery::class, $tenant) as $delivery) {
             foreach ($delivery->getRecipients() as $recipient) {
-                if (in_array(mb_strtolower($recipient), $emails, true)) {
+                if (in_array(Text::emailKey($recipient), $emails, true)) {
                     $kept[] = $delivery;
                     break;
                 }

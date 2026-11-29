@@ -99,12 +99,25 @@ final class RaceBranchesTest extends TestCase
         yield 'mariadb idempotency' => ["Duplicate entry 'default-k-invoice.issue' for key 'PRIMARY'", false];
         yield 'sqlite idempotency' => ['UNIQUE constraint failed: nowo_invoice_idempotency.tenant_id, nowo_invoice_idempotency.idem_key', false];
         yield 'sqlite settings' => ['UNIQUE constraint failed: nowo_invoice_settings.tenant_id', false];
+        // ZEV-v-I1: the duplicated values are never read, only the constraint name (or the SQLite columns).
+        yield 'pdo mysql number' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'default-F1' for key 'nowo_invoice.nowo_invoice_number_uniq'", true];
+        yield 'pdo sqlite number' => ['SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed: nowo_invoice.tenant_id, nowo_invoice.number', true];
+        yield 'pdo postgresql number' => ["SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"nowo_invoice_number_uniq\"\nDETAIL:  Key (tenant_id, number)=(default, F1) already exists.", true];
+        yield 'mysql key named like a number key' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'default-invoice_number_uniq-invoice.issue' for key 'nowo_invoice_idempotency.PRIMARY'", false];
+        yield 'mysql key with a fake key clause' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'default-x' for key 'nowo_invoice_number_uniq-invoice.issue' for key 'PRIMARY'", false];
+        yield 'mysql key with a fake constraint' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'default-duplicate key value violates unique constraint \"nowo_invoice_number_uniq\"-invoice.issue' for key 'PRIMARY'", false];
+        yield 'mariadb key named like a column' => ["Duplicate entry 'default-x-invoice.number-invoice.issue' for key 'PRIMARY'", false];
+        yield 'postgresql key in the detail' => ["SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"nowo_invoice_idempotency_pkey\"\nDETAIL:  Key (tenant_id, idem_key, operation)=(default, invoice_number_uniq, invoice.issue) already exists.", false];
+        yield 'postgresql key with a fake key clause' => ["ERROR:  duplicate key value violates unique constraint \"nowo_invoice_idempotency_pkey\"\nDETAIL:  Key (tenant_id, idem_key, operation)=(default, x' for key 'nowo_invoice_number_uniq, invoice.issue) already exists.", false];
+        yield 'unknown message' => ['x-invoice.number invoice_number_uniq', false];
     }
 
     #[DataProvider('duplicateMessages')]
     public function testDuplicateKeyKind(string $message, bool $numberKey): void
     {
         self::assertSame($numberKey, (new DuplicateRowException(new RuntimeException($message)))->numberKey);
+        // DBAL wraps the driver's exception: its own message (with the query) is not read, the driver's is.
+        self::assertSame($numberKey, (new DuplicateRowException(new RuntimeException('An exception occurred while executing a query: invoice_number_uniq', 0, new RuntimeException($message))))->numberKey);
     }
 
     public function testLockConflictInTheStoreUnitIsCommitted(): void

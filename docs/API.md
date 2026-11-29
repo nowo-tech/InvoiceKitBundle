@@ -76,7 +76,7 @@ anyway) — and builds the `InvoiceApiGrant` accordingly in its authenticator or
 5. Writes: `Content-Type: application/json` (HTTP) else 415 `INPUT_002`; a replayed outcome carries
    `Idempotent-Replayed: true` and the body as it stood at the commit (a replayed `invoice.issue` shows the document
    `pending`, a replayed `invoice.send` no `mail_ref`); `Idempotency-Key` on every POST else 400
-   `IDEMP_001` (1 – 128 visible ASCII characters); the outcome is stored 24 h (`api.idempotency_hours`) per tenant + key +
+   `IDEMP_001` (1 – 128 visible ASCII characters); the outcome is stored `api.idempotency_hours` (default 24, 1 to 168) per tenant + key +
    operation and replayed for the same body; another body ⇒ 422 `IDEMP_002`. `If-Match: "<version>"` on
    `draft.update`, `draft.delete` and `invoice.issue` else 412 `VERSION_001`.
 
