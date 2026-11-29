@@ -36,6 +36,7 @@ edit:
   title: Modifier le brouillon
 error:
   currency: Devise inconnue.
+  currency_lines: 'Renvoyez les lignes pour passer à une devise avec un autre nombre de décimales.'
   customer: 'Vérifiez le client : nom, pays à deux lettres et e-mail valide.'
   customer_required: La facture a besoin d’un client.
   customer_tax_id_required: Un client entreprise doit avoir un numéro fiscal.

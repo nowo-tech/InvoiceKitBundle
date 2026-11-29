@@ -36,6 +36,7 @@ edit:
   title: Editar rascunho
 error:
   currency: Moeda desconhecida.
+  currency_lines: 'Envie de novo as linhas ao mudar para uma moeda com outro número de casas decimais.'
   customer: 'Verifique o cliente: nome, país de duas letras e e-mail válido.'
   customer_required: A fatura precisa de um cliente.
   customer_tax_id_required: Um cliente empresa precisa de NIF.

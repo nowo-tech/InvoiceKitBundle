@@ -237,8 +237,8 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         $today   = $context->today();
         $options = [];
         foreach ($this->series->all($context->tenant, $type) as $i => $series) {
-            $next      = $this->kit->runner->read(fn (): int => $this->kit->store->peekValue($context->tenant, $type, $series->key, NumberFormat::scope($series->format, $today)));
-            $options[] = new SeriesOption($series, $i === 0, NumberFormat::render($series->format, $today, $next));
+            $next      = $this->kit->runner->read(fn (): int => $this->kit->store->peekValue($context->tenant, $type, $series->key, NumberFormat::scope($series->format, $today, $series->key)));
+            $options[] = new SeriesOption($series, $i === 0, NumberFormat::render($series->format, $today, $next, $series->key));
         }
 
         return $options;

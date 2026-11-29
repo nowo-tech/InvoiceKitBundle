@@ -36,6 +36,7 @@ edit:
   title: Edit draft
 error:
   currency: Unknown currency.
+  currency_lines: 'Send the lines again with a currency of another number of decimals.'
   customer: 'Check the customer: name, a two-letter country and a valid e-mail.'
   customer_required: The invoice needs a customer.
   customer_tax_id_required: A business customer needs a tax id.

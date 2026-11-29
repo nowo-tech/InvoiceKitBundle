@@ -29,6 +29,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\SourceLine;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
+use function array_map;
+use function substr;
+
 /**
  * Reads: list filters and sorts, totals by series (D-20261129-24), series in use, customer counts, source ledger, PDF.
  */
@@ -64,6 +67,9 @@ final class ReaderTest extends InvoiceTestCase
         self::assertSame(2, $count(new InvoiceFilter(from: new DateImmutable('2026-11-01'), to: new DateImmutable('2026-11-30'))));
         self::assertSame(1, $count(new InvoiceFilter(currency: 'USD')));
         self::assertSame(1, $count(new InvoiceFilter(text: 'F2026-00002')));
+        // Case-insensitive on every engine (number and customer name).
+        self::assertSame(1, $count(new InvoiceFilter(text: 'f2026-00002')));
+        self::assertGreaterThanOrEqual(1, $count(new InvoiceFilter(text: 'bUYER')));
         self::assertSame(3, $count(new InvoiceFilter(text: '')));
         foreach (InvoiceListQuery::SORTS as $sort) {
             self::assertCount(3, $this->reader()->list(new InvoiceListQuery(new InvoiceFilter(), $sort, 'asc'))->items);
@@ -99,6 +105,20 @@ final class ReaderTest extends InvoiceTestCase
         self::assertSame(121, $this->reader()->sourceLedger($ref)->draftTotalMinor);
         $this->expectException(NotAvailableException::class);
         $this->reader()->sourceLedger(new SourceRef('other', 'x'));
+    }
+
+    public function testNextNumberPreviewOfASeriesTokenFormat(): void
+    {
+        $this->kit();
+        $this->st()->series = [new InvoiceSeries(DocumentType::Invoice, 'pro', 'Professional', '{SERIES}-{YYYY}-{NUM:4}')];
+        $this->issuer();
+        $first = $this->issue($this->draft(new DraftInput(customer: self::customer(), seriesKey: 'pro', lines: [new DraftLineInput('A', 10_000, 100, 210_000)])));
+        self::assertMatchesRegularExpression('/\APRO-\d{4}-0001\z/', $first->number);
+        $next = substr($first->number, 0, -4) . '0002';
+        // The preview peeks the same counter the issue draws (the series key is part of the scope and of the number).
+        self::assertSame($next, $this->reader()->series()[0]->nextNumber);
+        self::assertSame($next, $this->drafts()->previewNumber(DocumentType::Invoice, 'pro'));
+        self::assertSame($next, $this->issue($this->draft(new DraftInput(customer: self::customer(), seriesKey: 'pro', lines: [new DraftLineInput('A', 10_000, 100, 210_000)])))->number);
     }
 
     public function testTotalsBySeriesAndSeriesInUse(): void

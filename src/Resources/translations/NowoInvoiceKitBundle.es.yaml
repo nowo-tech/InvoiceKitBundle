@@ -36,6 +36,7 @@ edit:
   title: Editar borrador
 error:
   currency: Moneda desconocida.
+  currency_lines: 'Envía de nuevo las líneas al cambiar a una moneda con otro número de decimales.'
   customer: 'Revisa el cliente: nombre, país de dos letras y correo válido.'
   customer_required: La factura necesita un cliente.
   customer_tax_id_required: Un cliente empresa necesita NIF.

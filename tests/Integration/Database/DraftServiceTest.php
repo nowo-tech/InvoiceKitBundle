@@ -141,6 +141,29 @@ final class DraftServiceTest extends InvoiceTestCase
         }
     }
 
+    public function testCurrencyOfAnotherExponentNeedsTheLines(): void
+    {
+        $this->kit();
+        $id = $this->draft();
+        try {
+            // EUR 100.00 = 10000 minor units would silently become JPY 10000.
+            $this->drafts()->update($id, new DraftInput(currency: 'JPY', rate: new ExchangeRate(Currency::of('JPY'), 160_000_000, new DateImmutable('2026-11-27'))), $this->version($id));
+            self::fail('422 expected.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(['currency' => 'error.currency_lines'], $e->errors);
+        }
+        self::assertSame(10_000, $this->reader()->get($id)->invoice->netMinor);
+        // The same exponent keeps the lines; another one with the lines sent again is fine.
+        $this->drafts()->update($id, new DraftInput(currency: 'USD', rate: new ExchangeRate(Currency::of('USD'), 1_100_000, new DateImmutable('2026-11-27'))), $this->version($id));
+        $this->drafts()->update($id, new DraftInput(currency: 'JPY', rate: new ExchangeRate(Currency::of('JPY'), 160_000_000, new DateImmutable('2026-11-27')), lines: [new DraftLineInput('Consulting', 10_000, 100, 210_000)]), $this->version($id));
+        self::assertSame('JPY', $this->reader()->get($id)->invoice->currency);
+        self::assertSame(100, $this->reader()->get($id)->invoice->netMinor);
+        // A draft without lines may change freely.
+        $empty = $this->draft(lines: []);
+        $this->drafts()->update($empty, new DraftInput(currency: 'JPY', rate: new ExchangeRate(Currency::of('JPY'), 160_000_000, new DateImmutable('2026-11-27'))), $this->version($empty));
+        self::assertSame('JPY', $this->reader()->get($empty)->invoice->currency);
+    }
+
     public function testFromSourceCopiesLinesAndCustomer(): void
     {
         $this->kit();

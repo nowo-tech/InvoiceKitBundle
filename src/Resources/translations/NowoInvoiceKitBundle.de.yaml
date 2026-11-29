@@ -36,6 +36,7 @@ edit:
   title: Entwurf bearbeiten
 error:
   currency: Unbekannte Währung.
+  currency_lines: 'Senden Sie die Positionen erneut, wenn die Währung eine andere Zahl von Nachkommastellen hat.'
   customer: 'Prüfen Sie den Kunden: Name, zweistelliges Land und gültige E-Mail.'
   customer_required: Die Rechnung braucht einen Kunden.
   customer_tax_id_required: Ein Firmenkunde braucht eine Steuernummer.

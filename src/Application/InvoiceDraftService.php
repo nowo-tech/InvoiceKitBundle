@@ -154,6 +154,10 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
                 $invoice->changeCustomer($input->customerRef, $customer, $context->now);
             }
             $currency = $input->currency === null ? Currency::of($invoice->getCurrency()) : Currency::of($input->currency);
+            if ($input->lines === null && $currency->exponent !== $invoice->getCurrencyExponent() && $this->kit->store->lines($context->tenant, $invoice->getId()) !== []) {
+                // The stored lines are minor units of the old currency: never read them at another exponent.
+                throw InvalidInputException::field('currency', 'error.currency_lines');
+            }
             $invoice->changeHeader(
                 $currency->code,
                 $currency->exponent,
@@ -210,7 +214,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         }
         $today = $context->today();
 
-        return $this->kit->runner->read(fn (): string => NumberFormat::render($series->format, $today, $this->kit->store->peekValue($context->tenant, $type, $series->key, NumberFormat::scope($series->format, $today))));
+        return $this->kit->runner->read(fn (): string => NumberFormat::render($series->format, $today, $this->kit->store->peekValue($context->tenant, $type, $series->key, NumberFormat::scope($series->format, $today, $series->key)), $series->key));
     }
 
     /**

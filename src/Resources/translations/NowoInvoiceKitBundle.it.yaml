@@ -36,6 +36,7 @@ edit:
   title: Modifica bozza
 error:
   currency: Valuta sconosciuta.
+  currency_lines: 'Invia di nuovo le righe passando a una valuta con un altro numero di decimali.'
   customer: 'Controlla il cliente: nome, paese di due lettere ed e-mail valida.'
   customer_required: La fattura richiede un cliente.
   customer_tax_id_required: Un cliente impresa richiede la partita IVA.

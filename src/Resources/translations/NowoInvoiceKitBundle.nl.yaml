@@ -36,6 +36,7 @@ edit:
   title: Concept bewerken
 error:
   currency: Onbekende valuta.
+  currency_lines: 'Stuur de regels opnieuw mee bij een valuta met een ander aantal decimalen.'
   customer: 'Controleer de klant: naam, land van twee letters en geldig e-mailadres.'
   customer_required: De factuur heeft een klant nodig.
   customer_tax_id_required: Een zakelijke klant heeft een btw-nummer nodig.
