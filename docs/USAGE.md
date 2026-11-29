@@ -1,5 +1,14 @@
 # Usage
 
+## Table of contents
+
+- [Services](#services)
+- [Sources](#sources)
+- [Totals by series](#totals-by-series)
+- [Retry documents](#retry-documents)
+- [Override templates](#override-templates)
+- [Override translations](#override-translations)
+
 ## Services
 
 Inject the interfaces (all public):
@@ -53,3 +62,23 @@ series, the count and the totals per currency of the issued documents.
 
 Schedule `bin/console nowo:invoice-kit:documents:render` every few minutes (failed renders, stale pending ones), and
 `nowo:invoice-kit:api:purge-idempotency` daily when the API is on.
+
+## Override templates
+
+The pages and the PDF are Twig templates in the `@NowoInvoiceKit` namespace (REQ-TWIG-001). Override one by copying it
+to the same path under `templates/bundles/NowoInvoiceKitBundle/` in your application:
+
+| Template | Used by |
+| --- | --- |
+| `invoice/show.html.twig` | the invoice page |
+| `form.html.twig` | the draft editor, issue, send and filter forms |
+| `settings.html.twig` | the settings page (issuer, retention, e-mail template) |
+| `pdf/invoice.html.twig` | the PDF rendered by the ReportKit bridge (`ReportKitInvoiceRenderer::TEMPLATE`) |
+
+The pages extend the UiKit page scaffolds; keep the blocks you do not change. A PDF override changes only documents
+rendered after it; stored PDFs keep their bytes and hash.
+
+## Override translations
+
+Strings use the `NowoInvoiceKitBundle` domain in en, es, it, fr, pt, de and nl (REQ-I18N-001). Override a key in your
+application's `translations/NowoInvoiceKitBundle.<locale>.yaml`; application translations win over the bundle's.
