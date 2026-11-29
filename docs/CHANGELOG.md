@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
 ### Added
 
 - 0.1.0, block A: issuer (kit storage with the IBAN sealed, or a host provider), numbering series per document type
