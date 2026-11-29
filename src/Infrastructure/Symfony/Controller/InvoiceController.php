@@ -400,6 +400,8 @@ final readonly class InvoiceController
      */
     public function delete(Request $request, string $id): RedirectResponse
     {
+        // The permission first (deny_status), then the request checks.
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $this->ui->checkToken($request);
         $version = $request->query->get('version');
         try {
@@ -419,6 +421,7 @@ final readonly class InvoiceController
      */
     public function notes(Request $request, string $id): RedirectResponse
     {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $form = $this->ui->form(NotesType::class, null, [], 'invoice_notes');
         $form->handleRequest($request);
         if (!$form->isSubmitted() || !$form->isValid()) {

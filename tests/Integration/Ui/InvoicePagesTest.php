@@ -70,6 +70,11 @@ final class InvoicePagesTest extends UiTestCase
             $b->request('GET', $path);
             $this->assertResponseStatus(404);
         }
+        // The POST actions too, before their token or form checks (no 400 / flash that would come first).
+        foreach (['/invoices/' . $draft . '/delete?version=1', '/invoices/' . $id . '/internal-notes'] as $path) {
+            $b->request('POST', $path);
+            $this->assertResponseStatus(404);
+        }
     }
 
     public function testNewBlank(): void
