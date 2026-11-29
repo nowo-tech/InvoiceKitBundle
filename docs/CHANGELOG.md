@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-29
+
 ### Fixed
 
 - API send: a claim unit that is rolled back and replayed (a lock wait or deadlock at its flush) no longer takes
