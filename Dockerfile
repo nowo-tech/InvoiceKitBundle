@@ -6,10 +6,12 @@ RUN apk add --no-cache \
     unzip \
     bash \
     libzip-dev \
-    postgresql-dev
+    postgresql-dev \
+    icu-dev
 
-# pdo_mysql / pdo_pgsql: Database suite on MySQL, MariaDB and PostgreSQL (make test-with-db, REQ-TEST-005)
-RUN docker-php-ext-install -j2 zip pdo_mysql pdo_pgsql
+# pdo_mysql / pdo_pgsql: Database suite on MySQL, MariaDB and PostgreSQL (make test-with-db, REQ-TEST-005); intl: the
+# NFC form of the e-mail keys
+RUN docker-php-ext-install -j2 zip pdo_mysql pdo_pgsql intl
 
 # PCOV for code coverage
 RUN apk add --no-cache $PHPIZE_DEPS \

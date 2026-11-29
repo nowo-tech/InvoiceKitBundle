@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Tests\Integration\Database;
 
+use Normalizer;
 use Nowo\InvoiceKitBundle\Application\Access\SessionCaller;
 use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
 use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
@@ -23,8 +24,10 @@ use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\InvoiceKitBundle\Tests\Fixtures\TestIssuerProvider;
 
 use function array_keys;
+use function class_exists;
 use function count;
 use function json_encode;
+use function str_repeat;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -180,6 +183,28 @@ final class SettingsGdprTest extends InvoiceTestCase
             self::fail('The draft is erased.');
         } catch (NotAvailableException) {
         }
+    }
+
+    public function testLongAndDecomposedEmailKeysAreStoredAndMatched(): void
+    {
+        // Audit ZEV-v-I2: a 254-character address whose key is longer (`İ` lower-cases to two code points) is stored on
+        // every engine, and an NFD spelling finds an NFC snapshot.
+        $this->kit();
+        $this->issuer();
+        $tenant = new TenantRef('default');
+        $long   = 'a@' . str_repeat("\u{0130}", 248) . '.com';
+        $issued = $this->draft(new DraftInput(customer: self::customer('ES', '28001', $long), lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
+        $this->issue($issued);
+        $export = $this->gdpr()->export($tenant, null, [$long]);
+        self::assertCount(1, $export);
+        self::assertSame($issued, $export[0]['id'] ?? null);
+        if (!class_exists(Normalizer::class)) {
+            return;
+        }
+        $draft  = $this->draft(new DraftInput(customer: self::customer('ES', '28001', "Jos\u{00E9}@Example.com"), lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
+        $export = $this->gdpr()->export($tenant, null, ["JOSE\u{0301}@example.com"]);
+        self::assertCount(1, $export);
+        self::assertSame($draft, $export[0]['id'] ?? null);
     }
 
     public function testActorExportAndErasure(): void

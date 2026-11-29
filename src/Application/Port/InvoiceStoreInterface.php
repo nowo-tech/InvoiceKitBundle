@@ -153,7 +153,8 @@ interface InvoiceStoreInterface
     public function issuer(TenantRef $tenant, bool $lock = false): ?IssuerRecord;
 
     /**
-     * The sends of the tenant to any of the e-mails (exact, lower-cased match on the recipients).
+     * The sends of the tenant to any of the e-mail keys (exact match on the recipients' keys: `Text::emailKey()`, NFC
+     * and lower case; the plain lower-cased form matches what 0.1.0 stored).
      *
      * @param list<string> $emails
      *
@@ -175,7 +176,7 @@ interface InvoiceStoreInterface
     public function replaceActor(TenantRef $tenant, string $actorId, string $pseudonym): int;
 
     /**
-     * The invoices of a subject: by customer reference, snapshot e-mails or tax id keys (exact).
+     * The invoices of a subject: by customer reference, snapshot e-mail keys (`Text::emailKey()`) or tax id keys (exact).
      *
      * @param list<string> $emails
      * @param list<string> $taxIdKeys

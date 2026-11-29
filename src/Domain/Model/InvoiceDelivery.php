@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Domain\Model;
 
 use DateTimeImmutable;
+use Nowo\InvoiceKitBundle\Domain\Value\Text;
 
 use function array_map;
 use function in_array;
@@ -12,7 +13,6 @@ use function is_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
-use function mb_strtolower;
 
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -59,7 +59,7 @@ class InvoiceDelivery
      */
     public static function keys(array $recipients): array
     {
-        return array_map(mb_strtolower(...), $recipients);
+        return array_map(Text::emailKey(...), $recipients);
     }
 
     /**
@@ -83,7 +83,7 @@ class InvoiceDelivery
         $changed = false;
         $kept    = [];
         foreach ($this->getRecipients() as $recipient) {
-            if (in_array(mb_strtolower($recipient), $emails, true)) {
+            if (in_array(Text::emailKey($recipient), $emails, true)) {
                 $kept[]  = $label;
                 $changed = true;
             } else {

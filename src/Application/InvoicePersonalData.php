@@ -14,6 +14,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
+use Nowo\InvoiceKitBundle\Domain\Value\Text;
 use Psr\Clock\ClockInterface;
 
 use function array_map;
@@ -162,7 +163,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
         $own    = [];
         $others = 0;
         foreach ($delivery->getRecipients() as $recipient) {
-            if (in_array(mb_strtolower($recipient), $emails, true)) {
+            if (in_array(Text::emailKey($recipient), $emails, true)) {
                 $own[] = $recipient;
             } else {
                 ++$others;
@@ -173,7 +174,9 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
     }
 
     /**
-     * The e-mails lower-cased, without duplicates.
+     * The e-mail keys ({@see Text::emailKey()}: NFC, lower case), without duplicates, plus the plain lower-cased form
+     * where it differs: the key 0.1.0 stored (not normalised), so a snapshot it stored is still found with the same
+     * spelling.
      *
      * @param list<string> $emails
      *
@@ -183,9 +186,10 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
     {
         $out = [];
         foreach ($emails as $email) {
-            $lower = mb_strtolower($email);
-            if (!in_array($lower, $out, true)) {
-                $out[] = $lower;
+            foreach ([Text::emailKey($email), mb_strtolower($email, 'UTF-8')] as $key) {
+                if (!in_array($key, $out, true)) {
+                    $out[] = $key;
+                }
             }
         }
 

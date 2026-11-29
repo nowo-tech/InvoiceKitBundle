@@ -27,8 +27,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\InvoiceSeries;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
-
-use function mb_strtolower;
+use Nowo\InvoiceKitBundle\Domain\Value\Text;
 
 /**
  * The invoice aggregate root (table `<prefix>invoice`, contract §7 / §8 / §11). A draft is freely editable and
@@ -242,7 +241,7 @@ class Invoice
         $this->customerCity                 = $customer?->address->city;
         $this->customerRegion               = $customer?->address->region;
         $this->customerEmail                = $customer?->email;
-        $this->customerEmailKey             = $customer?->email === null ? null : mb_strtolower($customer->email);
+        $this->customerEmailKey             = $customer?->email === null ? null : Text::emailKey($customer->email);
         $this->customerLocale               = $customer?->locale;
         $this->customerKind                 = ($customer->kind ?? CustomerKind::Business)->value;
         $this->customerNaturalPerson        = $customer->naturalPerson ?? false;
