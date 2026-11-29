@@ -12,6 +12,8 @@ use RuntimeException;
 use SensitiveParameter;
 use Throwable;
 
+use function base64_decode;
+use function base64_encode;
 use function chr;
 use function ord;
 use function str_starts_with;
@@ -21,8 +23,8 @@ use function substr;
 /**
  * {@see InvoiceSecretBoxInterface} on DoctrineEncrypt's encryptors (`secrets.box: DoctrineEncryptInvoiceSecretBox`,
  * nowo-tech/doctrine-encrypt-bundle installed): the context (tenant + purpose) is sealed together with the plaintext and
- * checked on opening, so a value moved to another tenant or column does not open. Format: key id length (1 byte), key
- * id (`secrets.doctrine_encrypt.key_id`), ciphertext. Use an authenticated encryptor (Halite or Defuse). Stateless.
+ * checked on opening, so a value moved to another tenant or column does not open. Format: base64 of key id length (1 byte),
+ * key id (`secrets.doctrine_encrypt.key_id`), ciphertext. Use an authenticated encryptor (Halite or Defuse). Stateless.
  */
 final readonly class DoctrineEncryptInvoiceSecretBox implements InvoiceSecretBoxInterface
 {
@@ -42,7 +44,7 @@ final readonly class DoctrineEncryptInvoiceSecretBox implements InvoiceSecretBox
     public function seal(#[SensitiveParameter] string $plaintext, SecretContext $context): string
     {
         try {
-            return chr(strlen($this->keyId)) . $this->keyId . $this->encryptor()->encrypt($context->associatedData() . self::SEPARATOR . $plaintext);
+            return base64_encode(chr(strlen($this->keyId)) . $this->keyId . $this->encryptor()->encrypt($context->associatedData() . self::SEPARATOR . $plaintext));
         } catch (Throwable $e) {
             throw new RuntimeException('The secret cannot be sealed.', 0, $e);
         }
@@ -53,6 +55,7 @@ final readonly class DoctrineEncryptInvoiceSecretBox implements InvoiceSecretBox
      */
     public function unseal(string $sealed, SecretContext $context): string
     {
+        $sealed = (string) base64_decode($sealed, true);
         $length = $sealed === '' ? 0 : ord($sealed[0]);
         if ($length === 0 || substr($sealed, 1, $length) !== $this->keyId) {
             throw new RuntimeException('The sealed secret cannot be opened.');

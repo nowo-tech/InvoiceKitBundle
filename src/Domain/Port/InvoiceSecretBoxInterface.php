@@ -14,7 +14,7 @@ use RuntimeException;
 interface InvoiceSecretBoxInterface
 {
     /**
-     * The sealed form of `$plaintext` (binary, at most 512 bytes for short secrets).
+     * The sealed form of `$plaintext`: printable ASCII (base64), at most 1024 characters for short secrets.
      *
      * @throws RuntimeException no key configured
      */

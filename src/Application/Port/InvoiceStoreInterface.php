@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\InvoiceKitBundle\Application\Port;
+
+use DateTimeImmutable;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord;
+use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoiceLine;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoiceSettings;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoiceTaxGroup;
+use Nowo\InvoiceKitBundle\Domain\Model\IssuerRecord;
+use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
+use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
+use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
+use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
+use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
+
+/**
+ * The kit's persistence (Doctrine in Infrastructure). Every query names the tenant and every row read back is re-checked
+ * byte for byte (`===`) against it; locks are `SELECT … FOR UPDATE` inside the caller's write unit.
+ */
+interface InvoiceStoreInterface
+{
+    /**
+     * Schedules a new row.
+     */
+    public function add(object $entity): void;
+
+    /**
+     * Schedules a row's removal.
+     */
+    public function remove(object $entity): void;
+
+    /**
+     * Flushes the kit's pending changes (inside the write unit).
+     */
+    public function flush(): void;
+
+    /**
+     * One invoice of the tenant, locked `FOR UPDATE` when `$lock`; null when missing or another tenant's.
+     */
+    public function invoice(TenantRef $tenant, string $id, bool $lock = false): ?Invoice;
+
+    /**
+     * The lines of an invoice, by position.
+     *
+     * @return list<InvoiceLine>
+     */
+    public function lines(TenantRef $tenant, string $invoiceId): array;
+
+    /**
+     * The lines of several invoices, keyed by invoice id.
+     *
+     * @param list<string> $invoiceIds
+     *
+     * @return array<string, list<InvoiceLine>>
+     */
+    public function linesOf(TenantRef $tenant, array $invoiceIds): array;
+
+    /**
+     * Deletes the lines of a draft (the caller holds its lock).
+     */
+    public function deleteLines(TenantRef $tenant, string $invoiceId): void;
+
+    /**
+     * The frozen tax groups of an issued invoice, by key.
+     *
+     * @return list<InvoiceTaxGroup>
+     */
+    public function taxGroups(TenantRef $tenant, string $invoiceId): array;
+
+    /**
+     * The sends of an invoice, newest first.
+     *
+     * @return list<InvoiceDelivery>
+     */
+    public function deliveries(TenantRef $tenant, string $invoiceId): array;
+
+    /**
+     * Draws the next counter value of a scope under its row lock (insert-if-absent, `FOR UPDATE`) for an issue on
+     * `$issueDate`: null when the scope's last issue date is later (chronology guard; nothing changed), else the value,
+     * with `next_value` incremented and `last_issue_date` set.
+     */
+    public function nextValue(TenantRef $tenant, DocumentType $type, string $series, string $scope, DateImmutable $issueDate): ?int;
+
+    /**
+     * The next counter value of a scope without a lock (preview; 1 when the scope has no row yet).
+     */
+    public function peekValue(TenantRef $tenant, DocumentType $type, string $series, string $scope): int;
+
+    /**
+     * Whether the tenant already has an invoice with this number (exact).
+     */
+    public function numberTaken(TenantRef $tenant, string $number): bool;
+
+    /**
+     * One page of the list and the total count.
+     *
+     * @return array{items: list<Invoice>, total: int}
+     */
+    public function search(TenantRef $tenant, InvoiceListQuery $query, DateImmutable $today): array;
+
+    /**
+     * The invoices of a customer reference (any lifecycle; at most 1000, newest first).
+     *
+     * @return list<Invoice>
+     */
+    public function byCustomer(TenantRef $tenant, CustomerRef $customer): array;
+
+    /**
+     * The invoices made from a source (any lifecycle).
+     *
+     * @return list<Invoice>
+     */
+    public function bySource(TenantRef $tenant, SourceRef $source): array;
+
+    /**
+     * The totals by series and currency of the filtered documents (one grouped query; drafts excluded when the filter
+     * names no lifecycle), rows of series key, currency, count and sums.
+     *
+     * @return list<array{series: string, currency: string, count: int, net: int, tax: int, surcharge: int, withholding: int, total: int}>
+     */
+    public function totalsBySeries(TenantRef $tenant, InvoiceFilter $filter, DateImmutable $today): array;
+
+    /**
+     * Every series key of a type with documents: the count and the label snapshot of its latest document.
+     *
+     * @return list<array{series: string, label: string, count: int}>
+     */
+    public function seriesInUse(TenantRef $tenant, DocumentType $type): array;
+
+    /**
+     * Issued invoices whose document failed, or is pending since before `$staleBefore` (oldest first), as tenant and
+     * id pairs.
+     *
+     * @return list<array{tenant: string, id: string}>
+     */
+    public function pendingDocuments(?TenantRef $tenant, DateTimeImmutable $staleBefore, int $limit): array;
+
+    /**
+     * The tenant's settings row, locked when `$lock`.
+     */
+    public function settings(TenantRef $tenant, bool $lock = false): ?InvoiceSettings;
+
+    /**
+     * The tenant's kit-stored issuer, locked when `$lock`.
+     */
+    public function issuer(TenantRef $tenant, bool $lock = false): ?IssuerRecord;
+
+    /**
+     * The sends of the tenant to any of the e-mails (exact, lower-cased match on the recipients).
+     *
+     * @param list<string> $emails
+     *
+     * @return list<InvoiceDelivery>
+     */
+    public function deliveriesTo(TenantRef $tenant, array $emails): array;
+
+    /**
+     * The invoices an actor created or issued, and the sends it made.
+     *
+     * @return array{invoices: list<Invoice>, deliveries: list<InvoiceDelivery>}
+     */
+    public function byActor(TenantRef $tenant, string $actorId): array;
+
+    /**
+     * Replaces an actor id by a pseudonym in `created_by`, `issued_by` and the deliveries' `actor_id` (SQL); rows
+     * changed.
+     */
+    public function replaceActor(TenantRef $tenant, string $actorId, string $pseudonym): int;
+
+    /**
+     * The invoices of a subject: by customer reference, snapshot e-mails or tax id keys (exact).
+     *
+     * @param list<string> $emails
+     * @param list<string> $taxIdKeys
+     *
+     * @return list<Invoice>
+     */
+    public function forSubject(TenantRef $tenant, ?CustomerRef $customer, array $emails, array $taxIdKeys): array;
+
+    /**
+     * A stored API outcome.
+     */
+    public function idempotency(TenantRef $tenant, string $key, string $operation): ?IdempotencyRecord;
+
+    /**
+     * Deletes the stored API outcomes created before `$before`; how many.
+     */
+    public function purgeIdempotency(DateTimeImmutable $before): int;
+}

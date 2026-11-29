@@ -55,8 +55,8 @@ class StoredDocument
     {
         $content = $this->content;
         if (is_resource($content)) {
-            $content = (string) stream_get_contents($content);
-            $this->content = $content;
+            // Read the stream without keeping the string: the mapped value must not change (no update of an insert-only row).
+            return (string) stream_get_contents($content, -1, 0);
         }
 
         return is_string($content) ? $content : '';

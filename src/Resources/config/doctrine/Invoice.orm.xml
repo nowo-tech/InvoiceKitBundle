@@ -54,7 +54,7 @@
         <field name="customerNaturalPerson" column="customer_natural_person" type="boolean"/>
         <field name="customerEquivalenceSurcharge" column="customer_equivalence_surcharge" type="boolean"/>
         <field name="issuerSnapshot" column="issuer_snapshot" type="json" nullable="true"/>
-        <field name="issuerIbanSealed" column="issuer_iban_sealed" type="blob" nullable="true"/>
+        <field name="issuerIbanSealed" column="issuer_iban_sealed" type="string" length="1024" nullable="true"/>
         <field name="paymentTerms" column="payment_terms" type="string" length="500" nullable="true"/>
         <field name="customerNotes" column="customer_notes" type="text" nullable="true"/>
         <field name="legalMentions" column="legal_mentions" type="text" nullable="true"/>

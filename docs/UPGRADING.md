@@ -30,7 +30,7 @@ CREATE TABLE nowo_invoice (
   customer_postal_code VARCHAR(20) DEFAULT NULL, customer_city VARCHAR(100) DEFAULT NULL, customer_region VARCHAR(100) DEFAULT NULL,
   customer_email VARCHAR(254) DEFAULT NULL, customer_locale VARCHAR(5) DEFAULT NULL, customer_kind VARCHAR(8) NOT NULL,
   customer_natural_person TINYINT(1) NOT NULL, customer_equivalence_surcharge TINYINT(1) NOT NULL,
-  issuer_snapshot JSON DEFAULT NULL, issuer_iban_sealed LONGBLOB DEFAULT NULL, payment_terms VARCHAR(500) DEFAULT NULL,
+  issuer_snapshot JSON DEFAULT NULL, issuer_iban_sealed VARCHAR(1024) DEFAULT NULL, payment_terms VARCHAR(500) DEFAULT NULL,
   customer_notes LONGTEXT DEFAULT NULL, legal_mentions LONGTEXT DEFAULT NULL, internal_notes LONGTEXT DEFAULT NULL,
   net_minor BIGINT NOT NULL, tax_minor BIGINT NOT NULL, surcharge_minor BIGINT NOT NULL, withholding_rate_e4 INT DEFAULT NULL,
   withholding_minor BIGINT NOT NULL, total_minor BIGINT NOT NULL, rate_per_eur_e6 BIGINT DEFAULT NULL, rate_date DATE DEFAULT NULL,
@@ -83,7 +83,7 @@ CREATE TABLE nowo_invoice_settings (
   mail_body LONGTEXT DEFAULT NULL, version INT NOT NULL, updated_at DATETIME(6) NOT NULL, PRIMARY KEY (tenant_id)
 );
 CREATE TABLE nowo_invoice_issuer (
-  tenant_id VARCHAR(128) NOT NULL, fields JSON NOT NULL, iban_sealed LONGBLOB DEFAULT NULL, iban_last4 VARCHAR(4) DEFAULT NULL,
+  tenant_id VARCHAR(128) NOT NULL, fields JSON NOT NULL, iban_sealed VARCHAR(1024) DEFAULT NULL, iban_last4 VARCHAR(4) DEFAULT NULL,
   payment_terms_days SMALLINT NOT NULL, default_withholding_e4 INT DEFAULT NULL, version INT NOT NULL,
   updated_at DATETIME(6) NOT NULL, updated_by VARCHAR(128) DEFAULT NULL, PRIMARY KEY (tenant_id)
 );

@@ -37,9 +37,9 @@ final class ConflictException extends RuntimeException
     public const SETTINGS_STALE = 'INV_012';
 
     /**
-     * Wires the code.
+     * @param array<string, string> $details codes only (`reason`, `series`), never data
      */
-    public function __construct(public readonly string $conflictCode, public readonly ?int $retryAfter = null, ?Throwable $previous = null)
+    public function __construct(public readonly string $conflictCode, public readonly ?int $retryAfter = null, ?Throwable $previous = null, public readonly array $details = [])
     {
         parent::__construct('Conflict ' . $conflictCode . '.', 0, $previous);
     }

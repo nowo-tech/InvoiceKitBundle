@@ -5,7 +5,7 @@
     <entity name="Nowo\InvoiceKitBundle\Domain\Model\IssuerRecord" table="invoice_issuer">
         <id name="tenantId" column="tenant_id" type="string" length="128"><generator strategy="NONE"/></id>
         <field name="fields" column="fields" type="json"/>
-        <field name="ibanSealed" column="iban_sealed" type="blob" nullable="true"/>
+        <field name="ibanSealed" column="iban_sealed" type="string" length="1024" nullable="true"/>
         <field name="ibanLast4" column="iban_last4" type="string" length="4" nullable="true"/>
         <field name="paymentTermsDays" column="payment_terms_days" type="smallint"/>
         <field name="defaultWithholdingE4" column="default_withholding_e4" type="integer" nullable="true"/>
