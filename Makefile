@@ -149,8 +149,8 @@ igor: ensure-up
 # REQ-MAKE-002: sequential chain, ensure-up first.
 release-check: ensure-up check-no-cursor-coauthor
 	@$(MAKE) check-open-prs
-	@$(MAKE) check-no-raw-html-form
 	@$(MAKE) check-twig-extra
+	@$(MAKE) check-no-raw-html-form
 	@$(MAKE) composer-sync
 	@$(MAKE) cs-fix
 	@$(MAKE) cs-check
