@@ -14,8 +14,10 @@ use function array_keys;
 use function base64_decode;
 use function implode;
 use function is_string;
+use function mb_strlen;
 use function preg_match;
 use function strlen;
+use function trim;
 
 /**
  * The strict configuration tree of `nowo_invoice_kit` (REQ-SF-006, contract §18): unknown keys fail, every key has its
@@ -64,6 +66,14 @@ final class ConfigurationTree
             ->end();
         }
         $defaults->end()->end();
+        // The labels of the default series (shown on pages and the PDF, snapshotted on each invoice); never the format.
+        $labels = $series->arrayNode('labels')->addDefaultsIfNotSet()->children();
+        foreach (['invoice' => 'Invoices', 'rectifying' => 'Rectifying invoices', 'proforma' => 'Pro-forma invoices'] as $type => $label) {
+            $labels->scalarNode($type)->defaultValue($label)
+                ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || trim($v) === '' || mb_strlen($v) > 100 || preg_match('/[\x00-\x1F\x7F]/', $v) === 1)->thenInvalid('series.labels: one line of 1 to 100 characters.')->end()
+            ->end();
+        }
+        $labels->end()->end();
         $series->end()->end();
         $c->arrayNode('customers')->addDefaultsIfNotSet()->children()
             ->scalarNode('provider')->defaultNull()->info('Service id of an InvoiceCustomerProviderInterface; null = the customer is typed on the draft.')->end()

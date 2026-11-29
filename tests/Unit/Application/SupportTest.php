@@ -97,6 +97,9 @@ final class SupportTest extends TestCase
         self::assertSame('B', $catalogue->resolve($tenant, DocumentType::Invoice, null)->label);
         self::assertSame(['a', 'b'], array_map(static fn (InvoiceSeries $s): string => $s->key, $catalogue->catalogue($tenant, DocumentType::Invoice)));
         self::assertSame('F{YYYY}-{NUM:5}', $catalogue->all($tenant, DocumentType::Rectifying)[0]->format);
+        // The fallback series is named, never labelled with its format.
+        self::assertSame('Rectifying', $catalogue->all($tenant, DocumentType::Rectifying)[0]->label);
+        self::assertSame('Rectificativas', (new SeriesCatalogue($provider, [], ['rectifying' => 'Rectificativas']))->all($tenant, DocumentType::Rectifying)[0]->label);
         $this->expectException(InvalidInputException::class);
         $catalogue->resolve($tenant, DocumentType::Invoice, 'zzz');
     }

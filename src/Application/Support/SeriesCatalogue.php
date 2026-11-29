@@ -11,6 +11,8 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSeriesProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Value\InvoiceSeries;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
+use function ucfirst;
+
 /**
  * The tenant's series of a type, asked on every call (contract §9): the host's catalogue, else the kit's default series
  * of the type; series of another type or with an invalid format are ignored, the first series of a duplicate key
@@ -22,8 +24,9 @@ final readonly class SeriesCatalogue
 {
     /**
      * @param array<string, string> $defaults document type => default format
+     * @param array<string, string> $labels document type => label of the default series
      */
-    public function __construct(private InvoiceSeriesProviderInterface $provider, private array $defaults)
+    public function __construct(private InvoiceSeriesProviderInterface $provider, private array $defaults, private array $labels = [])
     {
     }
 
@@ -44,7 +47,7 @@ final readonly class SeriesCatalogue
         }
         if ($series === []) {
             $format = $this->defaults[$type->value] ?? 'F{YYYY}-{NUM:5}';
-            $series = [new InvoiceSeries($type, InvoiceSeries::DEFAULT_KEY, $format, $format)];
+            $series = [new InvoiceSeries($type, InvoiceSeries::DEFAULT_KEY, $this->labels[$type->value] ?? ucfirst($type->value), $format)];
         }
         $default = $this->provider->defaultSeriesKey($tenant, $type);
         foreach ($series as $i => $one) {

@@ -89,8 +89,11 @@
     {% if notes %}
         <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-notes">
             <div class="{{ nowo_ui_class('card_body', _b) }}">
-                {{ form_start(notes) }}
-                {{ form_widget(notes) }}
+                {# The UiKit form class and one form_row per field, as on the form pages (label, styled textarea, help). #}
+                {{ form_start(notes, {attr: {class: nowo_ui_class('form', _b), 'data-nowo-ui-region': 'form'}}) }}
+                {% for child in notes %}
+                    {% if not child.rendered %}{{ form_row(child) }}{% endif %}
+                {% endfor %}
                 <div class="{{ nowo_ui_class('form_actions', _b) }}"><button type="submit" class="{{ nowo_ui_class('btn_secondary', _b) }}">{{ 'form.save'|trans({}, _d) }}</button></div>
                 {{ form_end(notes) }}
             </div>

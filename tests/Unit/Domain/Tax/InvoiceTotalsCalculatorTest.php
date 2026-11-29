@@ -24,6 +24,19 @@ use function mt_srand;
  */
 final class InvoiceTotalsCalculatorTest extends TestCase
 {
+    public function testGroupsAreOrderedByRateNumerically(): void
+    {
+        $totals = InvoiceTotalsCalculator::compute([
+            new LineInput(10_000, 100, 40_000),
+            new LineInput(10_000, 100, 210_000),
+            new LineInput(10_000, 100, 0, TaxCategory::Exempt, exemptionCode: ExemptionCode::E1),
+            new LineInput(10_000, 100, 100_000),
+            new LineInput(10_000, 100, 210_000, surchargeRateE4: 52_000),
+        ]);
+        // As text the keys would sort 10 %, 21 %, 4 %; the display order is numeric, the highest rate first.
+        self::assertSame([[210_000, 52_000], [210_000, 0], [100_000, 0], [40_000, 0], [0, 0]], array_map(static fn (TaxGroupTotal $g): array => [$g->taxRateE4, $g->surchargeRateE4], $totals->groups));
+    }
+
     public function testExample(): void
     {
         $totals = InvoiceTotalsCalculator::compute([

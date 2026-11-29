@@ -63,6 +63,8 @@ final class PortAdaptersTest extends TestCase
         self::assertSame('default', $series->defaultSeriesKey($tenant, DocumentType::Invoice));
         self::assertCount(1, $series->seriesFor($tenant, DocumentType::Invoice));
         self::assertSame([], $series->seriesFor($tenant, DocumentType::Proforma));
+        self::assertSame('Invoice', $series->seriesFor($tenant, DocumentType::Invoice)[0]->label);
+        self::assertSame('Facturas', (new ConfiguredSeriesProvider(['invoice' => 'F{NUM}'], ['invoice' => 'Facturas']))->seriesFor($tenant, DocumentType::Invoice)[0]->label);
         $translator = new Translator('en');
         self::assertSame('mail.subject', (new TranslatorTexts($translator))->translate('mail.subject', [], 'en'));
     }

@@ -10,6 +10,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\Percent;
 
 use function in_array;
 use function ksort;
+use function usort;
 
 /**
  * The one pure totals calculator (contract §12, FR-007), integer minor units only:
@@ -62,6 +63,7 @@ final class InvoiceTotalsCalculator
             $tax       = Rounding::add($tax, $groupTax);
             $surcharge = Rounding::add($surcharge, $groupRe);
         }
+        usort($totals, TaxGroupTotal::compare(...));
         $held  = $withholding instanceof Percent ? Rounding::mulDiv($subject, $withholding->e4, Percent::HUNDRED) : 0;
         $total = Rounding::add(Rounding::add(Rounding::add($net, $tax), $surcharge), -$held);
 

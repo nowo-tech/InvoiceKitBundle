@@ -12,7 +12,7 @@ final readonly class InvoiceTotals
 {
     /**
      * @param list<int> $lineBases in line order
-     * @param list<TaxGroupTotal> $groups ordered by key
+     * @param list<TaxGroupTotal> $groups ordered by {@see TaxGroupTotal::compare()} (the highest rate first)
      */
     public function __construct(
         public array $lineBases,

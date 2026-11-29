@@ -53,7 +53,11 @@ interface (tag `nowo_invoice_kit.source`).
 nowo_invoice_kit:
     series:
         defaults: { invoice: 'F{YYYY}-{NUM:5}', rectifying: 'R{YYYY}-{NUM:5}', proforma: 'P{YYYY}-{NUM:5}' }
+        labels: { invoice: 'Invoices', rectifying: 'Rectifying invoices', proforma: 'Pro-forma invoices' }
 ```
+
+`labels` name the default series on the pages, the series filter and the PDF (one line, 1 – 100 characters; each
+invoice keeps the label it was issued with). A host catalogue (`series.provider`) brings its own labels.
 
 Formats: `{YYYY}`, `{YY}`, `{MM}`, `{SERIES}`, exactly one `{NUM}` / `{NUM:n}`, literals `A-Z a-z 0-9 / . _ -`, at most
 60 characters. Numbers are unique per tenant across types and series: a host catalogue should refuse overlapping
