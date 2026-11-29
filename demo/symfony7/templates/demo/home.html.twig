@@ -1,0 +1,40 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Overview{% endblock %}
+
+{% block nowo_ui_page_header %}
+    {% set _toolbar %}
+        {% if is_granted('ROLE_USER') %}
+            <a class="nowo-ui-btn nowo-ui-btn--primary" href="{{ path('nowo_invoice_kit_list') }}" data-testid="demo-open-invoices">Invoices</a>
+        {% else %}
+            <a class="nowo-ui-btn nowo-ui-btn--primary" href="{{ path('demo_login') }}" data-testid="demo-login">Sign in</a>
+        {% endif %}
+    {% endset %}
+    {{ include(nowo_ui_partial('page_header'), {
+        title: 'Invoice Kit Bundle',
+        intro: 'Issuer and numbering series, drafts, gapless numbers drawn at issue, immutable issued invoices, VAT per rate group, a PDF stored with its SHA-256 and sending through the host. Sign in as one of the demo people (password "demo").',
+        toolbar: _toolbar,
+    }) }}
+{% endblock %}
+
+{% block body %}
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Demo people', intro: 'Start as admin: fill the issuer in Settings, then create a draft, issue it, download the PDF and send it.', kind: 'table', testid: 'demo-people', people: people} %}
+        {% block section_body %}
+            <table class="nowo-ui-data-table">
+                <thead><tr><th scope="col">User</th><th scope="col">Person</th><th scope="col" class="nowo-ui-cell--wrap">What they can do</th></tr></thead>
+                <tbody>
+                    {% for person in people %}
+                        <tr><th scope="row"><code class="nowo-ui-code">{{ person.user }}</code></th><td>{{ person.name }}</td><td class="nowo-ui-cell--wrap">{{ person.roles }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endblock %}
+    {% endembed %}
+
+    {% embed '@NowoUiKit/demo_platform/_section.html.twig' with {title: 'Runtime', kind: 'detail', worker: worker} %}
+        {% block section_body %}
+            <p>FrankenPHP: {{ worker ? 'worker mode (kernel kept alive, not reset)' : 'classic mode' }}.</p>
+            <p>PDFs: ReportKit's closed Dompdf runner. E-mail: Symfony Mailer on the null transport (nothing leaves the demo).</p>
+        {% endblock %}
+    {% endembed %}
+{% endblock %}

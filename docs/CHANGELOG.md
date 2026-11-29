@@ -12,3 +12,6 @@
   Symfony Mailer adapter, the source ledger, totals by series, customer counts, GDPR export / erasure, rate limits, the
   UiKit + FormKit pages (two route loaders, 7 locales), the operations layer and the JSON API under
   `<prefix>/invoicing/v1` (off by default), console commands to retry documents and purge idempotency records.
+- Demos `demo/symfony7` (Symfony 7.4) and `demo/symfony8` (Symfony 8.1): FrankenPHP worker mode, MySQL 8.4, UiKit +
+  FormKit, ReportKit PDFs, Symfony Mailer; Playwright e2e of the main path (issuer, draft, issue, PDF, send) and the
+  README screenshots; demo smoke in CI.

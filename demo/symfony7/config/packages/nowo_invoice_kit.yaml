@@ -1,0 +1,28 @@
+# Demo configuration: the kit on its private entity manager, the feature on for the single demo tenant, the issuer
+# stored by the kit (its IBAN sealed with a random per-checkout key the entrypoint writes to .env), PDFs rendered by
+# ReportKit's closed Dompdf runner, sending through Symfony Mailer (the null transport: nothing leaves the demo).
+nowo_invoice_kit:
+    enabled: true
+    feature:
+        default_enabled: true
+    doctrine:
+        entity_manager: nowo_invoice_kit
+    issuer:
+        storage: kit
+    secrets:
+        keys:
+            demo: '%env(INVOICE_KIT_DEMO_KEY)%'
+    documents:
+        report_kit: true
+    mail:
+        symfony_mailer:
+            enabled: true
+            from: 'billing@demo.test'
+    ui:
+        enabled: true
+    # Every signed-in person reads invoices and amounts; billing clerks draft, issue and send; admins edit the settings.
+    security:
+        access_roles: [ROLE_USER]
+        amounts_roles: [ROLE_USER]
+        issue_roles: [ROLE_BILLING]
+        manage_roles: [ROLE_ADMIN]

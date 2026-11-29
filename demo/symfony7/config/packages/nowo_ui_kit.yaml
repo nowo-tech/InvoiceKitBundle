@@ -1,0 +1,11 @@
+# REQ-DEMO-014: UiKit's default theme, unchanged (no CSS framework, no CDN, no token override). The demo platform shell
+# (templates/base.html.twig) is the admin and guest layout: the kit's pages extend it, the shell carries the
+# navigation.
+nowo_ui_kit:
+    css_framework: custom
+    base_stylesheet: true
+    icon_set: svg_inline
+    row_actions_display: text
+    layouts:
+        admin: base.html.twig
+        guest: base.html.twig

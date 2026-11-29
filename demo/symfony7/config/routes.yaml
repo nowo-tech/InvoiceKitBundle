@@ -1,0 +1,12 @@
+controllers:
+    resource: ../src/Controller/
+    type: attribute
+
+# The invoices (/invoices…) and the invoicing settings (/settings/invoicing), each mounted where the host wants them.
+nowo_invoice_kit:
+    resource: '.'
+    type: nowo_invoice_kit_ui
+
+nowo_invoice_kit_settings:
+    resource: '.'
+    type: nowo_invoice_kit_settings_ui

@@ -1,0 +1,4 @@
+# MAILER_DSN is null://null in .env.example: the send page records the delivery, the e-mail is discarded.
+framework:
+  mailer:
+    dsn: '%env(MAILER_DSN)%'
