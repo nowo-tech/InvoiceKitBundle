@@ -12,6 +12,7 @@ use Nowo\InvoiceKitBundle\Api\InvoiceApiOperations;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiOperationsInterface;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiPrincipal;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiReach;
+use Nowo\InvoiceKitBundle\Api\InvoiceApiResult;
 use Nowo\InvoiceKitBundle\Application\DeliveryService;
 use Nowo\InvoiceKitBundle\Application\InvoiceDraftService;
 use Nowo\InvoiceKitBundle\Application\InvoiceIssuerService;
@@ -87,6 +88,44 @@ final class ApiOperationsTest extends ApiTestCase
         self::assertIsInt(self::dig($pdf->body, 'data', 'bytes'));
         $this->state($c)->grants['view'] = false;
         self::assertSame(403, $ops->run(new InvoiceApiCall(InvoiceApiOperation::InvoiceGet, $mcp, $t, ['id' => $id]))->status);
+    }
+
+    public function testConcurrentSendsWithTheSameKeyMailOnce(): void
+    {
+        $c   = $this->api(['api' => ['http' => ['enabled' => false]]]);
+        $ops = $this->service($c, InvoiceApiOperationsInterface::class);
+        $this->issuer($c);
+        $p       = new InvoiceApiPrincipal(new ActorRef('a'), new InvoiceApiGrant(InvoiceApiLevel::Issue, true, true, true), InvoiceApiReach::everything());
+        $t       = TenantRef::default();
+        $id      = self::str(self::dig($ops->run(new InvoiceApiCall(InvoiceApiOperation::DraftCreate, $p, $t, [], self::draftBody(), 'c1'))->body, 'data', 'id'));
+        $version = self::int(self::dig($ops->run(new InvoiceApiCall(InvoiceApiOperation::InvoiceGet, $p, $t, ['id' => $id]))->body, 'data', 'version'));
+        self::assertSame(200, $ops->run(new InvoiceApiCall(InvoiceApiOperation::InvoiceIssue, $p, $t, ['id' => $id], [], 'i1', $version))->status);
+        $state = $this->state($c);
+        $send  = new InvoiceApiCall(InvoiceApiOperation::InvoiceSend, $p, $t, ['id' => $id], ['recipients' => ['buyer@example.com']], 's1');
+
+        // A hand-over that fails frees the key: the same request can be sent again.
+        $state->failMail = true;
+        self::assertSame('INV_009', self::dig($ops->run($send)->body, 'error', 'code'));
+        $state->failMail = false;
+
+        // While the first call's mail is leaving, a second call with the same key is refused on the claimed key.
+        $second        = null;
+        $state->onMail = static function () use ($ops, $send, &$second): void {
+            $second = $ops->run($send);
+        };
+        $first = $ops->run($send);
+        self::assertSame(200, $first->status);
+        self::assertInstanceOf(InvoiceApiResult::class, $second);
+        self::assertSame(409, $second->status);
+        self::assertSame('CONFLICT_001', self::dig($second->body, 'error', 'code'));
+        self::assertArrayHasKey('Retry-After', $second->headers);
+        self::assertCount(1, $state->mails);
+        // Once recorded, the key replays the outcome without mailing again.
+        $replay = $ops->run($send);
+        self::assertSame(200, $replay->status);
+        self::assertSame('true', $replay->headers['Idempotent-Replayed'] ?? null);
+        self::assertSame(self::dig($first->body, 'data', 'number'), self::dig($replay->body, 'data', 'number'));
+        self::assertCount(1, $state->mails);
     }
 
     public function testRealRefusals(): void

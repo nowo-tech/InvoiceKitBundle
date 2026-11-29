@@ -198,7 +198,7 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
         $p      = $call->params;
         $b      = $call->body;
         $now    = $this->clock->now()->setTimezone(new DateTimeZone('UTC'));
-        $caller = fn (?Closure $respond = null): ApiCaller => new ApiCaller($call, $this->access, $this->store, $now, $hash, $respond);
+        $caller = fn (?Closure $respond = null, bool $claim = false): ApiCaller => new ApiCaller($call, $this->access, $this->store, $now, $hash, $respond, $claim);
         $id     = static fn (): string => ApiInput::id($p);
         $tenant = $call->tenant;
 
@@ -249,7 +249,15 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
                 $input   = ApiInput::send($b);
                 $target  = $id();
                 $respond = fn (mixed $r): ?InvoiceApiResult => $r === null ? self::ok(['id' => $target, 'number' => $this->store->invoice($tenant, $target)?->getNumber(), 'recipients' => count($input->recipients), 'mail_ref' => null]) : null;
-                $sent    = $this->delivery->as($caller($respond))->send($target, $input);
+                try {
+                    // The key is claimed in the send's first unit, so a concurrent call with it never mails twice.
+                    $sent = $this->delivery->as($caller($respond, true))->send($target, $input);
+                } catch (UnavailableException $e) {
+                    // The mail did not leave: free the key so the same request can be retried.
+                    $this->release($call);
+
+                    throw $e;
+                }
 
                 return self::ok(['id' => $sent->invoiceId, 'number' => $sent->number, 'recipients' => $sent->recipientCount, 'mail_ref' => $sent->mailRef]);
         }
@@ -269,8 +277,22 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
     }
 
     /**
+     * Deletes the pending claim of the call's key (the send's mail did not leave).
+     */
+    private function release(InvoiceApiCall $call): void
+    {
+        $this->runner->write(function () use ($call): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $record = $this->store->idempotency($call->tenant, (string) $call->idempotencyKey, $call->operation->value);
+            if ($record instanceof IdempotencyRecord && $record->isPending()) {
+                $this->store->remove($record); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
+            }
+        });
+    }
+
+    /**
      * The stored outcome of the same key and operation: replayed for the same request, `IDEMP_002` for another one;
-     * null when none is stored.
+     * 409 `CONFLICT_001` + Retry-After while a send of the same key is still between its units; null when none is
+     * stored.
      */
     private function replay(InvoiceApiCall $call, string $hash): ?InvoiceApiResult
     {
@@ -280,6 +302,9 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
         }
         if ($record->getRequestHash() !== $hash) {
             return $this->error(422, InvoiceApiCode::IDEMPOTENCY_MISMATCH);
+        }
+        if ($record->isPending()) {
+            return $this->error(409, InvoiceApiCode::CONFLICT, ['Retry-After' => (string) $this->retryAfter, 'X-Conflict-Code' => InvoiceApiCode::CONFLICT]);
         }
         $stored  = $record->getResponse();
         $status  = $stored['status'] ?? 200;

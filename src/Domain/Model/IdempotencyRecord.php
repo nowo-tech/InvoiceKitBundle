@@ -61,6 +61,24 @@ class IdempotencyRecord
         return $this->response;
     }
 
+    /**
+     * Whether the row only claims the key (a send between its units: the mail is leaving, the outcome is not stored yet).
+     */
+    public function isPending(): bool
+    {
+        return ($this->response['pending'] ?? false) === true;
+    }
+
+    /**
+     * Stores the outcome of a claimed key.
+     *
+     * @param array<string, mixed> $response
+     */
+    public function complete(array $response): void
+    {
+        $this->response = $response;
+    }
+
     /** When it was stored. */
     public function getCreatedAt(): DateTimeImmutable
     {

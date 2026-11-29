@@ -83,6 +83,11 @@ final readonly class TestDoubles implements InvoiceFeatureGateInterface, Invoice
         if ($this->state->failMail) {
             throw new RuntimeException('mail failed');
         }
+        $hook = $this->state->onMail;
+        if ($hook instanceof Closure) {
+            $this->state->onMail = null;
+            $hook();
+        }
         $this->state->mails[] = $mail;
 
         return new InvoiceSentMailRef('msg-' . count($this->state->mails));

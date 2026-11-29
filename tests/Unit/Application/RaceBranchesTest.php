@@ -6,7 +6,9 @@ namespace Nowo\InvoiceKitBundle\Tests\Unit\Application;
 
 use DateTimeImmutable;
 use Nowo\InvoiceKitBundle\Application\Access\InvoiceCallerInterface;
+use Nowo\InvoiceKitBundle\Application\DeliveryService;
 use Nowo\InvoiceKitBundle\Application\DocumentService;
+use Nowo\InvoiceKitBundle\Application\Input\SendInput;
 use Nowo\InvoiceKitBundle\Application\Input\SettingsInput;
 use Nowo\InvoiceKitBundle\Application\InvoiceAccess;
 use Nowo\InvoiceKitBundle\Application\InvoiceIssuerService;
@@ -25,6 +27,7 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceBrandProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentStoreInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceFeatureGateInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssuerProviderInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceMailSenderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSecretBoxInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSeriesProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxIdValidatorInterface;
@@ -33,12 +36,15 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTenantResolverInterface;
 use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
 use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
 use Nowo\InvoiceKitBundle\Domain\Value\CallOrigin;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceOutgoingMail;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceSentMailRef;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Nowo\TransactionContract\TransientFailureKind;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
@@ -55,7 +61,7 @@ final class RaceBranchesTest extends TestCase
 
     public function testDuplicateNumberIsNumberTakenAndAudited(): void
     {
-        $service = $this->issuerService($this->runner(new DuplicateRowException(new RuntimeException('dup'))), $this->runner(null));
+        $service = $this->issuerService($this->runner(new DuplicateRowException(new RuntimeException("SQLSTATE[23000]: Duplicate entry 'default-F2026-00001' for key 'nowo_invoice_number_uniq'"))), $this->runner(null));
         try {
             $service->issue('0193a1b2-0000-7000-8000-000000000001', 1);
             self::fail('Expected a conflict.');
@@ -64,6 +70,41 @@ final class RaceBranchesTest extends TestCase
             self::assertSame(['reason' => 'series_overlap', 'series' => 'default'], $e->details);
         }
         self::assertSame('invoice.number_taken', $this->audit[0]->action);
+    }
+
+    public function testAnotherDuplicateKeyIsNotANumberTaken(): void
+    {
+        // An idempotency key of a concurrent API call: rethrown as is (the API replays it), never INV_005.
+        $duplicate = new DuplicateRowException(new RuntimeException('SQLSTATE[23505]: duplicate key value violates unique constraint "nowo_invoice_idempotency_pkey"'));
+        $service   = $this->issuerService($this->runner($duplicate), $this->runner(null));
+        try {
+            $service->issue('0193a1b2-0000-7000-8000-000000000001', 1);
+            self::fail('Expected the duplicate.');
+        } catch (Throwable $e) {
+            self::assertSame($duplicate, $e);
+        }
+        self::assertSame([], $this->audit);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function duplicateMessages(): iterable
+    {
+        yield 'mysql number' => ["Duplicate entry 'default-F1' for key 'nowo_invoice.nowo_invoice_number_uniq'", true];
+        yield 'mariadb sequence' => ["Duplicate entry 'x' for key 'nowo_invoice_sequence_uniq'", true];
+        yield 'postgresql number' => ['duplicate key value violates unique constraint "nowo_invoice_number_uniq"', true];
+        yield 'sqlite number' => ['UNIQUE constraint failed: nowo_invoice.tenant_id, nowo_invoice.number', true];
+        yield 'sqlite sequence' => ['UNIQUE constraint failed: nowo_invoice.tenant_id, nowo_invoice.document_type, nowo_invoice.series_key, nowo_invoice.period_key, nowo_invoice.sequence_value', true];
+        yield 'mariadb idempotency' => ["Duplicate entry 'default-k-invoice.issue' for key 'PRIMARY'", false];
+        yield 'sqlite idempotency' => ['UNIQUE constraint failed: nowo_invoice_idempotency.tenant_id, nowo_invoice_idempotency.idem_key', false];
+        yield 'sqlite settings' => ['UNIQUE constraint failed: nowo_invoice_settings.tenant_id', false];
+    }
+
+    #[DataProvider('duplicateMessages')]
+    public function testDuplicateKeyKind(string $message, bool $numberKey): void
+    {
+        self::assertSame($numberKey, (new DuplicateRowException(new RuntimeException($message)))->numberKey);
     }
 
     public function testLockConflictInTheStoreUnitIsCommitted(): void
@@ -76,6 +117,41 @@ final class RaceBranchesTest extends TestCase
         } catch (ConcurrencyConflict $e) {
             self::assertTrue($e->committed);
             self::assertNull($e->retryAfterSeconds());
+        }
+    }
+
+    public function testLockConflictWhileRecordingASendIsCommitted(): void
+    {
+        // Unit 1 answers the mail, the mail leaves, unit 2 (the delivery record) hits a final lock conflict: the answer
+        // is "committed" (CONFLICT_002), never a retryable CONFLICT_001 that would mail the customer twice.
+        $mail     = new InvoiceOutgoingMail(TenantRef::default(), '0193a1b2-0000-7000-8000-000000000001', 'F1', ['a@example.com'], 'Invoice F1', 'Body', 'en', 'F1.pdf', '%PDF-1.4');
+        $conflict = new ConcurrencyConflict(3, TransientFailureKind::Deadlock, 2, new RuntimeException('deadlock'));
+        $runner   = new class($mail, $conflict) implements TransactionRunnerInterface {
+            private int $writes = 0;
+
+            public function __construct(private readonly mixed $mail, private readonly ConcurrencyConflict $conflict)
+            {
+            }
+
+            public function write(callable $work): mixed
+            {
+                return ++$this->writes === 1 ? $this->mail : throw $this->conflict;
+            }
+
+            public function read(callable $work): mixed
+            {
+                return $work();
+            }
+        };
+        $sender = $this->createMock(InvoiceMailSenderInterface::class);
+        $sender->expects(self::once())->method('send')->willReturn(new InvoiceSentMailRef('m1'));
+        $service = new DeliveryService($this->kit($runner), $this->createStub(InvoiceDocumentStoreInterface::class), $this->createStub(InvoiceTextsInterface::class), $sender);
+        try {
+            $service->send('0193a1b2-0000-7000-8000-000000000001', new SendInput(['a@example.com']));
+            self::fail('Expected a conflict.');
+        } catch (ConcurrencyConflict $e) {
+            self::assertTrue($e->committed);
+            self::assertSame($conflict, $e->getPrevious());
         }
     }
 

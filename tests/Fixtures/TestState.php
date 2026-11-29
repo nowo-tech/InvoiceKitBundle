@@ -60,6 +60,9 @@ final class TestState
     /** Called (once, then cleared) inside the next render. */
     public ?Closure $onRender = null;
 
+    /** Called (once, then cleared) inside the next mail hand-over, before it is recorded. */
+    public ?Closure $onMail = null;
+
     public ?RuntimeException $failParticipant = null;
 
     public VerifactuStatus $verifactu = VerifactuStatus::Off;

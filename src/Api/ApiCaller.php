@@ -20,13 +20,21 @@ use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
  * decisions, the origin (channel and token, audited). With an `Idempotency-Key`, the end of the write unit that
  * produces the call's outcome stores it (`<prefix>invoice_idempotency`, in the same transaction, so a rolled-back unit
  * stores nothing): `$respond` turns a unit's result into the response to keep, or null for a unit that is not the last
- * one. Built per call, never kept in a service.
+ * one. With `$claim` (the send), the first unit stores a pending row instead, so a concurrent call with the same key is
+ * refused before it can mail (the key's unique row, under the invoice lock of that unit), and the last unit completes
+ * the row with the outcome. Built per call, never kept in a service.
  *
  * @internal
  */
 final class ApiCaller implements InvoiceCallerInterface
 {
     private bool $stored = false;
+
+    /** A pending row of the key was stored by a committed unit of this call. */
+    private bool $claimed = false;
+
+    /** The pending row was stored by the last unit that ran (checked again when the next unit begins). */
+    private bool $claimedNow = false;
 
     /**
      * @param Closure(mixed): ?InvoiceApiResult|null $respond
@@ -38,6 +46,7 @@ final class ApiCaller implements InvoiceCallerInterface
         private readonly DateTimeImmutable $now,
         private readonly ?string $requestHash = null,
         private readonly ?Closure $respond = null,
+        private readonly bool $claim = false,
     ) {
     }
 
@@ -82,6 +91,12 @@ final class ApiCaller implements InvoiceCallerInterface
     {
         // A replayed attempt starts again: what the rolled-back attempt stored is gone.
         $this->stored = false; // @igor-ignore - per-call object, never a shared service
+        if ($this->claimedNow && $this->call->idempotencyKey !== null) {
+            // The unit that stored the claim either committed (the row is there: the next unit completes it) or was
+            // rolled back and is being replayed (no row: claim again).
+            $this->claimed = $this->store->idempotency($this->call->tenant, $this->call->idempotencyKey, $this->call->operation->value) instanceof IdempotencyRecord; // @igor-ignore - per-call object, never a shared service
+        }
+        $this->claimedNow = false; // @igor-ignore - per-call object, never a shared service
     }
 
     /**
@@ -92,11 +107,26 @@ final class ApiCaller implements InvoiceCallerInterface
         if ($this->stored || $this->requestHash === null || $this->call->idempotencyKey === null || !$this->respond instanceof Closure) {
             return;
         }
+        $key       = $this->call->idempotencyKey;
+        $operation = $this->call->operation->value;
+        if ($this->claim && !$this->claimed) {
+            $this->store->add(new IdempotencyRecord($this->call->tenant->value, $key, $operation, $this->requestHash, ['pending' => true], $this->now)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
+            $this->claimed    = true; // @igor-ignore - per-call object, never a shared service
+            $this->claimedNow = true; // @igor-ignore - per-call object, never a shared service
+
+            return;
+        }
         $response = ($this->respond)($result);
         if (!$response instanceof InvoiceApiResult) {
             return;
         }
-        $this->store->add(new IdempotencyRecord($this->call->tenant->value, $this->call->idempotencyKey, $this->call->operation->value, $this->requestHash, ['status' => $response->status, 'body' => $response->body, 'headers' => $response->headers], $this->now)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
+        $outcome = ['status' => $response->status, 'body' => $response->body, 'headers' => $response->headers];
+        $claimed = $this->claimed ? $this->store->idempotency($this->call->tenant, $key, $operation) : null;
+        if ($claimed instanceof IdempotencyRecord) {
+            $claimed->complete($outcome);
+        } else {
+            $this->store->add(new IdempotencyRecord($this->call->tenant->value, $key, $operation, $this->requestHash, $outcome, $this->now)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
+        }
         $this->stored = true; // @igor-ignore - per-call object, never a shared service
     }
 }
