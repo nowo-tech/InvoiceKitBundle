@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\InvoiceKitBundle\Domain\Model\Invoice" table="invoice">
+        <unique-constraints>
+            <unique-constraint name="invoice_number_uniq" columns="tenant_id,number"/>
+            <unique-constraint name="invoice_sequence_uniq" columns="tenant_id,document_type,series_key,period_key,sequence_value"/>
+        </unique-constraints>
+        <indexes>
+            <index name="invoice_list_idx" columns="tenant_id,lifecycle,issue_date,id"/>
+            <index name="invoice_series_idx" columns="tenant_id,series_key,issue_date"/>
+            <index name="invoice_due_idx" columns="tenant_id,payment_status,due_date"/>
+            <index name="invoice_customer_idx" columns="tenant_id,customer_ref_type,customer_ref_id,issue_date"/>
+            <index name="invoice_source_idx" columns="tenant_id,source_type,source_id"/>
+            <index name="invoice_pdf_idx" columns="pdf_status,issued_at"/>
+            <index name="invoice_retention_idx" columns="tenant_id,redacted_at,issue_date"/>
+        </indexes>
+        <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="documentType" column="document_type" type="string" length="12"/>
+        <field name="lifecycle" column="lifecycle" type="string" length="20"/>
+        <field name="seriesKey" column="series_key" type="string" length="32"/>
+        <field name="seriesLabel" column="series_label" type="string" length="100"/>
+        <field name="number" column="number" type="string" length="60" nullable="true"/>
+        <field name="periodKey" column="period_key" type="string" length="64" nullable="true"/>
+        <field name="sequenceValue" column="sequence_value" type="bigint" nullable="true"/>
+        <field name="issueDate" column="issue_date" type="date_immutable" nullable="true"/>
+        <field name="operationDate" column="operation_date" type="date_immutable" nullable="true"/>
+        <field name="dueDate" column="due_date" type="date_immutable" nullable="true"/>
+        <field name="issuedAt" column="issued_at" type="nowo_invoice_utc_datetime" nullable="true"/>
+        <field name="issuedBy" column="issued_by" type="string" length="128" nullable="true"/>
+        <field name="currency" column="currency" type="string" length="3"/>
+        <field name="currencyExponent" column="currency_exponent" type="smallint"/>
+        <field name="locale" column="locale" type="string" length="5"/>
+        <field name="taxScenario" column="tax_scenario" type="string" length="12"/>
+        <field name="sourceType" column="source_type" type="string" length="64" nullable="true"/>
+        <field name="sourceId" column="source_id" type="string" length="128" nullable="true"/>
+        <field name="customerRefType" column="customer_ref_type" type="string" length="64" nullable="true"/>
+        <field name="customerRefId" column="customer_ref_id" type="string" length="128" nullable="true"/>
+        <field name="customerName" column="customer_name" type="string" length="200" nullable="true"/>
+        <field name="customerTaxId" column="customer_tax_id" type="string" length="32" nullable="true"/>
+        <field name="customerTaxIdKey" column="customer_tax_id_key" type="string" length="32" nullable="true"/>
+        <field name="customerTaxIdKind" column="customer_tax_id_kind" type="string" length="8" nullable="true"/>
+        <field name="customerCountry" column="customer_country" type="string" length="2" nullable="true"/>
+        <field name="customerAddressLine1" column="customer_address_line1" type="string" length="200" nullable="true"/>
+        <field name="customerAddressLine2" column="customer_address_line2" type="string" length="200" nullable="true"/>
+        <field name="customerPostalCode" column="customer_postal_code" type="string" length="20" nullable="true"/>
+        <field name="customerCity" column="customer_city" type="string" length="100" nullable="true"/>
+        <field name="customerRegion" column="customer_region" type="string" length="100" nullable="true"/>
+        <field name="customerEmail" column="customer_email" type="string" length="254" nullable="true"/>
+        <field name="customerLocale" column="customer_locale" type="string" length="5" nullable="true"/>
+        <field name="customerKind" column="customer_kind" type="string" length="8"/>
+        <field name="customerNaturalPerson" column="customer_natural_person" type="boolean"/>
+        <field name="customerEquivalenceSurcharge" column="customer_equivalence_surcharge" type="boolean"/>
+        <field name="issuerSnapshot" column="issuer_snapshot" type="json" nullable="true"/>
+        <field name="issuerIbanSealed" column="issuer_iban_sealed" type="blob" nullable="true"/>
+        <field name="paymentTerms" column="payment_terms" type="string" length="500" nullable="true"/>
+        <field name="customerNotes" column="customer_notes" type="text" nullable="true"/>
+        <field name="legalMentions" column="legal_mentions" type="text" nullable="true"/>
+        <field name="internalNotes" column="internal_notes" type="text" nullable="true"/>
+        <field name="netMinor" column="net_minor" type="bigint"/>
+        <field name="taxMinor" column="tax_minor" type="bigint"/>
+        <field name="surchargeMinor" column="surcharge_minor" type="bigint"/>
+        <field name="withholdingRateE4" column="withholding_rate_e4" type="integer" nullable="true"/>
+        <field name="withholdingMinor" column="withholding_minor" type="bigint"/>
+        <field name="totalMinor" column="total_minor" type="bigint"/>
+        <field name="ratePerEurE6" column="rate_per_eur_e6" type="bigint" nullable="true"/>
+        <field name="rateDate" column="rate_date" type="date_immutable" nullable="true"/>
+        <field name="rateSource" column="rate_source" type="string" length="8" nullable="true"/>
+        <field name="netEurMinor" column="net_eur_minor" type="bigint" nullable="true"/>
+        <field name="taxEurMinor" column="tax_eur_minor" type="bigint" nullable="true"/>
+        <field name="surchargeEurMinor" column="surcharge_eur_minor" type="bigint" nullable="true"/>
+        <field name="totalEurMinor" column="total_eur_minor" type="bigint" nullable="true"/>
+        <field name="deliveryStatus" column="delivery_status" type="string" length="8"/>
+        <field name="lastSentAt" column="last_sent_at" type="nowo_invoice_utc_datetime" nullable="true"/>
+        <field name="sendCount" column="send_count" type="integer"/>
+        <field name="paymentStatus" column="payment_status" type="string" length="16"/>
+        <field name="paidMinor" column="paid_minor" type="bigint"/>
+        <field name="outstandingMinor" column="outstanding_minor" type="bigint"/>
+        <field name="rectifiedTotalMinor" column="rectified_total_minor" type="bigint"/>
+        <field name="pdfStatus" column="pdf_status" type="string" length="8"/>
+        <field name="documentHash" column="document_hash" type="string" length="64" nullable="true"/>
+        <field name="verifactuStatus" column="verifactu_status" type="string" length="10"/>
+        <field name="redactedAt" column="redacted_at" type="nowo_invoice_utc_datetime" nullable="true"/>
+        <field name="version" column="version" type="integer"/>
+        <field name="createdBy" column="created_by" type="string" length="128"/>
+        <field name="createdAt" column="created_at" type="nowo_invoice_utc_datetime"/>
+        <field name="updatedAt" column="updated_at" type="nowo_invoice_utc_datetime"/>
+    </entity>
+</doctrine-mapping>

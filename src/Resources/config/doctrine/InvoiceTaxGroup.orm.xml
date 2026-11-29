@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\InvoiceKitBundle\Domain\Model\InvoiceTaxGroup" table="invoice_tax_group">
+        <id name="invoiceId" column="invoice_id" type="string" length="36"><generator strategy="NONE"/></id>
+        <id name="groupKey" column="group_key" type="string" length="40"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="taxCategory" column="tax_category" type="string" length="14"/>
+        <field name="qualification" column="qualification" type="string" length="2"/>
+        <field name="exemptionCode" column="exemption_code" type="string" length="2" nullable="true"/>
+        <field name="taxRateE4" column="tax_rate_e4" type="integer"/>
+        <field name="surchargeRateE4" column="surcharge_rate_e4" type="integer"/>
+        <field name="baseMinor" column="base_minor" type="bigint"/>
+        <field name="taxMinor" column="tax_minor" type="bigint"/>
+        <field name="surchargeMinor" column="surcharge_minor" type="bigint"/>
+        <field name="baseEurMinor" column="base_eur_minor" type="bigint" nullable="true"/>
+        <field name="taxEurMinor" column="tax_eur_minor" type="bigint" nullable="true"/>
+        <field name="surchargeEurMinor" column="surcharge_eur_minor" type="bigint" nullable="true"/>
+    </entity>
+</doctrine-mapping>
