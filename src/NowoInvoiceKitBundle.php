@@ -119,7 +119,7 @@ final class NowoInvoiceKitBundle extends AbstractBundle
     {
         foreach ($builder->getExtensionConfig('doctrine') as $doctrine) {
             $doctrine = is_array($doctrine) ? $doctrine : [];
-            $orm = is_array($doctrine['orm'] ?? null) ? $doctrine['orm'] : [];
+            $orm      = is_array($doctrine['orm'] ?? null) ? $doctrine['orm'] : [];
             if (is_array($orm['entity_managers'] ?? null) && array_key_exists($manager, $orm['entity_managers'])) {
                 return true;
             }

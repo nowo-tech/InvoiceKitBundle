@@ -301,7 +301,7 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
             $qb->andWhere('i.currency = :currency')->setParameter('currency', $query->currency);
         }
         if ($query->text !== null && $query->text !== '') {
-            $qb->andWhere("(i.number LIKE :text ESCAPE '!' OR i.customerName LIKE :text ESCAPE '!')")->setParameter('text', self::contains($query->text));
+            $qb->andWhere("(i.number LIKE :text ESCAPE '!' OR i.customerName LIKE :text ESCAPE '!')")->setParameter('text', $this->contains($query->text));
         }
     }
 
@@ -435,7 +435,7 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         $any = [];
         foreach (array_values($emails) as $n => $email) {
             $any[] = "LOWER(d.recipients) LIKE :e{$n} ESCAPE '!'";
-            $qb->setParameter('e' . $n, self::contains(substr(InvoiceDelivery::encode([strtolower($email)]), 2, -2)));
+            $qb->setParameter('e' . $n, $this->contains(substr(InvoiceDelivery::encode([strtolower($email)]), 2, -2)));
         }
         $rows = $qb->andWhere(implode(' OR ', $any))->orderBy('d.sentAt')->getQuery()->getResult();
         $kept = [];
@@ -621,7 +621,7 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     /**
      * A `LIKE … ESCAPE '!'` pattern matching `$text` anywhere, its wildcards taken literally.
      */
-    private static function contains(string $text): string
+    private function contains(string $text): string
     {
         return '%' . strtr($text, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     }
