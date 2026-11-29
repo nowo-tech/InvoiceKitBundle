@@ -1,0 +1,8 @@
+{
+    "bundles": {
+        "Nowo\\InvoiceKitBundle\\NowoInvoiceKitBundle": ["all"]
+    },
+    "copy-from-recipe": {
+        "config/": "%CONFIG_DIR%/"
+    }
+}
