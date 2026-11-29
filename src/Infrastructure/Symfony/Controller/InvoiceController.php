@@ -151,6 +151,7 @@ final readonly class InvoiceController
      */
     public function create(Request $request): Response
     {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $series = $this->seriesChoices();
         $source = $request->query->get('source');
         if (is_string($source) && $source !== '') {
@@ -295,6 +296,7 @@ final readonly class InvoiceController
      */
     public function edit(Request $request, string $id): Response
     {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $detail = $this->reader->get($id);
         if (!$detail->invoice->lifecycle->allows(InvoiceAction::Edit)) {
             throw new ConflictException(ConflictException::STATE);
@@ -331,6 +333,7 @@ final readonly class InvoiceController
      */
     public function issue(Request $request, string $id): Response
     {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $detail = $this->reader->get($id);
         if (!$detail->invoice->lifecycle->allows(InvoiceAction::Issue)) {
             throw new ConflictException(ConflictException::STATE);
@@ -367,6 +370,7 @@ final readonly class InvoiceController
      */
     public function send(Request $request, string $id): Response
     {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $detail = $this->reader->get($id);
         if (!$detail->invoice->lifecycle->allows(InvoiceAction::Send)) {
             throw new ConflictException(ConflictException::STATE);

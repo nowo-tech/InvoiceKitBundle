@@ -11,6 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Config\Definition\Builder\TreeBuilder;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
+use Symfony\Component\DependencyInjection\ParameterBag\EnvPlaceholderParameterBag;
 
 use function array_slice;
 
@@ -44,6 +45,19 @@ final class ConfigurationTreeTest extends TestCase
         self::assertTrue(ConfigurationTree::keys(['k1' => 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=']));
         self::assertFalse(ConfigurationTree::keys(['k1' => 'c2hvcnQ=']));
         self::assertFalse(ConfigurationTree::keys([0 => 'x']));
+        // %env(INVOICE_KIT_KEY)% at build time: only the id is checked, the box checks the value at runtime.
+        self::assertTrue(ConfigurationTree::keys(['k1' => 'env_0123456789abcdef_INVOICE_KIT_KEY_0123456789abcdef0123456789abcdef']));
+        self::assertFalse(ConfigurationTree::keys(['K 1' => 'env_0123456789abcdef_INVOICE_KIT_KEY_0123456789abcdef0123456789abcdef']));
+        self::assertFalse(ConfigurationTree::keys(['k1' => 'env_INVOICE_KIT_KEY']));
+    }
+
+    public function testAKeyFromAnEnvPlaceholderIsAccepted(): void
+    {
+        $placeholder = (new EnvPlaceholderParameterBag())->get('env(INVOICE_KIT_KEY)');
+        self::assertIsString($placeholder);
+        $config = $this->process(['secrets' => ['keys' => ['k2026' => $placeholder]]]);
+        self::assertIsArray($config['secrets']);
+        self::assertSame(['k2026' => $placeholder], $config['secrets']['keys']);
     }
 
     /**

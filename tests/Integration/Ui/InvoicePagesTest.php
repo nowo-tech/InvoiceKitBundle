@@ -58,6 +58,20 @@ final class InvoicePagesTest extends UiTestCase
         $this->assertResponseStatus(403);
     }
 
+    public function testFormPagesNeedTheIssuePermission(): void
+    {
+        $b                                      = $this->ui();
+        $draft                                  = $this->draft();
+        $id                                     = $this->issued();
+        $this->state($this->c)->grants['issue'] = false;
+        // A view-only person gets deny_status (404) on every form page, before any state check (no 409 that would
+        // tell an issued invoice from a draft).
+        foreach (['/invoices/new', '/invoices/new?source=crm.quote:Q-1', '/invoices/' . $draft . '/edit', '/invoices/' . $draft . '/issue', '/invoices/' . $id . '/edit', '/invoices/' . $id . '/send'] as $path) {
+            $b->request('GET', $path);
+            $this->assertResponseStatus(404);
+        }
+    }
+
     public function testNewBlank(): void
     {
         $b    = $this->ui();

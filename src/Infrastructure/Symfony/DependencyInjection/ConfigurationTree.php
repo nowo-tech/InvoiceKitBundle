@@ -27,6 +27,9 @@ final class ConfigurationTree
     /** A secret key id. */
     public const KEY_ID = '/\A[a-z0-9_-]{1,16}\z/D';
 
+    /** An `%env()%` placeholder of the container build (resolved at runtime, where the secret box checks the key). */
+    private const ENV_PLACEHOLDER = '/\Aenv_[0-9a-f]{16}_\w+_[0-9a-f]{32}\z/D';
+
     /**
      * Fills the root node.
      */
@@ -148,7 +151,8 @@ final class ConfigurationTree
     }
 
     /**
-     * Whether a key map is valid.
+     * Whether a key map is valid. A key given as `%env()%` is a placeholder at build time: only its id is checked here,
+     * the secret box refuses a value that is not a base64 32-byte key when it first uses it.
      *
      * @param array<mixed> $keys
      */
@@ -157,6 +161,9 @@ final class ConfigurationTree
         foreach ($keys as $id => $key) {
             if (!is_string($id) || preg_match(self::KEY_ID, $id) !== 1 || !is_string($key)) {
                 return false;
+            }
+            if (preg_match(self::ENV_PLACEHOLDER, $key) === 1) {
+                continue;
             }
             $raw = base64_decode($key, true);
             if ($raw === false || strlen($raw) !== 32) {
