@@ -1,0 +1,16 @@
+{
+    "name": "nowo-tech/invoice-kit-bundle",
+    "description": "Multi-tenant invoicing for Symfony: issuer and series ports, gapless numbering at issue, immutable issued invoices, rectifying invoices, VAT/IRPF/recargo, branded PDF with hash, VeriFactu per organization.",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "keywords": ["symfony", "symfony-bundle", "invoicing", "invoice", "verifactu", "multi-tenant"],
+    "authors": [{"name": "Nowo.tech", "homepage": "https://nowo.tech"}],
+    "require": {
+        "php": ">=8.2",
+        "symfony/framework-bundle": "^7.4 || ^8.0"
+    },
+    "autoload": {
+        "psr-4": {"Nowo\\InvoiceKitBundle\\": "src/"}
+    },
+    "minimum-stability": "stable"
+}
