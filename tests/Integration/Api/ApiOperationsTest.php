@@ -37,6 +37,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Nowo\TransactionContract\TransientFailureKind;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use RuntimeException;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Throwable;
@@ -126,6 +127,68 @@ final class ApiOperationsTest extends ApiTestCase
         self::assertSame('true', $replay->headers['Idempotent-Replayed'] ?? null);
         self::assertSame(self::dig($first->body, 'data', 'number'), self::dig($replay->body, 'data', 'number'));
         self::assertCount(1, $state->mails);
+    }
+
+    public function testAFailedReleaseIsLoggedAndKeepsTheUnavailableAnswer(): void
+    {
+        // Audit ZEX-I4: the claim of the key stays pending when its release fails; the operator is told (exception class
+        // and operation only: no key, no recipient, no message), and the call still answers INV_009.
+        $c = $this->api(['api' => ['http' => ['enabled' => false]]]);
+        $this->issuer($c);
+        $good    = $this->service($c, InvoiceApiOperations::class);
+        $p       = new InvoiceApiPrincipal(new ActorRef('a'), new InvoiceApiGrant(InvoiceApiLevel::Issue, true, true, true), InvoiceApiReach::everything());
+        $t       = TenantRef::default();
+        $id      = self::str(self::dig($good->run(new InvoiceApiCall(InvoiceApiOperation::DraftCreate, $p, $t, [], self::draftBody(), 'c1'))->body, 'data', 'id'));
+        $version = self::int(self::dig($good->run(new InvoiceApiCall(InvoiceApiOperation::InvoiceGet, $p, $t, ['id' => $id]))->body, 'data', 'version'));
+        self::assertSame(200, $good->run(new InvoiceApiCall(InvoiceApiOperation::InvoiceIssue, $p, $t, ['id' => $id], [], 'i1', $version))->status);
+        $this->state($c)->failMail = true;
+
+        $test = $c->get('test.service_container');
+        self::assertInstanceOf(ContainerInterface::class, $test);
+        $inner  = $test->get(TransactionRunnerInterface::class);
+        $store  = $test->get(InvoiceStoreInterface::class);
+        $clock  = $c->get('clock');
+        $logger = $this->createMock(LoggerInterface::class);
+        self::assertInstanceOf(TransactionRunnerInterface::class, $inner);
+        self::assertInstanceOf(InvoiceStoreInterface::class, $store);
+        self::assertInstanceOf(ClockInterface::class, $clock);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('could not be released'), ['exception' => RuntimeException::class, 'operation' => InvoiceApiOperation::InvoiceSend->value]);
+        $runner = new class($inner) implements TransactionRunnerInterface {
+            public function __construct(private readonly TransactionRunnerInterface $inner)
+            {
+            }
+
+            public function write(callable $work): mixed
+            {
+                throw new RuntimeException('The database is gone (buyer@example.com).');
+            }
+
+            public function read(callable $work): mixed
+            {
+                return $this->inner->read($work);
+            }
+        };
+        $limiter = new class implements InvoiceRateLimiterInterface {
+            public function consume(string $bucket, string $key): void
+            {
+            }
+        };
+        $ops = new InvoiceApiOperations(
+            $this->service($c, InvoiceDraftService::class),
+            $this->service($c, InvoiceIssuerService::class),
+            $this->service($c, DeliveryService::class),
+            $this->service($c, InvoiceReader::class),
+            $this->service($c, InvoiceAccessCheckerInterface::class),
+            $this->service($c, InvoiceFeatureGateInterface::class),
+            $store,
+            $runner,
+            $limiter,
+            $clock,
+            logger: $logger,
+        );
+        $send = new InvoiceApiCall(InvoiceApiOperation::InvoiceSend, $p, $t, ['id' => $id], ['recipients' => ['buyer@example.com']], 's1');
+
+        self::assertSame('INV_009', self::dig($ops->run($send)->body, 'error', 'code'));
     }
 
     public function testRealRefusals(): void
