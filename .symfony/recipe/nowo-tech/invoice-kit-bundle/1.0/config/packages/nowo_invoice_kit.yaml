@@ -1,0 +1,11 @@
+# InvoiceKitBundle (docs: https://github.com/nowo-tech/InvoiceKitBundle/blob/main/docs/CONFIGURATION.md).
+# Off until you set enabled: true, a secret key and (optionally) the UI.
+nowo_invoice_kit:
+    enabled: false
+    feature: { default_enabled: false }
+    secrets:
+        keys:
+            # base64 of 32 random bytes, from the environment (never commit the value):
+            # php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
+            k1: '%env(INVOICE_KIT_KEY)%'
+    ui: { enabled: false }

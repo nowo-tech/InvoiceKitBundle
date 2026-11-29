@@ -1,0 +1,133 @@
+# REQ-ARCH-002: layer dependencies of src/ checked by Deptrac (strict ruleset, no skipped violations).
+# Run: composer deptrac / make deptrac. Layers follow REQ-ARCH-001; docs/ARCHITECTURE.md explains them.
+deptrac:
+  paths:
+    - ./src
+  exclude_files:
+    - '#.*/src/Resources/.*#'
+  layers:
+    - name: Domain
+      collectors:
+        - type: classLike
+          value: '^Nowo\\InvoiceKitBundle\\Domain\\'
+    # Application: use cases (src/Application) and the framework-free API operation layer (src/Api).
+    - name: Application
+      collectors:
+        - type: classLike
+          value: '^Nowo\\InvoiceKitBundle\\(Application|Api)\\'
+    # UI: the HTTP / console edge inside Infrastructure\Symfony: controllers, forms, route loaders, console commands,
+    # kernel listeners, the JSON API edge and the security adapters.
+    - name: UI
+      collectors:
+        - type: classLike
+          value: '^Nowo\\InvoiceKitBundle\\Infrastructure\\Symfony\\(Controller|Form|Routing|Command|Http|Security|Api|Twig)\\'
+    # DependencyInjection: the composition root (bundle class, extension, compiler passes). It wires every layer.
+    - name: DependencyInjection
+      collectors:
+        - type: classLike
+          value: '^Nowo\\InvoiceKitBundle\\(Infrastructure\\Symfony\\DependencyInjection\\|NowoInvoiceKitBundle$)'
+    # Infrastructure: Doctrine, crypto and the Symfony adapters of the ports.
+    - name: Infrastructure
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: '^Nowo\\InvoiceKitBundle\\Infrastructure\\'
+          must_not:
+            - type: classLike
+              value: '^Nowo\\InvoiceKitBundle\\Infrastructure\\Symfony\\(Controller|Form|Routing|Command|Http|Security|Api|Twig|DependencyInjection)\\'
+    - name: Bridge
+      collectors:
+        - type: classLike
+          value: '^Nowo\\InvoiceKitBundle\\Bridge\\'
+    # --- Vendor layers -------------------------------------------------------------------------------------------
+    - name: Psr
+      collectors:
+        - type: classLike
+          value: '^Psr\\(Clock|Log|EventDispatcher)\\'
+    - name: TransactionContract
+      collectors:
+        - type: classLike
+          value: '^Nowo\\TransactionContract\\'
+    - name: SymfonyContracts
+      collectors:
+        - type: classLike
+          value: '^Symfony\\Contracts\\'
+    - name: Symfony
+      collectors:
+        - type: classLike
+          value: '^Symfony\\(Component|Bundle|Bridge)\\'
+    - name: Doctrine
+      collectors:
+        - type: classLike
+          value: '^Doctrine\\'
+    - name: Twig
+      collectors:
+        - type: classLike
+          value: '^Twig\\'
+    - name: TransactionDoctrine
+      collectors:
+        - type: classLike
+          value: '^Nowo\\TransactionDoctrine\\'
+    - name: NowoBundles
+      collectors:
+        - type: classLike
+          value: '^Nowo\\(UiKitBundle|FormKitBundle)\\'
+    - name: BridgedPackages
+      collectors:
+        - type: classLike
+          value: '^Nowo\\(ReportKitBundle|DoctrineEncryptBundle)\\'
+  ruleset:
+    Domain:
+      - Psr
+    Application:
+      - Domain
+      - Psr
+      - TransactionContract
+    Infrastructure:
+      - Domain
+      - Application
+      - Psr
+      - TransactionContract
+      - SymfonyContracts
+      - Symfony
+      - Doctrine
+      - Twig
+      - TransactionDoctrine
+      - NowoBundles
+    UI:
+      - Domain
+      - Application
+      - Infrastructure
+      - Psr
+      - TransactionContract
+      - SymfonyContracts
+      - Symfony
+      - Twig
+      - TransactionDoctrine
+      - NowoBundles
+    Bridge:
+      - Domain
+      - Application
+      - Infrastructure
+      - Psr
+      - SymfonyContracts
+      - Symfony
+      - Twig
+      - BridgedPackages
+    DependencyInjection:
+      - Domain
+      - Application
+      - Infrastructure
+      - UI
+      - Bridge
+      - Psr
+      - TransactionContract
+      - SymfonyContracts
+      - Symfony
+      - Doctrine
+      - Twig
+      - TransactionDoctrine
+      - NowoBundles
+      - BridgedPackages
+  skip_violations: {}

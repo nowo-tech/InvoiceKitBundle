@@ -1,0 +1,843 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\InvoiceKitBundle\Domain\Model;
+
+use DateTimeImmutable;
+use Nowo\InvoiceKitBundle\Domain\Enum\CustomerKind;
+use Nowo\InvoiceKitBundle\Domain\Enum\DeliveryStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\InvoiceAction;
+use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
+use Nowo\InvoiceKitBundle\Domain\Enum\PaymentStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\TaxIdKind;
+use Nowo\InvoiceKitBundle\Domain\Enum\TaxScenario;
+use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
+use Nowo\InvoiceKitBundle\Domain\Exception\InvoiceLockedException;
+use Nowo\InvoiceKitBundle\Domain\Tax\InvoiceTotals;
+use Nowo\InvoiceKitBundle\Domain\Value\Currency;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
+use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
+use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceNumber;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceSeries;
+use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
+use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
+use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
+
+use function mb_strtolower;
+
+/**
+ * The invoice aggregate root (table `<prefix>invoice`, contract §7 / §8 / §11). A draft is freely editable and
+ * deletable; {@see self::issue()} freezes it. Every fiscal mutator calls {@see self::assertDraft()} and throws
+ * {@see InvoiceLockedException} on an issued invoice; only delivery, the stored document and internal notes change
+ * afterwards (the persistence guard refuses anything else). Totals are always the calculator's, never the input's.
+ * Plain PHP mapped in XML; the version is moved by the domain and compared under the row lock.
+ */
+class Invoice
+{
+    private string $lifecycle;
+
+    private ?string $number = null;
+
+    private ?string $periodKey = null;
+
+    private int|string|null $sequenceValue = null;
+
+    private ?DateTimeImmutable $issueDate = null;
+
+    private ?DateTimeImmutable $operationDate = null;
+
+    private ?DateTimeImmutable $dueDate = null;
+
+    private ?DateTimeImmutable $issuedAt = null;
+
+    private ?string $issuedBy = null;
+
+    private string $taxScenario;
+
+    private ?string $customerName = null;
+
+    private ?string $customerTaxId = null;
+
+    private ?string $customerTaxIdKey = null;
+
+    private ?string $customerTaxIdKind = null;
+
+    private ?string $customerCountry = null;
+
+    private ?string $customerAddressLine1 = null;
+
+    private ?string $customerAddressLine2 = null;
+
+    private ?string $customerPostalCode = null;
+
+    private ?string $customerCity = null;
+
+    private ?string $customerRegion = null;
+
+    private ?string $customerEmail = null;
+
+    /** The snapshot e-mail lower-cased: the GDPR match key (the snapshot keeps the e-mail as typed). */
+    private ?string $customerEmailKey = null;
+
+    private ?string $customerLocale = null;
+
+    private string $customerKind = 'business';
+
+    private bool $customerNaturalPerson = false;
+
+    private bool $customerEquivalenceSurcharge = false;
+
+    /** @var array<string, string|null>|null */
+    private ?array $issuerSnapshot = null;
+
+    private ?string $issuerIbanSealed = null;
+
+    private ?string $paymentTerms = null;
+
+    private ?string $customerNotes = null;
+
+    private ?string $legalMentions = null;
+
+    private ?string $internalNotes = null;
+
+    private int|string $netMinor = 0;
+
+    private int|string $taxMinor = 0;
+
+    private int|string $surchargeMinor = 0;
+
+    private ?int $withholdingRateE4 = null;
+
+    private int|string $withholdingMinor = 0;
+
+    private int|string $totalMinor = 0;
+
+    private int|string|null $ratePerEurE6 = null;
+
+    private ?DateTimeImmutable $rateDate = null;
+
+    private ?string $rateSource = null;
+
+    private int|string|null $netEurMinor = null;
+
+    private int|string|null $taxEurMinor = null;
+
+    private int|string|null $surchargeEurMinor = null;
+
+    private int|string|null $totalEurMinor = null;
+
+    private string $deliveryStatus = 'not_sent';
+
+    private ?DateTimeImmutable $lastSentAt = null;
+
+    private int $sendCount = 0;
+
+    private string $paymentStatus = 'unpaid';
+
+    private int|string $paidMinor = 0;
+
+    private int|string $outstandingMinor = 0;
+
+    private int|string $rectifiedTotalMinor = 0;
+
+    private string $pdfStatus = 'none';
+
+    private ?string $documentHash = null;
+
+    private string $verifactuStatus = 'off';
+
+    private ?DateTimeImmutable $redactedAt = null;
+
+    private int $version = 1;
+
+    private DateTimeImmutable $updatedAt;
+
+    private ?string $sourceType;
+
+    private ?string $sourceId;
+
+    private ?string $customerRefType = null;
+
+    private ?string $customerRefId = null;
+
+    /**
+     * A new draft.
+     */
+    public function __construct(
+        private string $id,
+        private string $tenantId,
+        private string $documentType,
+        private string $seriesKey,
+        private string $seriesLabel,
+        private string $currency,
+        private int $currencyExponent,
+        private string $locale,
+        private string $createdBy,
+        private DateTimeImmutable $createdAt,
+        ?SourceRef $source = null,
+    ) {
+        $this->lifecycle   = Lifecycle::Draft->value;
+        $this->taxScenario = TaxScenario::Domestic->value;
+        $this->updatedAt   = $createdAt;
+        $this->sourceType  = $source?->type;
+        $this->sourceId    = $source?->id;
+    }
+
+    /**
+     * Refuses a fiscal change on an issued invoice.
+     *
+     * @throws InvoiceLockedException
+     */
+    public function assertDraft(): void
+    {
+        if ($this->getLifecycle() !== Lifecycle::Draft) {
+            throw new InvoiceLockedException();
+        }
+    }
+
+    /**
+     * Whether the lifecycle allows the action.
+     */
+    public function allows(InvoiceAction $action): bool
+    {
+        return $this->getLifecycle()->allows($action);
+    }
+
+    /**
+     * Chooses another series (draft only).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function changeSeries(string $key, string $label, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->seriesKey   = $key;
+        $this->seriesLabel = $label;
+        $this->touch($now);
+    }
+
+    /**
+     * Sets the customer (draft only): the host reference (null: typed on the draft) and the snapshot (null: none yet).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function changeCustomer(?CustomerRef $ref, ?CustomerSnapshot $customer, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->customerRefType              = $ref?->type;
+        $this->customerRefId                = $ref?->id;
+        $this->customerName                 = $customer?->legalName;
+        $this->customerTaxId                = $customer?->taxId?->value;
+        $this->customerTaxIdKey             = $customer?->taxId?->key;
+        $this->customerTaxIdKind            = $customer?->taxId?->kind->value;
+        $this->customerCountry              = $customer?->address->country;
+        $this->customerAddressLine1         = $customer?->address->line1;
+        $this->customerAddressLine2         = $customer?->address->line2;
+        $this->customerPostalCode           = $customer?->address->postalCode;
+        $this->customerCity                 = $customer?->address->city;
+        $this->customerRegion               = $customer?->address->region;
+        $this->customerEmail                = $customer?->email;
+        $this->customerEmailKey             = $customer?->email === null ? null : mb_strtolower($customer->email);
+        $this->customerLocale               = $customer?->locale;
+        $this->customerKind                 = ($customer->kind ?? CustomerKind::Business)->value;
+        $this->customerNaturalPerson        = $customer->naturalPerson ?? false;
+        $this->customerEquivalenceSurcharge = $customer->equivalenceSurcharge ?? false;
+        $this->touch($now);
+    }
+
+    /**
+     * Changes the header (draft only): currency, document locale, operation and due dates, payment terms and the notes
+     * printed for the customer.
+     *
+     * @throws InvoiceLockedException
+     */
+    public function changeHeader(string $currency, int $exponent, string $locale, ?DateImmutable $operationDate, ?DateImmutable $dueDate, ?string $paymentTerms, ?string $customerNotes, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->currency         = $currency;
+        $this->currencyExponent = $exponent;
+        $this->locale           = $locale;
+        $this->operationDate    = $operationDate?->toDateTime();
+        $this->dueDate          = $dueDate?->toDateTime();
+        $this->paymentTerms     = $paymentTerms;
+        $this->customerNotes    = $customerNotes;
+        $this->touch($now);
+    }
+
+    /**
+     * Sets the exchange rate of a non-euro invoice (draft only; null: none).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function changeRate(?ExchangeRate $rate, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->ratePerEurE6 = $rate?->perEurE6;
+        $this->rateDate     = $rate?->date->toDateTime();
+        $this->rateSource   = $rate?->source;
+        $this->touch($now);
+    }
+
+    /**
+     * Stores the calculator's totals of the draft's lines under a scenario (draft only).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function retotal(TaxScenario $scenario, InvoiceTotals $totals, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->applyTotals($scenario, $totals);
+        $this->touch($now);
+    }
+
+    /**
+     * Freezes the draft (contract §9 step 6): number, issue date, issuer snapshot, legal mentions and the recomputed
+     * totals; the document becomes pending; payment fields start unpaid with the total outstanding.
+     *
+     * The series is the resolved catalogue entry: its current label is snapshotted again (D-20261129-24).
+     *
+     * @param array<string, string|null> $issuer issuer snapshot (field => value; the IBAN only sealed)
+     *
+     * @throws InvoiceLockedException
+     */
+    public function issue(InvoiceNumber $number, InvoiceSeries $series, DateImmutable $issueDate, string $issuedBy, array $issuer, ?string $ibanSealed, ?string $mentions, TaxScenario $scenario, InvoiceTotals $totals, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->applyTotals($scenario, $totals);
+        $this->number           = $number->value;
+        $this->seriesKey        = $series->key;
+        $this->seriesLabel      = $series->label;
+        $this->periodKey        = $number->periodKey;
+        $this->sequenceValue    = $number->sequence;
+        $this->issueDate        = $issueDate->toDateTime();
+        $this->issuedAt         = $now;
+        $this->issuedBy         = $issuedBy;
+        $this->issuerSnapshot   = $issuer;
+        $this->issuerIbanSealed = $ibanSealed;
+        $this->legalMentions    = $mentions;
+        $this->lifecycle        = Lifecycle::Issued->value;
+        $this->pdfStatus        = PdfStatus::Pending->value;
+        $this->paymentStatus    = PaymentStatus::Unpaid->value;
+        $this->paidMinor        = 0;
+        $this->outstandingMinor = $totals->totalMinor;
+        $this->touch($now);
+    }
+
+    /**
+     * Records the stored document's hash: pending or failed → stored. Already stored with the same hash: nothing
+     * (idempotent); with another hash, or in any other state: refused (the document of an issued invoice never changes).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function markDocumentStored(string $hash, DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        $status = $this->getPdfStatus();
+        if ($status === PdfStatus::Stored && $this->documentHash === $hash) {
+            return;
+        }
+        if ($status !== PdfStatus::Pending && $status !== PdfStatus::Failed) {
+            throw new InvoiceLockedException();
+        }
+        $this->documentHash = $hash;
+        $this->pdfStatus    = PdfStatus::Stored->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Records a failed render (pending only; retried by the render command).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function markDocumentFailed(DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        if ($this->getPdfStatus() !== PdfStatus::Pending) {
+            throw new InvoiceLockedException();
+        }
+        $this->pdfStatus = PdfStatus::Failed->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Records a send (issued only).
+     *
+     * @throws InvoiceLockedException on a draft
+     */
+    public function recordDelivery(DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        $this->deliveryStatus = DeliveryStatus::Sent->value;
+        $this->lastSentAt     = $now;
+        ++$this->sendCount;
+        $this->touch($now);
+    }
+
+    /**
+     * Records the VeriFactu status the issue participant answered (block C; inside the issue unit).
+     *
+     * @throws InvoiceLockedException on a draft
+     */
+    public function markVerifactu(VerifactuStatus $status, DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        $this->verifactuStatus = $status->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Removes the stored document after the retention period (Q-IK-18): stored → removed, the hash kept as evidence.
+     * One of the two exceptions of the immutability guard (with {@see self::redactCustomer()}).
+     *
+     * @throws InvoiceLockedException not stored
+     */
+    public function markDocumentRemoved(DateTimeImmutable $now): void
+    {
+        if ($this->getPdfStatus() !== PdfStatus::Stored) {
+            throw new InvoiceLockedException();
+        }
+        $this->pdfStatus = PdfStatus::Removed->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Redacts the customer snapshot of an issued invoice of a natural person after the retention period (contract §19):
+     * the name replaced by a fixed label, address, e-mail and tax id cleared; number, dates and amounts stay. The other
+     * exception of the immutability guard (it needs `redacted_at` set in the same flush).
+     *
+     * @throws InvoiceLockedException a draft, or already redacted
+     */
+    public function redactCustomer(string $label, DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        if ($this->redactedAt instanceof DateTimeImmutable) {
+            throw new InvoiceLockedException();
+        }
+        $this->customerName         = $label;
+        $this->customerTaxId        = null;
+        $this->customerTaxIdKey     = null;
+        $this->customerTaxIdKind    = null;
+        $this->customerAddressLine1 = null;
+        $this->customerAddressLine2 = null;
+        $this->customerPostalCode   = null;
+        $this->customerCity         = null;
+        $this->customerRegion       = null;
+        $this->customerEmail        = null;
+        $this->customerEmailKey     = null;
+        $this->customerRefType      = null;
+        $this->customerRefId        = null;
+        $this->redactedAt           = $now;
+        $this->touch($now);
+    }
+
+    /**
+     * Changes the internal notes (any state; never printed).
+     */
+    public function changeInternalNotes(?string $notes, DateTimeImmutable $now): void
+    {
+        $this->internalNotes = $notes;
+        $this->touch($now);
+    }
+
+    /**
+     * Forgets the host's customer reference (GDPR erasure of the customer record; the snapshot stays).
+     */
+    public function forgetCustomerRef(DateTimeImmutable $now): void
+    {
+        $this->customerRefType = null;
+        $this->customerRefId   = null;
+        $this->touch($now);
+    }
+
+    private function assertIssued(): void
+    {
+        if ($this->getLifecycle() === Lifecycle::Draft) {
+            throw new InvoiceLockedException();
+        }
+    }
+
+    private function applyTotals(TaxScenario $scenario, InvoiceTotals $totals): void
+    {
+        $this->taxScenario       = $scenario->value;
+        $this->netMinor          = $totals->netMinor;
+        $this->taxMinor          = $totals->taxMinor;
+        $this->surchargeMinor    = $totals->surchargeMinor;
+        $this->withholdingRateE4 = $totals->withholdingRateE4;
+        $this->withholdingMinor  = $totals->withholdingMinor;
+        $this->totalMinor        = $totals->totalMinor;
+        $this->netEurMinor       = $totals->netEurMinor;
+        $this->taxEurMinor       = $totals->taxEurMinor;
+        $this->surchargeEurMinor = $totals->surchargeEurMinor;
+        $this->totalEurMinor     = $totals->totalEurMinor;
+    }
+
+    private function touch(DateTimeImmutable $now): void
+    {
+        ++$this->version;
+        $this->updatedAt = $now;
+    }
+
+    /** The id. */
+    public function getId(): string
+    {
+        return $this->id;
+    }
+
+    /** The tenant. */
+    public function getTenantId(): string
+    {
+        return $this->tenantId;
+    }
+
+    /** The document type. */
+    public function getDocumentType(): DocumentType
+    {
+        return DocumentType::from($this->documentType);
+    }
+
+    /** The lifecycle. */
+    public function getLifecycle(): Lifecycle
+    {
+        return Lifecycle::from($this->lifecycle);
+    }
+
+    /** The series key. */
+    public function getSeriesKey(): string
+    {
+        return $this->seriesKey;
+    }
+
+    /** The series label snapshot (D-20261129-24). */
+    public function getSeriesLabel(): string
+    {
+        return $this->seriesLabel;
+    }
+
+    /** The number (null while draft). */
+    public function getNumber(): ?string
+    {
+        return $this->number;
+    }
+
+    /** The counter's scope (null while draft). */
+    public function getPeriodKey(): ?string
+    {
+        return $this->periodKey;
+    }
+
+    /** The counter value (null while draft). */
+    public function getSequenceValue(): ?int
+    {
+        return $this->sequenceValue === null ? null : (int) $this->sequenceValue;
+    }
+
+    /** The issue date in the tenant's zone. */
+    public function getIssueDate(): ?DateImmutable
+    {
+        return $this->date($this->issueDate);
+    }
+
+    /** The operation date. */
+    public function getOperationDate(): ?DateImmutable
+    {
+        return $this->date($this->operationDate);
+    }
+
+    /** The due date. */
+    public function getDueDate(): ?DateImmutable
+    {
+        return $this->date($this->dueDate);
+    }
+
+    /** When it was issued. */
+    public function getIssuedAt(): ?DateTimeImmutable
+    {
+        return $this->issuedAt;
+    }
+
+    /** Who issued it. */
+    public function getIssuedBy(): ?string
+    {
+        return $this->issuedBy;
+    }
+
+    /** The currency code. */
+    public function getCurrency(): string
+    {
+        return $this->currency;
+    }
+
+    /** The currency's exponent. */
+    public function getCurrencyExponent(): int
+    {
+        return $this->currencyExponent;
+    }
+
+    /** The document locale. */
+    public function getLocale(): string
+    {
+        return $this->locale;
+    }
+
+    /** The tax scenario. */
+    public function getTaxScenario(): TaxScenario
+    {
+        return TaxScenario::from($this->taxScenario);
+    }
+
+    /** The source, if made from one. */
+    public function getSource(): ?SourceRef
+    {
+        return $this->sourceType !== null && $this->sourceId !== null ? new SourceRef($this->sourceType, $this->sourceId) : null;
+    }
+
+    /** The host's customer reference, if picked from one. */
+    public function getCustomerRef(): ?CustomerRef
+    {
+        return $this->customerRefType !== null && $this->customerRefId !== null ? new CustomerRef($this->customerRefType, $this->customerRefId) : null;
+    }
+
+    /** The customer snapshot (null while none is set). */
+    public function getCustomer(): ?CustomerSnapshot
+    {
+        if ($this->customerName === null || $this->customerCountry === null) {
+            return null;
+        }
+        $taxId = $this->customerTaxId === null ? null : new TaxId($this->customerTaxId, null, TaxIdKind::tryFrom((string) $this->customerTaxIdKind) ?? TaxIdKind::Other);
+
+        return new CustomerSnapshot(
+            $this->customerName,
+            new PostalAddress($this->customerCountry, $this->customerAddressLine1, $this->customerAddressLine2, $this->customerPostalCode, $this->customerCity, $this->customerRegion),
+            $taxId,
+            $this->customerEmail,
+            CustomerKind::from($this->customerKind),
+            $this->customerNaturalPerson,
+            $this->customerEquivalenceSurcharge,
+            $this->customerLocale,
+        );
+    }
+
+    /** The customer name (null while none; the list column). */
+    public function getCustomerName(): ?string
+    {
+        return $this->customerName;
+    }
+
+    /** The lower-cased snapshot e-mail (exact match for GDPR export and erasure). */
+    public function getCustomerEmailKey(): ?string
+    {
+        return $this->customerEmailKey;
+    }
+
+    /** The customer tax id key (exact match for GDPR export). */
+    public function getCustomerTaxIdKey(): ?string
+    {
+        return $this->customerTaxIdKey;
+    }
+
+    /**
+     * The issuer snapshot (field => value), null while draft.
+     *
+     * @return array<string, string|null>|null
+     */
+    public function getIssuerSnapshot(): ?array
+    {
+        return $this->issuerSnapshot;
+    }
+
+    /** The sealed IBAN of the issuer snapshot. */
+    public function getIssuerIbanSealed(): ?string
+    {
+        return $this->issuerIbanSealed;
+    }
+
+    /** The payment terms text. */
+    public function getPaymentTerms(): ?string
+    {
+        return $this->paymentTerms;
+    }
+
+    /** The notes printed for the customer. */
+    public function getCustomerNotes(): ?string
+    {
+        return $this->customerNotes;
+    }
+
+    /** The legal mentions frozen at issue (translated, one per line). */
+    public function getLegalMentions(): ?string
+    {
+        return $this->legalMentions;
+    }
+
+    /** The internal notes (never printed). */
+    public function getInternalNotes(): ?string
+    {
+        return $this->internalNotes;
+    }
+
+    /** Σ line bases. */
+    public function getNetMinor(): int
+    {
+        return (int) $this->netMinor;
+    }
+
+    /** Σ group taxes. */
+    public function getTaxMinor(): int
+    {
+        return (int) $this->taxMinor;
+    }
+
+    /** Σ group recargo. */
+    public function getSurchargeMinor(): int
+    {
+        return (int) $this->surchargeMinor;
+    }
+
+    /** The withholding rate (e4). */
+    public function getWithholdingRateE4(): ?int
+    {
+        return $this->withholdingRateE4;
+    }
+
+    /** The withholding. */
+    public function getWithholdingMinor(): int
+    {
+        return (int) $this->withholdingMinor;
+    }
+
+    /** The total. */
+    public function getTotalMinor(): int
+    {
+        return (int) $this->totalMinor;
+    }
+
+    /** The exchange rate (null for euro invoices or when none is set). */
+    public function getRate(): ?ExchangeRate
+    {
+        return $this->ratePerEurE6 === null || !$this->rateDate instanceof DateTimeImmutable ? null : new ExchangeRate(Currency::of($this->currency), (int) $this->ratePerEurE6, new DateImmutable($this->rateDate->format('Y-m-d')), $this->rateSource ?? 'manual');
+    }
+
+    /** The tax in EUR (non-euro invoices). */
+    public function getTaxEurMinor(): ?int
+    {
+        return $this->taxEurMinor === null ? null : (int) $this->taxEurMinor;
+    }
+
+    /** The total in EUR (non-euro invoices). */
+    public function getTotalEurMinor(): ?int
+    {
+        return $this->totalEurMinor === null ? null : (int) $this->totalEurMinor;
+    }
+
+    /** The delivery status. */
+    public function getDeliveryStatus(): DeliveryStatus
+    {
+        return DeliveryStatus::from($this->deliveryStatus);
+    }
+
+    /** The last send. */
+    public function getLastSentAt(): ?DateTimeImmutable
+    {
+        return $this->lastSentAt;
+    }
+
+    /** How many times it was sent. */
+    public function getSendCount(): int
+    {
+        return $this->sendCount;
+    }
+
+    /** The payment status. */
+    public function getPaymentStatus(): PaymentStatus
+    {
+        return PaymentStatus::from($this->paymentStatus);
+    }
+
+    /** The outstanding amount. */
+    public function getOutstandingMinor(): int
+    {
+        return (int) $this->outstandingMinor;
+    }
+
+    /** The document status. */
+    public function getPdfStatus(): PdfStatus
+    {
+        return PdfStatus::from($this->pdfStatus);
+    }
+
+    /** The stored document's hash. */
+    public function getDocumentHash(): ?string
+    {
+        return $this->documentHash;
+    }
+
+    /** The VeriFactu status (block C; off). */
+    public function getVerifactuStatus(): VerifactuStatus
+    {
+        return VerifactuStatus::from($this->verifactuStatus);
+    }
+
+    /** The version. */
+    public function getVersion(): int
+    {
+        return $this->version;
+    }
+
+    /** Who created the draft. */
+    public function getCreatedBy(): string
+    {
+        return $this->createdBy;
+    }
+
+    /** When the draft was created. */
+    public function getCreatedAt(): DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    /** The last change. */
+    public function getUpdatedAt(): DateTimeImmutable
+    {
+        return $this->updatedAt;
+    }
+
+    /** When the customer data was redacted after the retention period. */
+    public function getRedactedAt(): ?DateTimeImmutable
+    {
+        return $this->redactedAt;
+    }
+
+    /** The cumulative total of issued rectifying invoices (block B; 0). */
+    public function getRectifiedTotalMinor(): int
+    {
+        return (int) $this->rectifiedTotalMinor;
+    }
+
+    /** The paid amount (block D; 0). */
+    public function getPaidMinor(): int
+    {
+        return (int) $this->paidMinor;
+    }
+
+    /** The recargo in EUR (non-euro invoices). */
+    public function getSurchargeEurMinor(): ?int
+    {
+        return $this->surchargeEurMinor === null ? null : (int) $this->surchargeEurMinor;
+    }
+
+    /** The net in EUR (non-euro invoices). */
+    public function getNetEurMinor(): ?int
+    {
+        return $this->netEurMinor === null ? null : (int) $this->netEurMinor;
+    }
+
+    private function date(?DateTimeImmutable $value): ?DateImmutable
+    {
+        return $value instanceof DateTimeImmutable ? new DateImmutable($value->format('Y-m-d')) : null;
+    }
+}

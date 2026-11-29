@@ -1,0 +1,123 @@
+{#
+  The PDF of an invoice (contract §13), rendered by the document renderer (ReportKit's closed Dompdf runner by default):
+  CSS 2.1 tables, inline styles, no remote resource, no script, images only as data: URIs. Every text is printed escaped.
+  Variables: document (InvoiceDocument), brand (InvoiceBrand), draft (bool: DRAFT watermark, no number).
+#}
+{%- set _d = 'NowoInvoiceKitBundle' -%}
+{%- set locale = document.locale -%}
+{%- set issuer = document.issuer -%}
+{%- set customer = document.customer -%}
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+    <meta charset="utf-8">
+    <title>{{ 'pdf.title'|trans({'%number%': document.number ?? '—'}, _d, locale) }}</title>
+    <style>
+        @page { margin: 16mm 14mm 18mm; }
+        body { font-family: 'DejaVu Sans', sans-serif; font-size: 9pt; color: {{ brand.textColor }}; line-height: 1.4; }
+        h1 { font-size: 16pt; margin: 0 0 1mm; color: {{ brand.primaryColor }}; }
+        .masthead, .parties, .lines, .totals, .groups { width: 100%; border-collapse: collapse; }
+        .masthead td, .parties td { vertical-align: top; padding: 0 2mm 0 0; }
+        .masthead img { max-height: 14mm; max-width: 50mm; }
+        .right { text-align: right; }
+        .rule { height: .8mm; background: {{ brand.primaryColor }}; margin: 2mm 0 5mm; }
+        .label { color: #555; font-size: 8pt; }
+        .lines th, .groups th { text-align: left; border-bottom: .6pt solid #999; padding: 1.2mm 1mm; font-size: 8pt; }
+        .lines td, .groups td { border-bottom: .3pt solid #ddd; padding: 1.2mm 1mm; vertical-align: top; }
+        .totals { width: auto; margin-top: 4mm; margin-left: auto; }
+        .totals th { text-align: left; padding: .8mm 6mm .8mm 0; font-weight: normal; }
+        .grand th, .grand td { font-weight: bold; border-top: .6pt solid #999; }
+        .num { text-align: right; white-space: nowrap; }
+        .lines th.num, .groups th.num { text-align: right; }
+        .watermark { position: fixed; top: 40%; left: 10%; font-size: 72pt; color: #e9ecef; transform: rotate(-30deg); }
+        .notes { margin-top: 5mm; }
+    </style>
+</head>
+<body>
+{% if draft %}<div class="watermark">{{ 'pdf.draft'|trans({}, _d, locale) }}</div>{% endif %}
+<table class="masthead"><tr>
+    <td>{% if brand.logoDataUri %}<img src="{{ brand.logoDataUri }}" alt="">{% endif %}<h1>{{ 'pdf.heading'|trans({}, _d, locale) }} {{ document.number ?? '—' }}</h1>
+        <div class="label">{{ document.seriesLabel }}</div></td>
+    <td class="right">
+        <div><span class="label">{{ 'pdf.issue_date'|trans({}, _d, locale) }}</span> {{ document.issueDate ?? '—' }}</div>
+        {% if document.operationDate %}<div><span class="label">{{ 'pdf.operation_date'|trans({}, _d, locale) }}</span> {{ document.operationDate }}</div>{% endif %}
+        {% if document.dueDate %}<div><span class="label">{{ 'pdf.due_date'|trans({}, _d, locale) }}</span> {{ document.dueDate }}</div>{% endif %}
+    </td>
+</tr></table>
+<div class="rule"></div>
+<table class="parties"><tr>
+    <td>
+        <div class="label">{{ 'pdf.issuer'|trans({}, _d, locale) }}</div>
+        <strong>{{ issuer.legalName }}</strong>{% if issuer.tradeName %}<br>{{ issuer.tradeName }}{% endif %}
+        {% if issuer.taxId %}<br>{{ issuer.taxId.value }}{% endif %}
+        {% if issuer.address %}<br>{{ issuer.address.line1 }}{% if issuer.address.line2 %}, {{ issuer.address.line2 }}{% endif %}<br>{{ issuer.address.postalCode }} {{ issuer.address.city }}{% if issuer.address.region %} ({{ issuer.address.region }}){% endif %} · {{ issuer.address.country }}{% endif %}
+        {% if issuer.email %}<br>{{ issuer.email }}{% endif %}{% if issuer.phone %} · {{ issuer.phone }}{% endif %}
+    </td>
+    <td>
+        <div class="label">{{ 'pdf.customer'|trans({}, _d, locale) }}</div>
+        <strong>{{ customer.legalName }}</strong>
+        {% if customer.taxId %}<br>{{ customer.taxId.value }}{% endif %}
+        {% if customer.address.line1 %}<br>{{ customer.address.line1 }}{% if customer.address.line2 %}, {{ customer.address.line2 }}{% endif %}{% endif %}
+        <br>{{ customer.address.postalCode }} {{ customer.address.city }} · {{ customer.address.country }}
+    </td>
+</tr></table>
+<h2 class="label">{{ 'pdf.lines'|trans({}, _d, locale) }}</h2>
+<table class="lines">
+    <thead><tr>
+        <th>{{ 'pdf.description'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'pdf.quantity'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'pdf.unit_price'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'pdf.discount'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'pdf.tax_rate'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'pdf.base'|trans({}, _d, locale) }}</th>
+    </tr></thead>
+    <tbody>
+    {% for line in document.lines %}
+        <tr>
+            <td>{{ line.description }}{% if line.sku %} <span class="label">{{ line.sku }}</span>{% endif %}</td>
+            <td class="num">{{ line.quantity }}</td>
+            <td class="num">{{ line.unitPrice }}</td>
+            <td class="num">{{ line.discount ?? '' }}</td>
+            <td class="num">{% if line.exemptionCode %}{{ line.exemptionCode }}{% elseif line.taxCategory == 'not_subject' %}N2{% else %}{{ line.taxRate }} %{% endif %}</td>
+            <td class="num">{{ line.base }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+<table class="groups" style="margin-top: 4mm">
+    <thead><tr>
+        <th>{{ 'pdf.tax_group'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'pdf.base'|trans({}, _d, locale) }}</th>
+        <th class="num">{{ 'pdf.tax'|trans({}, _d, locale) }}</th>
+        {% if document.taxEur %}<th class="num">{{ 'pdf.tax_eur'|trans({}, _d, locale) }}</th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for group in document.groups %}
+        <tr>
+            <td>{% if group.exemptionCode %}{{ group.exemptionCode }}{% elseif group.taxCategory == 'not_subject' %}N2{% else %}{{ group.taxRate }} %{% endif %}</td>
+            <td class="num">{{ group.base }}</td>
+            <td class="num">{{ group.tax }}</td>
+            {% if document.taxEur %}<td class="num">{{ group.taxEur ?? '' }}</td>{% endif %}
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+<table class="totals">
+    <tr><th>{{ 'pdf.net'|trans({}, _d, locale) }}</th><td class="num">{{ document.net }} {{ document.currency }}</td></tr>
+    <tr><th>{{ 'pdf.tax'|trans({}, _d, locale) }}</th><td class="num">{{ document.tax }} {{ document.currency }}</td></tr>
+    {% if document.withholding %}<tr><th>{{ 'pdf.withholding'|trans({}, _d, locale) }}</th><td class="num">−{{ document.withholding }} {{ document.currency }}</td></tr>{% endif %}
+    <tr class="grand"><th>{{ 'pdf.total'|trans({}, _d, locale) }}</th><td class="num">{{ document.total }} {{ document.currency }}</td></tr>
+    {% if document.ratePerEur %}<tr><th>{{ 'pdf.rate'|trans({}, _d, locale) }}</th><td class="num">{{ document.ratePerEur }} {{ document.currency }} / EUR</td></tr>
+    <tr><th>{{ 'pdf.tax_eur'|trans({}, _d, locale) }}</th><td class="num">{{ document.taxEur }} EUR</td></tr>{% endif %}
+</table>
+{% if issuer.iban %}
+<div class="notes"><span class="label">{{ 'pdf.payment'|trans({}, _d, locale) }}</span><br>
+    IBAN {{ issuer.iban.formatted() }}{% if issuer.bic %} · BIC {{ issuer.bic }}{% endif %}{% if issuer.accountHolder %} · {{ issuer.accountHolder }}{% endif %}
+</div>
+{% endif %}
+{% if document.paymentTerms %}<div class="notes"><span class="label">{{ 'pdf.payment_terms'|trans({}, _d, locale) }}</span><br>{{ document.paymentTerms }}</div>{% endif %}
+{% if document.customerNotes %}<div class="notes">{{ document.customerNotes|nl2br }}</div>{% endif %}
+{% for mention in document.mentions %}<div class="notes label">{{ mention }}</div>{% endfor %}
+{% if document.legalFooter %}<div class="notes label">{{ document.legalFooter|nl2br }}</div>{% endif %}
+</body>
+</html>

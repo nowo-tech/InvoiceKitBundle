@@ -1,0 +1,38 @@
+{#- REQ-DEMO-014: the demo runs inside UiKit's shared demo platform shell (UiKit's default theme, no CSS framework, no
+    CDN). This file only declares the demo. The invoice pages render in it too (nowo_ui_kit.layouts.admin). -#}
+{% extends '@NowoUiKit/demo_platform/layout.html.twig' %}
+{% set _nav = [{label: 'Overview', route: 'demo_home', section: 'Invoice Kit'}] %}
+{% if is_granted('ROLE_USER') %}
+    {% set _nav = _nav|merge([
+        {label: 'Invoices', route: 'nowo_invoice_kit_list', active: ['nowo_invoice_kit_list', 'nowo_invoice_kit_show', 'nowo_invoice_kit_edit', 'nowo_invoice_kit_issue', 'nowo_invoice_kit_send'], section: 'Invoicing', testid: 'demo-nav-invoices'},
+    ]) %}
+    {% if is_granted('ROLE_BILLING') %}
+        {% set _nav = _nav|merge([
+            {label: 'New invoice', route: 'nowo_invoice_kit_new', section: 'Invoicing', testid: 'demo-nav-new'},
+        ]) %}
+    {% endif %}
+    {% if is_granted('ROLE_ADMIN') %}
+        {% set _nav = _nav|merge([
+            {label: 'Settings', route: 'nowo_invoice_kit_settings', section: 'Admin', testid: 'demo-nav-settings'},
+        ]) %}
+    {% endif %}
+    {% set _nav = _nav|merge([{label: 'Sign out', route: 'demo_logout', active: [], section: 'Account', testid: 'demo-logout'}]) %}
+{% else %}
+    {% set _nav = _nav|merge([{label: 'Sign in', route: 'demo_login', section: 'Account', testid: 'demo-nav-login'}]) %}
+{% endif %}
+{% set nowo_ui_demo_platform = {
+    bundle: 'Invoice Kit',
+    home_route: 'demo_home',
+    repository: 'https://github.com/nowo-tech/InvoiceKitBundle',
+    translation_domain: false,
+    nav: _nav,
+} %}
+{% block nowo_ui_document_title %}{% block title %}Invoice Kit Bundle demo{% endblock %} — Symfony 7{% endblock %}
+
+{% block nowo_ui_demo_platform_aside_end %}
+    {% if is_granted('ROLE_USER') %}
+        <p class="nowo-ui-muted">Signed in as <span data-testid="demo-user">{{ app.user.userIdentifier }}</span></p>
+    {% endif %}
+{% endblock %}
+
+{% block nowo_ui_content %}{% block body %}{% endblock %}{% endblock %}

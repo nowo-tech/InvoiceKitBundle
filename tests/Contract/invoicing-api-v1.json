@@ -1,0 +1,155 @@
+{
+    "segment": "/invoicing/v1",
+    "description": "Operation catalogue of the InvoiceKit JSON API and agent tools (0.1.0, block A). Paths are relative to <api.prefix>/invoicing/v1. Every operation needs the amounts tick; writes take If-Match (version) where they change an existing invoice and Idempotency-Key on every POST. JSON writes need Content-Type application/json. invoices.list and series.totals take series_key repeatable (at most 50, pattern-checked, historic keys allowed) and type[].",
+    "operations": [
+        {
+            "name": "invoices.list",
+            "tool": "invoice_list",
+            "method": "GET",
+            "path": "/invoices",
+            "level": "view",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "invoice.get",
+            "tool": "invoice_get",
+            "method": "GET",
+            "path": "/invoices/{id}",
+            "level": "view",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "invoice.pdf",
+            "tool": "invoice_pdf_info",
+            "method": "GET",
+            "path": "/invoices/{id}/pdf",
+            "level": "view",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "series.list",
+            "tool": "invoice_series_list",
+            "method": "GET",
+            "path": "/series",
+            "level": "view",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "series.totals",
+            "tool": "invoice_series_totals",
+            "method": "GET",
+            "path": "/series/totals",
+            "level": "view",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "source.ledger",
+            "tool": "invoice_source_ledger",
+            "method": "GET",
+            "path": "/sources/{type}/{id}/ledger",
+            "level": "view",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "draft.create",
+            "tool": "invoice_draft_create",
+            "method": "POST",
+            "path": "/invoices",
+            "level": "issue",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "draft.update",
+            "tool": "invoice_draft_update",
+            "method": "PATCH",
+            "path": "/invoices/{id}",
+            "level": "issue",
+            "ticks": [
+                "amounts"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "draft.delete",
+            "tool": "invoice_draft_delete",
+            "method": "DELETE",
+            "path": "/invoices/{id}",
+            "level": "issue",
+            "ticks": [
+                "amounts",
+                "destructive"
+            ],
+            "block": "A"
+        },
+        {
+            "name": "invoice.issue",
+            "tool": "invoice_issue",
+            "method": "POST",
+            "path": "/invoices/{id}/issue",
+            "level": "issue",
+            "ticks": [
+                "amounts",
+                "fiscal"
+            ],
+            "mcp_default": "off",
+            "block": "A"
+        },
+        {
+            "name": "invoice.send",
+            "tool": "invoice_send",
+            "method": "POST",
+            "path": "/invoices/{id}/send",
+            "level": "issue",
+            "ticks": [
+                "amounts",
+                "fiscal"
+            ],
+            "mcp_default": "off",
+            "block": "A"
+        }
+    ],
+    "codes": {
+        "INV_001": 409,
+        "INV_002": 409,
+        "INV_003": 422,
+        "INV_004": 422,
+        "INV_005": 409,
+        "INV_009": 503,
+        "INV_011": 409,
+        "INV_012": 409,
+        "INPUT_001": 422,
+        "IDEMP_001": 400,
+        "IDEMP_002": 422,
+        "VERSION_001": 412,
+        "ACCESS_001": 404,
+        "ACCESS_002": 404,
+        "TOKEN_001": 403,
+        "CONFLICT_001": 409,
+        "CONFLICT_002": 409,
+        "INV_013": 409,
+        "RATE_001": 429,
+        "INPUT_002": 415,
+        "INPUT_003": 404
+    }
+}

@@ -1,0 +1,348 @@
+# InvoiceKit texts (fr). Keys mirrored in the 7 locales (REQ-I18N-002).
+conflict:
+  INV_001: 'Quelqu’un a modifié cette facture entre-temps : rechargez-la et réessayez.'
+  INV_002: Impossible dans l’état actuel de la facture.
+  INV_005: 'Le numéro suivant est déjà utilisé par une autre série au format qui se chevauche : modifiez le format de l’une des séries.'
+  INV_011: 'Le PDF n’est pas encore prêt : réessayez dans un instant.'
+  INV_012: 'Les paramètres ont changé entre-temps : rechargez la page et réessayez.'
+  INV_013: La série a déjà une facture émise à une date ultérieure.
+customer_kind:
+  business: Entreprise
+  consumer: Consommateur
+delivery:
+  not_sent: Non envoyée
+  sent: Envoyée
+draft:
+  currency: Devise
+  customer_address_line1: Adresse
+  customer_city: Ville
+  customer_country: Pays (code ISO)
+  customer_email: E-mail du client
+  customer_kind: Type de client
+  customer_name: Nom du client
+  customer_notes: Notes pour le client
+  customer_postal_code: Code postal
+  customer_tax_id: Numéro fiscal du client
+  due_date: Échéance
+  lines: Lignes
+  locale: Langue du document
+  operation_date: Date de l’opération
+  payment_terms: Conditions de paiement
+  rate: Unités par euro
+  rate_help: Seulement pour les factures dans une autre devise que l’euro.
+  series: Série
+edit:
+  intro: Les lignes sans description sont ignorées.
+  title: Modifier le brouillon
+error:
+  currency: Devise inconnue.
+  currency_lines: 'Renvoyez les lignes pour passer à une devise avec un autre nombre de décimales.'
+  customer: 'Vérifiez le client : nom, pays à deux lettres et e-mail valide.'
+  customer_required: La facture a besoin d’un client.
+  customer_tax_id_required: Un client entreprise doit avoir un numéro fiscal.
+  customer_unknown: Le client n’est pas disponible.
+  date: Date non valide.
+  discount: La remise n’est pas valide (au plus le montant de la ligne).
+  discount_both: Utilisez un pourcentage ou un montant, pas les deux.
+  document_type: Ce type de document n’est pas encore disponible.
+  exemption_code: Une ligne exonérée doit avoir son motif.
+  exemption_reason: Une ligne exonérée doit avoir sa raison.
+  issuer: Vérifiez les données de l’émetteur (code pays, e-mail, IBAN, BIC).
+  issuer_incomplete: 'Complétez d’abord les données de l’émetteur : %fields%.'
+  json: Le corps n’est pas un JSON valide.
+  line: Vérifiez les nombres de cette ligne.
+  line_description: Une ligne doit avoir une description.
+  lines_required: La facture doit avoir au moins une ligne.
+  locale: Langue inconnue.
+  negative_total: Le total ne peut pas être négatif.
+  number_format_chars: Le format contient d’autres caractères que lettres, chiffres, / . _ -.
+  number_format_counter: Le format doit contenir exactement un {NUM}.
+  number_format_month: '{MM} nécessite {YYYY} ou {YY}.'
+  number_format_padding: '{NUM:n} accepte une largeur de 1 à 10.'
+  number_format_token: Jeton inconnu dans le format.
+  number_format_too_long: Les numéros dépasseraient 60 caractères.
+  on_line: 'Ligne %line% : %error%'
+  over_invoicing: 'Cela facture plus que le document d’origine : confirmez pour continuer.'
+  quantity: La quantité doit être supérieure à 0.
+  rate: Taux de change non valide.
+  rate_currency: Le taux concerne une autre devise.
+  recipients: Indiquez 1 à 10 adresses e-mail valides.
+  reference: Une référence est une ligne de texte.
+  retention_years: La conservation est de 4 à 30 ans.
+  sending_unavailable: L’envoi n’est pas disponible pour le moment.
+  series_unknown: Série inconnue ou indisponible.
+  subject: L’objet tient sur une ligne de 200 caractères au plus.
+  tax_category: Seules les lignes avec TVA ou exonérées sont possibles pour l’instant.
+  tax_id_checksum: La clé de contrôle du numéro fiscal est incorrecte.
+  tax_id_format: Le format du numéro fiscal n’est pas valide pour le pays.
+  tax_rate: Le taux de TVA est compris entre 0 et 100.
+  tax_rate_unknown: Ce taux de TVA ne fait pas partie des taux du pays.
+  text: Le texte est trop long ou contient des caractères non valides.
+  too_many_lines: Trop de lignes.
+  total_too_large: Les montants sont trop élevés.
+  unit_price: Le prix unitaire est hors limites.
+exemption:
+  E1: E1 · art. 20 LIVA
+  E2: E2 · art. 21 LIVA (exportation)
+  E3: E3 · art. 22 LIVA
+  E4: E4 · art. 23–24 LIVA
+  E5: E5 · art. 25 LIVA
+  E6: E6 · autre
+flash:
+  created: Brouillon créé.
+  deleted: Brouillon supprimé.
+  invalid: Le formulaire n’a pas pu être enregistré.
+  issued: Facture %number% émise.
+  issued_pdf_pending: Facture %number% émise ; son PDF sera enregistré sous peu.
+  saved: Enregistré.
+  sent: Facture %number% envoyée à %count% destinataire(s).
+form:
+  cancel: Annuler
+  save: Enregistrer
+issue:
+  confirm_over_invoicing: Je confirme facturer plus que le document d’origine
+  intro: 'L’émission attribue le numéro suivant de la série et fige la facture : elle ne pourra plus être modifiée ni supprimée.'
+  submit: Émettre
+  title: Émettre la facture
+issuer:
+  field:
+    account_holder: Titulaire du compte
+    address_line1: Adresse
+    address_line2: Adresse (2)
+    bic: BIC
+    city: Ville
+    country: Pays (code ISO)
+    default_notes: Notes par défaut
+    email: E-mail
+    iban: IBAN
+    legal_footer: Mentions légales
+    legal_name: Raison sociale
+    payment_terms_days: Délai de paiement (jours)
+    phone: Téléphone
+    postal_code: Code postal
+    rate: Taux de change
+    region: Région
+    tax_id: Numéro fiscal
+    trade_name: Nom commercial
+  iban_help: Jamais réaffiché ; laissez vide pour garder celui enregistré.
+lifecycle:
+  cancelled: Annulée (registre)
+  converted: Convertie
+  draft: Brouillon
+  issued: Émise
+  rectified_partially: Partiellement rectifiée
+  voided: Annulée
+  withdrawn: Retirée
+line:
+  base: Base
+  description: Description
+  discount: Remise
+  discount_amount: Montant de la remise
+  discount_percent: Remise %
+  exemption_code: Motif d’exonération
+  exemption_reason: Raison de l’exonération
+  no_exemption: Aucune
+  quantity: Quantité
+  supply_kind: Biens ou services
+  tax: TVA
+  tax_category: Taxe
+  tax_rate: TVA %
+  unit_price: Prix unitaire
+list:
+  col:
+    customer: Client
+    delivery: Envoi
+    due_date: Échéance
+    issue_date: Date d’émission
+    lifecycle: Statut
+    number: Numéro
+    payment: Paiement
+    series: Série
+    total: Total
+  direction:
+    asc: Plus anciens d’abord
+    desc: Plus récents d’abord
+  draft: Brouillon
+  empty: Aucune facture
+  empty_hint: Créez un brouillon pour commencer à facturer.
+  filter:
+    any: Tous
+    currency: Devise
+    delivery: Envoi
+    direction: Ordre
+    from: Du
+    lifecycle: Statut
+    payment: Paiement
+    per_page: Lignes par page
+    q: Rechercher un numéro ou un client
+    series: Séries
+    sort: Trier par
+    to: Au
+    type: Type
+  intro: Brouillons et factures émises de l’organisation.
+  new: Nouvelle facture
+  open: Ouvrir
+  sort:
+    created_at: Création
+    customer: Client
+    due_date: Échéance
+    issue_date: Date d’émission
+    number: Numéro
+    total: Total
+  title: Factures
+locale:
+  de: Deutsch
+  en: English
+  es: Español
+  fr: Français
+  it: Italiano
+  nl: Nederlands
+  pt: Português
+mail:
+  body: 'Bonjour {customer},
+
+
+    Veuillez trouver ci-joint la facture {number} d’un montant de {total}, échéance le {due_date}.
+
+
+    Cordialement,
+
+    {issuer}'
+  subject: Facture {number} de {issuer}
+mention:
+  exempt:
+    E1: Opération exonérée de TVA en vertu de l’article 20 de la loi 37/1992.
+    E2: Opération exonérée de TVA en vertu de l’article 21 de la loi 37/1992 (exportation).
+    E3: Opération exonérée de TVA en vertu de l’article 22 de la loi 37/1992.
+    E4: Opération exonérée de TVA en vertu des articles 23 et 24 de la loi 37/1992.
+    E5: Livraison intracommunautaire exonérée de TVA en vertu de l’article 25 de la loi 37/1992.
+    E6: Opération exonérée de TVA.
+  export_goods: Exportation de biens exonérée de TVA (article 21 de la loi 37/1992).
+  export_services: Services non soumis à la TVA espagnole selon les règles de territorialité (article 69 de la loi 37/1992).
+new:
+  from_source_intro: Ses lignes, sa devise et son client sont copiés dans un nouveau brouillon.
+  from_source_submit: Créer le brouillon
+  from_source_title: Facturer un document
+  intro: Un brouillon n’a pas de numéro tant qu’il n’est pas émis.
+  title: Nouvelle facture
+payment:
+  overdue: En retard
+  paid: Payée
+  partially_paid: Partiellement payée
+  refundable: À rembourser
+  unpaid: Impayée
+pdf:
+  base: Base
+  customer: Client
+  description: Description
+  discount: Remise
+  draft: BROUILLON
+  due_date: Échéance
+  heading: Facture
+  issue_date: Date d’émission
+  issuer: Émetteur
+  lines: Lignes
+  net: Total HT
+  operation_date: Date de l’opération
+  payment: Paiement
+  payment_terms: Conditions de paiement
+  quantity: Qté
+  rate: Taux de change
+  tax: TVA
+  tax_eur: TVA en EUR
+  tax_group: Taxe
+  tax_rate: TVA
+  title: Facture %number%
+  total: Total TTC
+  unit_price: Prix unitaire
+  withholding: Retenue
+pdf_status:
+  failed: Échec, nouvel essai
+  none: Aucun
+  pending: En attente
+  removed: Supprimé après la conservation
+  stored: Enregistré
+rate:
+  general: Normal
+  reduced: Réduit
+  super_reduced: Super réduit
+  zero: Zéro
+rate_source:
+  ecb: BCE
+  manual: saisi
+send:
+  body: Message
+  intro: Le PDF enregistré est joint.
+  locale: Langue de l’e-mail
+  recipients: Destinataires
+  recipients_help: Jusqu’à 10 adresses séparées par des virgules.
+  subject: Objet
+  submit: Envoyer
+  title: Envoyer la facture
+settings:
+  complete: 'Rien : prêt à émettre'
+  form:
+    invoice_issuer: Données de l’émetteur
+    invoice_settings: Conservation et e-mail
+  intro: L’émetteur imprimé sur chaque facture, la conservation et le modèle d’e-mail.
+  intro_provider: L’émetteur est géré ailleurs dans l’application.
+  issuer_iban: IBAN
+  issuer_name: Raison sociale
+  issuer_section: Émetteur
+  issuer_tax_id: Numéro fiscal
+  mail_body: Message de l’e-mail
+  mail_subject: Objet de l’e-mail
+  mail_tokens: 'Jetons : {number}, {customer}, {total}, {due_date}, {issuer}.'
+  missing: Manquant pour émettre
+  retention_years: Conservation (années)
+  retention_years_help: Années conservées après la fin de l’année d’émission (au moins 4).
+  title: Paramètres de facturation
+show:
+  action:
+    delete: Supprimer
+    edit: Modifier
+    issue: Émettre
+    pdf: Télécharger le PDF
+    preview: Aperçu PDF
+    send: Envoyer
+  customer: Nom
+  customer_address: Adresse
+  customer_email: E-mail
+  customer_section: Client
+  customer_tax_id: Numéro fiscal
+  delete_confirm: Supprimer ce brouillon ? Il n’a pas de numéro, aucun trou n’est laissé.
+  deliveries: Envois
+  delivery: Envoi
+  details: Détails
+  draft_title: Brouillon de facture
+  due_date: Échéance
+  group: Taxe
+  groups: Détail des taxes
+  internal_notes: Notes internes (jamais imprimées)
+  intro: Série %series%
+  issue_date: Date d’émission
+  lifecycle: Statut
+  lines: Lignes
+  net: Total HT
+  no_deliveries: Pas encore envoyée.
+  no_lines: Aucune ligne.
+  number: Numéro
+  payment: Paiement
+  pdf: Document
+  rate: Taux de change
+  series: Série
+  tax: TVA
+  tax_eur: TVA en EUR
+  total: Total
+supply:
+  goods: Biens
+  services: Services
+tax_category:
+  exempt: Exonérée
+  not_subject: Non soumise
+  reverse_charge: Autoliquidation
+  standard: TVA
+type:
+  invoice: Facture
+  proforma: Pro forma
+  rectifying: Facture rectificative

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord" table="invoice_idempotency">
+        <indexes>
+            <index name="invoice_idempotency_created_idx" columns="created_at"/>
+        </indexes>
+        <id name="tenantId" column="tenant_id" type="string" length="128"><generator strategy="NONE"/></id>
+        <id name="idemKey" column="idem_key" type="string" length="128"><generator strategy="NONE"/></id>
+        <id name="operation" column="operation" type="string" length="40"><generator strategy="NONE"/></id>
+        <field name="requestHash" column="request_hash" type="string" length="64"/>
+        <field name="response" column="response" type="json"/>
+        <field name="createdAt" column="created_at" type="nowo_invoice_utc_datetime"/>
+    </entity>
+</doctrine-mapping>

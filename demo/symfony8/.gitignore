@@ -1,0 +1,27 @@
+# Local environment (do not version secrets or machine-specific env)
+.env
+.env.dev
+.env.local
+.env.local.php
+.env.*.local
+
+# Dependencies and build (installed or generated in the container)
+/vendor/
+/node_modules/
+/public/build/
+# pnpm local store (REQ-GITIGNORE-003)
+/.pnpm-store
+
+# Symfony runtime (cache, logs, installed bundle assets)
+/var/
+/public/bundles/
+
+# Tool caches (REQ-GITIGNORE-002)
+.php-cs-fixer.cache
+/phpunit.xml
+/.phpunit.cache/
+
+# SQLite artifacts (REQ-DEMO-011 — demos use MySQL)
+*.db
+*.sqlite
+*.sqlite3

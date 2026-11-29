@@ -1,0 +1,6 @@
+  * <fg=green>Setup</>
+    1. Declare the <comment>nowo_invoice_kit</comment> entity manager in <comment>config/packages/doctrine.yaml</comment> (or set <comment>doctrine.entity_manager: null</comment>)
+    2. Set <comment>INVOICE_KIT_KEY</comment> (base64 of 32 random bytes) in your secrets and <comment>enabled: true</comment> in <comment>config/packages/nowo_invoice_kit.yaml</>
+    3. Create the tables (docs/UPGRADING.md "To 0.1.0") and mount the <comment>nowo_invoice_kit_ui</comment> / <comment>nowo_invoice_kit_settings_ui</comment> routes
+
+  Documentation: https://github.com/nowo-tech/InvoiceKitBundle

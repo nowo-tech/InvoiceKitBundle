@@ -1,0 +1,348 @@
+# InvoiceKit texts (pt). Keys mirrored in the 7 locales (REQ-I18N-002).
+conflict:
+  INV_001: 'Alguém alterou esta fatura entretanto: recarregue-a e tente novamente.'
+  INV_002: Não é possível no estado atual da fatura.
+  INV_005: 'O número seguinte já é usado por outra série com um formato sobreposto: altere o formato de uma das séries.'
+  INV_011: 'O PDF ainda não está pronto: tente novamente dentro de momentos.'
+  INV_012: 'As definições mudaram entretanto: recarregue a página e tente novamente.'
+  INV_013: A série já tem uma fatura emitida com data posterior.
+customer_kind:
+  business: Empresa
+  consumer: Consumidor
+delivery:
+  not_sent: Não enviada
+  sent: Enviada
+draft:
+  currency: Moeda
+  customer_address_line1: Morada
+  customer_city: Cidade
+  customer_country: País (código ISO)
+  customer_email: E-mail do cliente
+  customer_kind: Tipo de cliente
+  customer_name: Nome do cliente
+  customer_notes: Notas para o cliente
+  customer_postal_code: Código postal
+  customer_tax_id: NIF do cliente
+  due_date: Vencimento
+  lines: Linhas
+  locale: Idioma do documento
+  operation_date: Data da operação
+  payment_terms: Condições de pagamento
+  rate: Unidades por euro
+  rate_help: Apenas para faturas noutra moeda que não o euro.
+  series: Série
+edit:
+  intro: As linhas sem descrição são ignoradas.
+  title: Editar rascunho
+error:
+  currency: Moeda desconhecida.
+  currency_lines: 'Envie de novo as linhas ao mudar para uma moeda com outro número de casas decimais.'
+  customer: 'Verifique o cliente: nome, país de duas letras e e-mail válido.'
+  customer_required: A fatura precisa de um cliente.
+  customer_tax_id_required: Um cliente empresa precisa de NIF.
+  customer_unknown: O cliente não está disponível.
+  date: Data inválida.
+  discount: O desconto não é válido (no máximo o valor da linha).
+  discount_both: Use uma percentagem ou um valor, não ambos.
+  document_type: Este tipo de documento ainda não está disponível.
+  exemption_code: Uma linha isenta precisa da causa de isenção.
+  exemption_reason: Uma linha isenta precisa do motivo.
+  issuer: Verifique os dados do emitente (código do país, e-mail, IBAN, BIC).
+  issuer_incomplete: 'Complete primeiro os dados do emitente: %fields%.'
+  json: O corpo não é JSON válido.
+  line: Verifique os números desta linha.
+  line_description: Uma linha precisa de descrição.
+  lines_required: A fatura precisa de pelo menos uma linha.
+  locale: Idioma desconhecido.
+  negative_total: O total não pode ser negativo.
+  number_format_chars: O formato tem caracteres além de letras, dígitos, / . _ -.
+  number_format_counter: O formato precisa de exatamente um {NUM}.
+  number_format_month: '{MM} precisa de {YYYY} ou {YY}.'
+  number_format_padding: '{NUM:n} aceita uma largura de 1 a 10.'
+  number_format_token: Marcador desconhecido no formato.
+  number_format_too_long: Os números ultrapassariam 60 caracteres.
+  on_line: 'Linha %line%: %error%'
+  over_invoicing: 'Isto fatura mais do que o documento de origem: confirme para continuar.'
+  quantity: A quantidade deve ser maior que 0.
+  rate: Taxa de câmbio inválida.
+  rate_currency: A taxa é de outra moeda.
+  recipients: Indique de 1 a 10 e-mails válidos.
+  reference: Uma referência é uma linha de texto.
+  retention_years: A conservação é de 4 a 30 anos.
+  sending_unavailable: O envio não está disponível neste momento.
+  series_unknown: Série desconhecida ou indisponível.
+  subject: O assunto é uma linha de até 200 caracteres.
+  tax_category: Por agora só são possíveis linhas com IVA ou isentas.
+  tax_id_checksum: O dígito de controlo do NIF está errado.
+  tax_id_format: O formato do NIF não é válido para o país.
+  tax_rate: A taxa de IVA está entre 0 e 100.
+  tax_rate_unknown: Esta taxa de IVA não é uma das do país.
+  text: O texto é demasiado longo ou tem caracteres inválidos.
+  too_many_lines: Demasiadas linhas.
+  total_too_large: Os valores são demasiado grandes.
+  unit_price: O preço unitário está fora do intervalo.
+exemption:
+  E1: E1 · art. 20 LIVA
+  E2: E2 · art. 21 LIVA (exportação)
+  E3: E3 · art. 22 LIVA
+  E4: E4 · arts. 23–24 LIVA
+  E5: E5 · art. 25 LIVA
+  E6: E6 · outros
+flash:
+  created: Rascunho criado.
+  deleted: Rascunho eliminado.
+  invalid: Não foi possível guardar o formulário.
+  issued: Fatura %number% emitida.
+  issued_pdf_pending: Fatura %number% emitida; o PDF será guardado em breve.
+  saved: Guardado.
+  sent: Fatura %number% enviada a %count% destinatário(s).
+form:
+  cancel: Cancelar
+  save: Guardar
+issue:
+  confirm_over_invoicing: Confirmo faturar mais do que o documento de origem
+  intro: 'A emissão atribui o número seguinte da série e bloqueia a fatura: não poderá ser editada nem eliminada.'
+  submit: Emitir
+  title: Emitir fatura
+issuer:
+  field:
+    account_holder: Titular da conta
+    address_line1: Morada
+    address_line2: Morada (2)
+    bic: BIC
+    city: Cidade
+    country: País (código ISO)
+    default_notes: Notas predefinidas
+    email: E-mail
+    iban: IBAN
+    legal_footer: Rodapé legal
+    legal_name: Denominação social
+    payment_terms_days: Prazo de pagamento (dias)
+    phone: Telefone
+    postal_code: Código postal
+    rate: Taxa de câmbio
+    region: Região
+    tax_id: NIF
+    trade_name: Nome comercial
+  iban_help: Nunca é mostrado novamente; deixe vazio para manter o guardado.
+lifecycle:
+  cancelled: Cancelada
+  converted: Convertida
+  draft: Rascunho
+  issued: Emitida
+  rectified_partially: Parcialmente retificada
+  voided: Anulada
+  withdrawn: Retirada
+line:
+  base: Base
+  description: Descrição
+  discount: Desconto
+  discount_amount: Valor do desconto
+  discount_percent: Desconto %
+  exemption_code: Causa de isenção
+  exemption_reason: Motivo da isenção
+  no_exemption: Nenhuma
+  quantity: Quantidade
+  supply_kind: Bens ou serviços
+  tax: IVA
+  tax_category: Imposto
+  tax_rate: IVA %
+  unit_price: Preço unitário
+list:
+  col:
+    customer: Cliente
+    delivery: Envio
+    due_date: Vencimento
+    issue_date: Data de emissão
+    lifecycle: Estado
+    number: Número
+    payment: Pagamento
+    series: Série
+    total: Total
+  direction:
+    asc: Mais antigas primeiro
+    desc: Mais recentes primeiro
+  draft: Rascunho
+  empty: Sem faturas
+  empty_hint: Crie um rascunho para começar a faturar.
+  filter:
+    any: Qualquer
+    currency: Moeda
+    delivery: Envio
+    direction: Ordem
+    from: De
+    lifecycle: Estado
+    payment: Pagamento
+    per_page: Linhas por página
+    q: Pesquisar número ou cliente
+    series: Séries
+    sort: Ordenar por
+    to: Até
+    type: Tipo
+  intro: Rascunhos e faturas emitidas da organização.
+  new: Nova fatura
+  open: Abrir
+  sort:
+    created_at: Criação
+    customer: Cliente
+    due_date: Vencimento
+    issue_date: Data de emissão
+    number: Número
+    total: Total
+  title: Faturas
+locale:
+  de: Deutsch
+  en: English
+  es: Español
+  fr: Français
+  it: Italiano
+  nl: Nederlands
+  pt: Português
+mail:
+  body: 'Olá {customer},
+
+
+    Em anexo segue a fatura {number} de {total}, com vencimento em {due_date}.
+
+
+    Cumprimentos,
+
+    {issuer}'
+  subject: Fatura {number} de {issuer}
+mention:
+  exempt:
+    E1: Operação isenta de IVA nos termos do artigo 20 da Lei 37/1992.
+    E2: Operação isenta de IVA nos termos do artigo 21 da Lei 37/1992 (exportação).
+    E3: Operação isenta de IVA nos termos do artigo 22 da Lei 37/1992.
+    E4: Operação isenta de IVA nos termos dos artigos 23 e 24 da Lei 37/1992.
+    E5: Entrega intracomunitária isenta de IVA nos termos do artigo 25 da Lei 37/1992.
+    E6: Operação isenta de IVA.
+  export_goods: Exportação de bens isenta de IVA (artigo 21 da Lei 37/1992).
+  export_services: Serviços não sujeitos a IVA espanhol pelas regras de localização (artigo 69 da Lei 37/1992).
+new:
+  from_source_intro: As linhas, a moeda e o cliente são copiados para um novo rascunho.
+  from_source_submit: Criar rascunho
+  from_source_title: Faturar um documento
+  intro: Um rascunho não tem número até ser emitido.
+  title: Nova fatura
+payment:
+  overdue: Vencida
+  paid: Paga
+  partially_paid: Parcialmente paga
+  refundable: A reembolsar
+  unpaid: Por pagar
+pdf:
+  base: Base
+  customer: Cliente
+  description: Descrição
+  discount: Desconto
+  draft: RASCUNHO
+  due_date: Vencimento
+  heading: Fatura
+  issue_date: Data de emissão
+  issuer: Emitente
+  lines: Linhas
+  net: Base tributável
+  operation_date: Data da operação
+  payment: Pagamento
+  payment_terms: Condições de pagamento
+  quantity: Qtd.
+  rate: Taxa de câmbio
+  tax: IVA
+  tax_eur: IVA em EUR
+  tax_group: Imposto
+  tax_rate: IVA
+  title: Fatura %number%
+  total: Total
+  unit_price: Preço unitário
+  withholding: Retenção
+pdf_status:
+  failed: Falhou, a repetir
+  none: Nenhum
+  pending: Pendente
+  removed: Removido após a conservação
+  stored: Guardado
+rate:
+  general: Normal
+  reduced: Reduzida
+  super_reduced: Super reduzida
+  zero: Zero
+rate_source:
+  ecb: BCE
+  manual: manual
+send:
+  body: Mensagem
+  intro: O PDF guardado é anexado.
+  locale: Idioma do e-mail
+  recipients: Destinatários
+  recipients_help: Até 10 endereços separados por vírgulas.
+  subject: Assunto
+  submit: Enviar
+  title: Enviar fatura
+settings:
+  complete: 'Nada: pronto para emitir'
+  form:
+    invoice_issuer: Dados do emitente
+    invoice_settings: Conservação e e-mail
+  intro: O emitente impresso em cada fatura, a conservação e o modelo de e-mail.
+  intro_provider: O emitente é gerido noutra parte da aplicação.
+  issuer_iban: IBAN
+  issuer_name: Denominação social
+  issuer_section: Emitente
+  issuer_tax_id: NIF
+  mail_body: Mensagem do e-mail
+  mail_subject: Assunto do e-mail
+  mail_tokens: 'Marcadores: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  missing: Em falta para emitir
+  retention_years: Conservação (anos)
+  retention_years_help: Anos conservados após o fim do ano de emissão (mínimo 4).
+  title: Definições de faturação
+show:
+  action:
+    delete: Eliminar
+    edit: Editar
+    issue: Emitir
+    pdf: Descarregar PDF
+    preview: Pré-visualizar PDF
+    send: Enviar
+  customer: Nome
+  customer_address: Morada
+  customer_email: E-mail
+  customer_section: Cliente
+  customer_tax_id: NIF
+  delete_confirm: Eliminar este rascunho? Não tem número, por isso não deixa lacunas.
+  deliveries: Envios
+  delivery: Envio
+  details: Detalhes
+  draft_title: Rascunho de fatura
+  due_date: Vencimento
+  group: Imposto
+  groups: Discriminação de impostos
+  internal_notes: Notas internas (nunca impressas)
+  intro: Série %series%
+  issue_date: Data de emissão
+  lifecycle: Estado
+  lines: Linhas
+  net: Base tributável
+  no_deliveries: Ainda não enviada.
+  no_lines: Ainda sem linhas.
+  number: Número
+  payment: Pagamento
+  pdf: Documento
+  rate: Taxa de câmbio
+  series: Série
+  tax: IVA
+  tax_eur: IVA em EUR
+  total: Total
+supply:
+  goods: Bens
+  services: Serviços
+tax_category:
+  exempt: Isenta
+  not_subject: Não sujeita
+  reverse_charge: Autoliquidação
+  standard: IVA
+type:
+  invoice: Fatura
+  proforma: Pró-forma
+  rectifying: Fatura retificativa

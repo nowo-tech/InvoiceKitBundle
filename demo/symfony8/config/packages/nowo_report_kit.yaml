@@ -1,0 +1,4 @@
+# ReportKit only lends its closed PDF runner (PdfDocumentRendererInterface, Dompdf: no remote resource, no JavaScript)
+# to the invoice kit (nowo_invoice_kit.documents.report_kit: true); the demo shows no report page.
+nowo_report_kit:
+    enabled: true

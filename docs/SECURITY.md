@@ -1,0 +1,58 @@
+# Security model
+
+How InvoiceKit protects invoices, money and personal data. Reporting a vulnerability: see
+[`.github/SECURITY.md`](../.github/SECURITY.md).
+
+## Access
+
+- Off by default (`enabled`, then the tenant's feature gate). Every service resolves tenant → gate → actor →
+  permissions on every call; nothing is cached across requests (FrankenPHP worker mode).
+- Deny by default: `view`, `issue`, `manage` each need `amounts_view` too (an invoice is all amounts). A missing
+  permission answers `security.deny_status` (404 by default), so the existence of an invoice is never revealed.
+- Tenant isolation: every query names the tenant; every row read back is re-checked byte for byte (`===`); id, key,
+  number and hash columns use a binary NO PAD collation on MySQL / MariaDB.
+- `security.allow_unauthenticated` is for demos only and fails the container build in `prod`.
+
+## Integrity of issued invoices
+
+- Gapless numbers: drawn under the sequence row lock inside the issue unit; unique keys on `(tenant, number)` and
+  `(tenant, type, series, period, value)`; a chronology guard per counter scope.
+- Immutability in three layers: domain mutators, the `onFlush` persistence guard on the kit's entity manager, and the
+  SHA-256 of the stored PDF re-checked on every download and before every send (a mismatch is never served, it is
+  logged critically and audited `invoice.document_tampered`).
+
+## Secrets
+
+- The issuer IBAN is sealed at rest (XChaCha20-Poly1305 with `secrets.keys`, or DoctrineEncrypt), bound to the tenant and
+  the purpose, so a sealed value copied to another tenant or column does not open. Keys are never container parameters
+  and never logged. Lists and logs only show the masked IBAN.
+- The issue snapshot seals the IBAN again under its own purpose; it is opened only to render the PDF.
+
+## Inputs and outputs
+
+- Every value object validates its input (UTF-8, lengths, control characters, ISO codes, IBAN mod-97, tax id
+  checksums). Money is integers in minor units; the tax engine refuses overflows instead of wrapping.
+- Logos: PNG or JPEG `data:` URIs checked by their magic bytes, at most 512 KiB; SVG is refused (scripts and external
+  references cannot be sanitised safely for the PDF renderer). The renderer loads nothing remote.
+- Texts typed by users (descriptions, notes, names) are escaped in pages and PDFs; e-mail subjects are one line.
+- PDFs are served with `Content-Disposition: attachment` and a sanitised file name, `Cache-Control: no-store` and
+  `X-Content-Type-Options: nosniff`.
+
+## Abuse limits
+
+Rate limits per tenant and actor (per token on the API): send, preview (each runs the PDF renderer), issue, PDF
+download and API calls answer 429 + `Retry-After` (`rate_limits.*`).
+
+## API
+
+Off by default. CSRF: JSON writes need `application/json` plus `Idempotency-Key` (POST) or `If-Match`; a cross-site form
+can send none of them. The grant of a token (level and the `amounts`, `destructive`, `fiscal` ticks) is enforced as
+given; hosts cap what a token may carry. Agent tools cannot issue or send unless `api.mcp.allow_fiscal` and the token's
+fiscal tick. Errors carry static messages without ids, names or amounts.
+
+## Audit and privacy
+
+Audit entries carry ids, numbers, codes, counts and field names only: never line texts, amounts, IBANs or customer
+data. GDPR: issued invoices are kept for the legal retention period (art. 17.3.b); erasure deletes drafts, forgets the
+customer reference and redacts delivery recipients; actor ids can be pseudonymised. The retention redaction command
+ships in a later release (no 0.1.0 invoice reaches the end of its retention before then).

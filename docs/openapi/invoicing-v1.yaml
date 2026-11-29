@@ -1,0 +1,182 @@
+openapi: 3.1.0
+info:
+  title: InvoiceKit invoicing API
+  version: v1
+  description: >-
+    The JSON API of nowo-tech/invoice-kit-bundle under <api.prefix>/invoicing/v1 (docs/API.md). Every operation
+    needs the amounts tick; POST operations need Idempotency-Key, versioned writes need If-Match, writes with a body
+    need Content-Type application/json. Errors are {"error": {"code", "message", "details"}}.
+servers:
+  - url: /api/invoicing/v1
+paths:
+  '/invoices':
+    get:
+      operationId: invoices.list
+      summary: List invoices
+      x-tool: invoice_list
+      parameters:
+        - {name: type, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: lifecycle, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: delivery, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: payment, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: overdue, in: query, schema: {type: string}}
+        - {name: customer, in: query, schema: {type: string}}
+        - {name: series_key, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: from, in: query, schema: {type: string}}
+        - {name: to, in: query, schema: {type: string}}
+        - {name: currency, in: query, schema: {type: string}}
+        - {name: source, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: sort, in: query, schema: {type: string}}
+        - {name: direction, in: query, schema: {type: string}}
+        - {name: page, in: query, schema: {type: string}}
+        - {name: per_page, in: query, schema: {type: string}}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+    post:
+      operationId: draft.create
+      summary: Create a draft (blank or from a source)
+      x-tool: invoice_draft_create
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object}}}
+      responses:
+        '201': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+  '/invoices/{id}':
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: invoice.get
+      summary: Get an invoice
+      x-tool: invoice_get
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+    patch:
+      operationId: draft.update
+      summary: Update a draft
+      x-tool: invoice_draft_update
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object}}}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+    delete:
+      operationId: draft.delete
+      summary: Delete a draft
+      x-tool: invoice_draft_delete
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+  '/invoices/{id}/pdf':
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: invoice.pdf
+      summary: Download the stored PDF
+      x-tool: invoice_pdf_info
+      responses:
+        '200': {description: The PDF, content: {application/pdf: {schema: {type: string, format: binary}}}}
+        default: {$ref: '#/components/responses/Error'}
+  '/invoices/{id}/issue':
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: invoice.issue
+      summary: Issue a draft
+      x-tool: invoice_issue
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+        - {$ref: '#/components/parameters/IfMatch'}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object}}}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+  '/invoices/{id}/send':
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: invoice.send
+      summary: Send an issued invoice
+      x-tool: invoice_send
+      parameters:
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object}}}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+  '/series':
+    get:
+      operationId: series.list
+      summary: List the series with the next-number preview
+      x-tool: invoice_series_list
+      parameters:
+        - {name: type, in: query, schema: {type: string}}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+  '/series/totals':
+    get:
+      operationId: series.totals
+      summary: Totals by series and currency
+      x-tool: invoice_series_totals
+      parameters:
+        - {name: type, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: lifecycle, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: delivery, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: payment, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: overdue, in: query, schema: {type: string}}
+        - {name: customer, in: query, schema: {type: string}}
+        - {name: series_key, in: query, style: form, explode: true, schema: {type: array, items: {type: string}}}
+        - {name: from, in: query, schema: {type: string}}
+        - {name: to, in: query, schema: {type: string}}
+        - {name: currency, in: query, schema: {type: string}}
+        - {name: source, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string}}
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+  '/sources/{type}/{id}/ledger':
+    parameters:
+      - {name: type, in: path, required: true, schema: {type: string}}
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: source.ledger
+      summary: What a source has been invoiced
+      x-tool: invoice_source_ledger
+      responses:
+        '200': {$ref: '#/components/responses/Data'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  parameters:
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 128}}
+    IfMatch: {name: If-Match, in: header, required: true, schema: {type: string}, description: 'The invoice version, quoted'}
+  responses:
+    Data:
+      description: Success
+      content: {application/json: {schema: {type: object, properties: {data: {}, meta: {type: object}}, required: [data]}}}
+    Error:
+      description: An error with its code
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties: {code: {type: string, pattern: '^[A-Z][A-Z0-9]*_[0-9]{3}$'}, message: {type: string}, details: {type: object}}
