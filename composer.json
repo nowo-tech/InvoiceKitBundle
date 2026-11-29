@@ -38,6 +38,7 @@
         "symfony/framework-bundle": "^7.4 || ^8.0",
         "symfony/http-foundation": "^7.4 || ^8.0",
         "symfony/http-kernel": "^7.4 || ^8.0",
+        "symfony/polyfill-intl-normalizer": "^1.28",
         "symfony/rate-limiter": "^7.4 || ^8.0",
         "symfony/routing": "^7.4 || ^8.0",
         "symfony/security-csrf": "^7.4 || ^8.0",
@@ -71,7 +72,6 @@
         "symfony/yaml": "^7.4 || ^8.0"
     },
     "suggest": {
-        "ext-intl": "NFC-normalised e-mail keys, so an NFC and an NFD spelling of an address match in GDPR export and erasure",
         "nowo-tech/report-kit-bundle": "^0.3: invoice PDFs through ReportKit's closed PDF runner (documents.report_kit: true)",
         "symfony/mailer": "Send invoices through the Symfony Mailer adapter (mail.symfony_mailer.enabled)",
         "symfony/security-bundle": "Default role-map access checker and actor resolver",
