@@ -9,8 +9,10 @@ use Nowo\InvoiceKitBundle\Api\InvoiceApiCall;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiCode;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiOperation;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiOperations;
+use Nowo\InvoiceKitBundle\Api\InvoiceApiPrincipal;
 use Nowo\InvoiceKitBundle\Api\InvoiceApiResult;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTenantResolverInterface;
+use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -56,13 +58,13 @@ final readonly class InvoiceApiController
         $operation = InvoiceApiOperation::from(is_string($name) ? $name : '');
         $principal = $this->authenticator->authenticate($request);
         $tenant    = $this->tenants->current();
-        if ($principal === null || $tenant === null) {
-            return self::json(InvoiceApiResult::error(404, InvoiceApiCode::NOT_FOUND, 'Not found.'));
+        if (!$principal instanceof InvoiceApiPrincipal || !$tenant instanceof TenantRef) {
+            return $this->json(InvoiceApiResult::error(404, InvoiceApiCode::NOT_FOUND, 'Not found.'));
         }
         $body = [];
         if (in_array($request->getMethod(), ['POST', 'PATCH'], true)) {
             if (!str_contains(strtolower((string) $request->headers->get('Content-Type')), 'application/json')) {
-                return self::json(InvoiceApiResult::error(415, InvoiceApiCode::MEDIA_TYPE, 'The body must be application/json.'));
+                return $this->json(InvoiceApiResult::error(415, InvoiceApiCode::MEDIA_TYPE, 'The body must be application/json.'));
             }
             try {
                 $decoded = trim($request->getContent()) === '' ? [] : json_decode($request->getContent(), true, 64, JSON_THROW_ON_ERROR);
@@ -70,13 +72,13 @@ final readonly class InvoiceApiController
                 $decoded = null;
             }
             if (!is_array($decoded) || ($decoded !== [] && array_is_list($decoded))) {
-                return self::json(InvoiceApiResult::error(422, InvoiceApiCode::INPUT, 'The input is invalid.', ['errors' => ['_' => 'error.json']]));
+                return $this->json(InvoiceApiResult::error(422, InvoiceApiCode::INPUT, 'The input is invalid.', ['errors' => ['_' => 'error.json']]));
             }
             /** @var array<string, mixed> $decoded */
             $body = $decoded;
         }
         $query  = $request->server->get('QUERY_STRING');
-        $params = self::query(is_string($query) ? $query : '');
+        $params = $this->query(is_string($query) ? $query : '');
         foreach (['id', 'type'] as $key) {
             $value = $request->attributes->get($key);
             if (is_string($value)) {
@@ -87,11 +89,11 @@ final readonly class InvoiceApiController
         $key     = $request->headers->get('Idempotency-Key');
         $call    = new InvoiceApiCall($operation, $principal, $tenant, $params, $body, $key, $ifMatch);
         if ($operation !== InvoiceApiOperation::InvoicePdf) {
-            return self::json($this->operations->run($call));
+            return $this->json($this->operations->run($call));
         }
         $pdf = $this->operations->document($call);
         if ($pdf instanceof InvoiceApiResult) {
-            return self::json($pdf);
+            return $this->json($pdf);
         }
 
         return new Response($pdf->bytes, 200, [
@@ -107,7 +109,7 @@ final readonly class InvoiceApiController
      *
      * @return array<string, list<string>|string>
      */
-    private static function query(string $query): array
+    private function query(string $query): array
     {
         $params = [];
         foreach ($query === '' ? [] : explode('&', $query) as $pair) {
@@ -136,7 +138,7 @@ final readonly class InvoiceApiController
     /**
      * The JSON response of an answer.
      */
-    private static function json(InvoiceApiResult $result): JsonResponse
+    private function json(InvoiceApiResult $result): JsonResponse
     {
         $response = new JsonResponse($result->body, $result->status, $result->headers);
         $response->headers->set('Cache-Control', 'no-store');

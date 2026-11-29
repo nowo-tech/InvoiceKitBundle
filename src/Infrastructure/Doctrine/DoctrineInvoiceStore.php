@@ -36,6 +36,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
 use function addcslashes;
+use function array_filter;
 use function array_map;
 use function array_values;
 use function implode;
@@ -357,7 +358,7 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         $kept = [];
         foreach ($rows as $row) {
             if (is_array($row) && ($row['tenant'] ?? null) === $tenant->value) {
-                $kept[] = ['series' => self::str($row['series'] ?? null), 'currency' => self::str($row['currency'] ?? null), 'count' => self::int($row['n'] ?? null), 'net' => self::int($row['net'] ?? null), 'tax' => self::int($row['tax'] ?? null), 'surcharge' => self::int($row['surcharge'] ?? null), 'withholding' => self::int($row['withholding'] ?? null), 'total' => self::int($row['total'] ?? null)];
+                $kept[] = ['series' => $this->str($row['series'] ?? null), 'currency' => $this->str($row['currency'] ?? null), 'count' => $this->int($row['n'] ?? null), 'net' => $this->int($row['net'] ?? null), 'tax' => $this->int($row['tax'] ?? null), 'surcharge' => $this->int($row['surcharge'] ?? null), 'withholding' => $this->int($row['withholding'] ?? null), 'total' => $this->int($row['total'] ?? null)];
             }
         }
 
@@ -373,21 +374,19 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
             ->from(Invoice::class, 'i')->where('i.tenantId = :tenant')->andWhere('i.documentType = :type')
             ->setParameter('tenant', $tenant->value)->setParameter('type', $type->value)
             ->groupBy('i.tenantId')->addGroupBy('i.seriesKey')->addGroupBy('i.seriesLabel')->getQuery()->getArrayResult();
-        $by = [];
-        foreach ($rows as $row) {
-            if (!is_array($row) || ($row['tenant'] ?? null) !== $tenant->value) {
-                continue;
-            }
-            $key    = self::str($row['series'] ?? null);
-            $latest = self::str($row['latest'] ?? null);
-            $count  = self::int($row['n'] ?? null);
+        $by   = [];
+        $mine = array_filter($rows, static fn (mixed $row): bool => is_array($row) && ($row['tenant'] ?? null) === $tenant->value);
+        foreach ($mine as $row) {
+            $key    = $this->str($row['series'] ?? null);
+            $latest = $this->str($row['latest'] ?? null);
+            $count  = $this->int($row['n'] ?? null);
             if (!isset($by[$key])) {
-                $by[$key] = ['series' => $key, 'label' => self::str($row['label'] ?? null), 'count' => $count, 'latest' => $latest];
+                $by[$key] = ['series' => $key, 'label' => $this->str($row['label'] ?? null), 'count' => $count, 'latest' => $latest];
                 continue;
             }
             $by[$key]['count'] += $count;
             if ($latest > $by[$key]['latest']) {
-                $by[$key]['label']  = self::str($row['label'] ?? null);
+                $by[$key]['label']  = $this->str($row['label'] ?? null);
                 $by[$key]['latest'] = $latest;
             }
         }
@@ -554,7 +553,7 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
      */
     public function purgeIdempotency(DateTimeImmutable $before): int
     {
-        return self::int($this->em()->createQueryBuilder()->delete(IdempotencyRecord::class, 'r')->where('r.createdAt < :before')
+        return $this->int($this->em()->createQueryBuilder()->delete(IdempotencyRecord::class, 'r')->where('r.createdAt < :before')
             ->setParameter('before', $before, Type\UtcDateTimeType::NAME)->getQuery()->execute());
     }
 
@@ -594,12 +593,12 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         return $kept;
     }
 
-    private static function str(mixed $value): string
+    private function str(mixed $value): string
     {
         return is_string($value) ? $value : '';
     }
 
-    private static function int(mixed $value): int
+    private function int(mixed $value): int
     {
         return is_numeric($value) ? (int) $value : 0;
     }

@@ -16,6 +16,7 @@ use Nowo\InvoiceKitBundle\Application\Support\LineRules;
 use Nowo\InvoiceKitBundle\Application\Support\Pricing;
 use Nowo\InvoiceKitBundle\Application\Support\SeriesCatalogue;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\ExemptionCode;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoiceAction;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Enum\RenderMode;
@@ -114,12 +115,12 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         $o     = $overrides ?? new DraftInput();
         $lines = [];
         foreach ($document->lines as $line) {
-            $lines[] = self::fromSource($line);
+            $lines[] = $this->fromSource($line);
         }
 
         return $this->create(new DraftInput(
             $o->customer,
-            $o->customerRef ?? ($o->customer === null ? $document->customer : null),
+            $o->customerRef ?? ($o->customer instanceof CustomerSnapshot ? null : $document->customer),
             $o->seriesKey,
             $o->currency ?? $document->currency->code,
             $o->locale,
@@ -167,7 +168,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
                 $invoice->changeInternalNotes($input->internalNotes === '' ? null : $input->internalNotes, $context->now);
             }
             if ($input->clearRate || $input->rate instanceof ExchangeRate || $input->currency !== null) {
-                $this->applyRate($effects, $context, $invoice, $this->rate($input->clearRate ? null : $input->rate, $currency, $context));
+                $this->applyRate($effects, $context, $invoice, $input->clearRate ? null : $this->rate($input->rate, $currency, $context));
             }
             $this->kit->store->flush();
             if ($input->lines !== null) {
@@ -190,7 +191,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $expectedVersion): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $invoice = $this->kit->draft($context, $invoiceId, $expectedVersion);
             $this->kit->store->deleteLines($context->tenant, $invoice->getId());
-            $this->kit->store->remove($invoice);
+            $this->kit->store->remove($invoice); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             $this->kit->audit($effects, $context, 'invoice.draft.deleted', $invoice->getId());
             $effects->event(new InvoiceDraftDeleted($context->tenant, $context->actor, $context->now, $invoice->getId()));
         });
@@ -298,10 +299,10 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
             if ($input->internalNotes !== null && $input->internalNotes !== '') {
                 $invoice->changeInternalNotes($input->internalNotes, $context->now);
             }
-            $this->kit->store->add($invoice);
+            $this->kit->store->add($invoice); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             $this->applyRate($effects, $context, $invoice, $this->rate($input->rate, $currency, $context));
             $this->price($context, $invoice, $issuer, $input->lines ?? []);
-            $this->kit->audit($effects, $context, 'invoice.draft.created', $id, null, ['lines' => count($input->lines ?? []), 'source' => $source !== null]);
+            $this->kit->audit($effects, $context, 'invoice.draft.created', $id, null, ['lines' => count($input->lines ?? []), 'source' => $source instanceof SourceRef]);
             $effects->event(new InvoiceDraftCreated($context->tenant, $context->actor, $context->now, $id, $source));
 
             return $id;
@@ -329,7 +330,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         if ($lines !== null) {
             foreach ($lines as $n => $line) {
                 $a = $applied[$n];
-                $this->kit->store->add(new InvoiceLine($this->kit->ids->next(), $context->tenant->value, $invoice->getId(), $n, $line->description, $line->quantityE4, $line->unitPriceMinor, $totals->lineBases[$n], $a->category, $a->taxRateE4, $line->supplyKind, $line->discountPercentE4, $line->discountMinor, $a->exemptionCode, $a->category === TaxCategory::Exempt ? $line->exemptionReason : null, 0, false, $line->productRef, $line->sku, $line->sourceLineRef));
+                $this->kit->store->add(new InvoiceLine($this->kit->ids->next(), $context->tenant->value, $invoice->getId(), $n, $line->description, $line->quantityE4, $line->unitPriceMinor, $totals->lineBases[$n], $a->category, $a->taxRateE4, $line->supplyKind, $line->discountPercentE4, $line->discountMinor, $a->exemptionCode, $a->category === TaxCategory::Exempt ? $line->exemptionReason : null, 0, false, $line->productRef, $line->sku, $line->sourceLineRef)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             }
         }
         $invoice->retotal($scenario, $totals, $context->now);
@@ -421,8 +422,8 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
     /**
      * A draft line of a source line.
      */
-    private static function fromSource(SourceLine $line): DraftLineInput
+    private function fromSource(SourceLine $line): DraftLineInput
     {
-        return new DraftLineInput($line->description, $line->quantityE4, $line->unitPriceMinor, $line->taxRateE4, $line->taxCategory, $line->supplyKind, $line->discountPercentE4, $line->discountMinor, $line->exemptionCode, $line->exemptionCode === null ? null : $line->exemptionCode->value, $line->productRef, $line->sku, $line->sourceLineRef);
+        return new DraftLineInput($line->description, $line->quantityE4, $line->unitPriceMinor, $line->taxRateE4, $line->taxCategory, $line->supplyKind, $line->discountPercentE4, $line->discountMinor, $line->exemptionCode, $line->exemptionCode instanceof ExemptionCode ? $line->exemptionCode->value : null, $line->productRef, $line->sku, $line->sourceLineRef);
     }
 }

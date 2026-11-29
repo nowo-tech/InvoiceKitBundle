@@ -15,6 +15,7 @@ use Nowo\InvoiceKitBundle\Domain\Read\SeriesUsage;
 use Nowo\InvoiceKitBundle\Domain\Read\SourceLedgerView;
 use Nowo\InvoiceKitBundle\Domain\Tax\TaxGroupTotal;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
+use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
 
 use function array_map;
 
@@ -68,13 +69,13 @@ final class ApiPresenter
     public static function detail(InvoiceDetail $d): array
     {
         return self::row($d->invoice) + [
-            'customer'            => $d->customer === null ? null : self::customer($d->customer),
+            'customer'            => $d->customer instanceof CustomerSnapshot ? self::customer($d->customer) : null,
             'customer_ref'        => $d->customerRef?->toString(),
             'source'              => $d->source?->toString(),
             'issuer'              => $d->issuer,
             'scenario'            => $d->scenario->value,
             'operation_date'      => $d->operationDate?->value,
-            'rate'                => $d->rate === null ? null : ['per_eur' => $d->rate->decimal(), 'date' => $d->rate->date->value, 'source' => $d->rate->source],
+            'rate'                => $d->rate instanceof ExchangeRate ? ['per_eur' => $d->rate->decimal(), 'date' => $d->rate->date->value, 'source' => $d->rate->source] : null,
             'surcharge'           => $d->surchargeMinor,
             'withholding_rate_e4' => $d->withholdingRateE4,
             'withholding'         => $d->withholdingMinor,

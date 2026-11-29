@@ -76,13 +76,13 @@ final class BuiltInTaxIdValidator implements InvoiceTaxIdValidatorInterface
             return $m[3] === self::LETTERS[$number % 23] ? new TaxIdCheck(true, new TaxId($value, 'ES', TaxIdKind::EsNie)) : new TaxIdCheck(false, null, 'error.tax_id_checksum');
         }
         if (preg_match('/\A([ABCDEFGHJNPQRSUVW])([0-9]{7})([0-9A-J])\z/D', $key, $m) === 1) {
-            return self::cifControl($m[1], $m[2], $m[3]) ? new TaxIdCheck(true, new TaxId($value, 'ES', TaxIdKind::EsCif)) : new TaxIdCheck(false, null, 'error.tax_id_checksum');
+            return $this->cifControl($m[1], $m[2], $m[3]) ? new TaxIdCheck(true, new TaxId($value, 'ES', TaxIdKind::EsCif)) : new TaxIdCheck(false, null, 'error.tax_id_checksum');
         }
 
         return new TaxIdCheck(false, null, 'error.tax_id_format');
     }
 
-    private static function cifControl(string $letter, string $digits, string $control): bool
+    private function cifControl(string $letter, string $digits, string $control): bool
     {
         $sum = 0;
         for ($i = 0; $i < 7; ++$i) {

@@ -75,7 +75,6 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ReferenceConfigura
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\CacheStorage;
 
-use function interface_exists;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\inline_service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\service;
 use function Symfony\Component\DependencyInjection\Loader\Configurator\tagged_iterator;
@@ -169,15 +168,12 @@ final class ServiceDefinitions
             $s->alias($interface, (string) $target)->public();
         }
         $renderer = $opt($c['documents']['renderer']);
-        if ($renderer === null && $c['documents']['report_kit']) {
-            if (!interface_exists(self::REPORT_KIT)) {
-                throw new LogicException('nowo_invoice_kit.documents.report_kit needs nowo-tech/report-kit-bundle (^0.3).');
-            }
+        if (!$renderer instanceof ReferenceConfigurator && $c['documents']['report_kit']) {
             $s->set(ReportKitInvoiceRenderer::class)->args([service(self::REPORT_KIT)]);
             $renderer = service(ReportKitInvoiceRenderer::class);
         }
         $sender = $opt($c['mail']['sender']);
-        if ($sender === null && $c['mail']['symfony_mailer']['enabled']) {
+        if (!$sender instanceof ReferenceConfigurator && $c['mail']['symfony_mailer']['enabled']) {
             $s->set(SymfonyMailerSender::class)->args([service('mailer'), (string) $c['mail']['symfony_mailer']['from']]);
             $sender = service(SymfonyMailerSender::class);
         }

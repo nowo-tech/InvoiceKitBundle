@@ -111,7 +111,7 @@ final readonly class DeliveryService implements DeliveryServiceInterface
             $subject = $input->subject ?? ($settings instanceof InvoiceSettings ? $settings->getMailSubject() : null) ?? $this->texts->translate('mail.subject', [], $locale);
             $body    = $input->body ?? ($settings instanceof InvoiceSettings ? $settings->getMailBody() : null) ?? $this->texts->translate('mail.body', [], $locale);
 
-            return new InvoiceOutgoingMail($context->tenant, $invoiceId, $number, $recipients, (string) preg_replace('/[\r\n]+/', ' ', strtr($subject, $tokens)), strtr($body, $tokens), $locale, (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $number) . '.pdf', $bytes, $issuer['email'] ?? null, $issuer['trade_name'] ?? $issuer['legal_name'] ?? null);
+            return new InvoiceOutgoingMail($context->tenant, $invoiceId, $number, $recipients, (string) preg_replace('/[\r\n]+/', ' ', strtr($subject, $tokens)), strtr($body, $tokens), $locale, preg_replace('/[^A-Za-z0-9._-]/', '_', $number) . '.pdf', $bytes, $issuer['email'] ?? null, $issuer['trade_name'] ?? $issuer['legal_name'] ?? null);
         });
         try {
             $ref = $sender->send($mail);
@@ -121,7 +121,7 @@ final readonly class DeliveryService implements DeliveryServiceInterface
         $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $recipients, $ref, $mail): void { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $invoice = $this->kit->invoice($context, $invoiceId, true);
             $invoice->recordDelivery($context->now);
-            $this->kit->store->add(new InvoiceDelivery($this->kit->ids->next(), $context->tenant->value, $invoiceId, 'send', $recipients, $context->now, $context->actor->value, $ref->reference));
+            $this->kit->store->add(new InvoiceDelivery($this->kit->ids->next(), $context->tenant->value, $invoiceId, 'send', $recipients, $context->now, $context->actor->value, $ref->reference)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             $this->kit->audit($effects, $context, 'invoice.sent', $invoiceId, $mail->number, ['recipients' => count($recipients)]);
             $effects->event(new InvoiceSent($context->tenant, $context->actor, $context->now, $invoiceId, count($recipients)));
         });

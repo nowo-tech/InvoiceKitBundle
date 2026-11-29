@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Tests\Fixtures;
 
+use Closure;
 use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDocument;
 use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
@@ -11,6 +12,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
 use Nowo\InvoiceKitBundle\Domain\Value\InvoiceOutgoingMail;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceSeries;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use RuntimeException;
 
@@ -45,7 +47,18 @@ final class TestState
 
     public bool $failRender = false;
 
+    /** Exchange rates keep their own date (the latest published rate) instead of the date asked. */
+    public bool $latestPublished = false;
+
+    /** How many times the exchange-rate port was asked. */
+    public int $rateCalls = 0;
+
     public bool $failMail = false;
+
+    public bool $failRates = false;
+
+    /** Called (once, then cleared) inside the next render. */
+    public ?Closure $onRender = null;
 
     public ?RuntimeException $failParticipant = null;
 
@@ -61,4 +74,9 @@ final class TestState
     public ?string $actor = 'alice';
 
     public string $zone = 'Europe/Madrid';
+
+    /** @var list<InvoiceSeries> series of TestSeriesProvider (empty: the kit default) */
+    public array $series = [];
+
+    public ?string $defaultSeries = null;
 }

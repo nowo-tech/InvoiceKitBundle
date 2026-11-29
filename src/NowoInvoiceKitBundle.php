@@ -77,9 +77,6 @@ final class NowoInvoiceKitBundle extends AbstractBundle
         $enabled = false;
         $manager = self::ALIAS;
         foreach ($builder->getExtensionConfig(self::ALIAS) as $config) {
-            if (!is_array($config)) {
-                continue;
-            }
             $enabled  = array_key_exists('enabled', $config) ? $config['enabled'] === true : $enabled;
             $doctrine = is_array($config['doctrine'] ?? null) ? $config['doctrine'] : [];
             if (array_key_exists('entity_manager', $doctrine)) {
@@ -101,12 +98,32 @@ final class NowoInvoiceKitBundle extends AbstractBundle
             return;
         }
         $builder->prependExtensionConfig('doctrine', ['dbal' => ['types' => [UtcDateTimeType::NAME => UtcDateTimeType::class]]]);
+        if ($manager !== 'default' && !$this->declares($builder, $manager)) {
+            // The private entity manager is the host's to declare: InvoiceKitPass fails the build with the fix instead of
+            // creating one silently (which could also become the host's default manager).
+            return;
+        }
         $builder->prependExtensionConfig('doctrine', ['orm' => ['entity_managers' => [$manager => ['mappings' => [self::MAPPING_NAME => [
             'type'      => 'xml',
             'dir'       => __DIR__ . '/Resources/config/doctrine',
             'prefix'    => 'Nowo\\InvoiceKitBundle\\Domain\\Model',
             'is_bundle' => false,
         ]]]]]]);
+    }
+
+    /**
+     * Whether the host's Doctrine configuration declares the entity manager.
+     */
+    private function declares(ContainerBuilder $builder, string $manager): bool
+    {
+        foreach ($builder->getExtensionConfig('doctrine') as $doctrine) {
+            $orm = is_array($doctrine['orm'] ?? null) ? $doctrine['orm'] : [];
+            if (is_array($orm['entity_managers'] ?? null) && array_key_exists($manager, $orm['entity_managers'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -73,7 +73,7 @@ final readonly class ImmutabilityGuard
     private function refuseChild(EntityManagerInterface $manager, object $entity): void
     {
         $uow = $manager->getUnitOfWork();
-        if ($entity instanceof StoredDocument && !$uow->isScheduledForInsert($entity) && !($uow->isScheduledForDelete($entity) && $this->removing($manager, $entity->getInvoiceId()))) {
+        if ($entity instanceof StoredDocument && !$uow->isScheduledForInsert($entity) && (!$uow->isScheduledForDelete($entity) || !$this->removing($manager, $entity->getInvoiceId()))) {
             throw new InvoiceLockedException();
         }
         if (($entity instanceof InvoiceLine || $entity instanceof InvoiceTaxGroup) && $this->wasIssued($manager, $entity->getInvoiceId())) {

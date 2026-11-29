@@ -92,6 +92,7 @@ All in `Nowo\InvoiceKitBundle\Domain\Value`, `final readonly`, validated in the 
 | `PostalAddress` | two lines (≤ 200), postal code (≤ 20), city, region (≤ 100), country (alpha-2, required) |
 | `Iban` | normalised, mod-97 and country length checked; `masked()` for logs and lists, `last4()` |
 | `IssuerProfile` | legal name, trade name, `TaxId`, `PostalAddress`, e-mail, phone, `?Iban`, BIC, holder, payment terms (days), default notes, legal footer, default withholding (block B), logo data URI; `missingFields()` (required: legal name, tax id, address line 1, postal code, city, country) |
+| Logos (issuer and brand) | `data:image/png;base64,…` or `data:image/jpeg;base64,…` only, checked by their magic bytes, at most 512 KiB (`IssuerProfile::isLogo()`); SVG is refused (it cannot be sanitised safely for the PDF renderer), as are GIF, WebP and remote URLs |
 | `CustomerSnapshot` | legal name, address, `?TaxId` (required for a business at issue), e-mail, `CustomerKind`, natural person, recargo flag (block B), locale |
 | `CustomerRef`, `SourceRef` | `type` (`^[a-z][a-z0-9_.-]{0,63}$`) + opaque id, written `type:id` |
 | `InvoiceSeries` | `DocumentType`, key (`^[a-z][a-z0-9_-]{0,31}$`), label (one line ≤ 100), number format (§9) |
@@ -100,7 +101,7 @@ All in `Nowo\InvoiceKitBundle\Domain\Value`, `final readonly`, validated in the 
 | `ExchangeRate` | units of a non-euro currency per euro as `int $perEurE6`, date, source `ecb` / `manual` |
 | `DocumentHash` | lower-case SHA-256 hex |
 | `RenderedPdf` | bytes starting with `%PDF-`, ≤ 10 MiB, hash computed on construction |
-| `InvoiceBrand` | name, logo data URI (≤ 512 KiB, raster only), two colours |
+| `InvoiceBrand` | name, logo data URI, two colours |
 | `AuditEntry` | tenant, actor, action `invoice.*`, instant, invoice id and number, codes / counts / field names only, channel |
 | `SourceDocument`, `SourceLine` | what a source provider gives (lines, currency, customer reference, total) |
 | `InvoiceOutgoingMail`, `InvoiceSentMailRef` | the e-mail handed to the host's sender and its answer |
@@ -218,8 +219,10 @@ format, a changed format starts a new scope.
 Before unit 1 (no lock): rate limit `issue`; issuer read (missing fields ⇒ 422 INV_003 with the list); the customer
   snapshot re-read through the customer port when the draft has a customer reference (missing / hidden ⇒ 422);
   a non-euro invoice of a Spanish issuer needs a rate (none ⇒ 422 INV_003 `missing: [rate]`); an `ecb` rate dated
-  another day than the issue date is re-fetched from the exchange-rate port for the issue date (a typed rate is
-  `manual` and kept). Series resolved.
+  another day than the issue date is re-fetched from the exchange-rate port for the issue date, **once per issue
+  attempt**, and the port's answer is frozen even when its date is earlier than the issue date (the latest published
+  ECB rate on a weekend or a holiday is the previous business day's: a Saturday issue freezes Friday's rate, no loop);
+  when the port has none, the draft's rate is kept. A typed rate is `manual` and kept. Series resolved.
 Unit 1 "issue" (transaction-doctrine write unit; replayed on deadlock / lock wait):
   1. SELECT invoice FOR UPDATE (id and tenant, === re-check); draft and version = expected, else 409 INV_001 / INV_002.
   2. Recompute lines, tax groups, totals and mentions with the pure calculator under the issuer's scenario.

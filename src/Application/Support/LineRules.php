@@ -6,6 +6,7 @@ namespace Nowo\InvoiceKitBundle\Application\Support;
 
 use InvalidArgumentException;
 use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
+use Nowo\InvoiceKitBundle\Domain\Enum\ExemptionCode;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
 use Nowo\InvoiceKitBundle\Domain\Exception\AmountOverflowException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
@@ -110,7 +111,7 @@ final class LineRules
     {
         if ($line->taxCategory === TaxCategory::Exempt) {
             $errors = [];
-            if ($line->exemptionCode === null) {
+            if (!$line->exemptionCode instanceof ExemptionCode) {
                 $errors[$p . 'exemption_code'] = 'error.exemption_code';
             }
             if ($line->exemptionReason === null || !Text::isLine($line->exemptionReason, 200)) {

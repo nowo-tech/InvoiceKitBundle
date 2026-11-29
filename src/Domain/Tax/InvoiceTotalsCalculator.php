@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Nowo\InvoiceKitBundle\Domain\Exception\AmountOverflowException;
 use Nowo\InvoiceKitBundle\Domain\Value\Percent;
 
+use function in_array;
 use function ksort;
 
 /**
@@ -90,7 +91,7 @@ final class InvoiceTotalsCalculator
      */
     public static function withEur(InvoiceTotals $totals, int $exponent, int $perEurE6): InvoiceTotals
     {
-        if ($perEurE6 <= 0 || ($exponent !== 0 && $exponent !== 2 && $exponent !== 3)) {
+        if ($perEurE6 <= 0 || (!in_array($exponent, [0, 2, 3], true))) {
             throw new InvalidArgumentException('A rate is positive and an exponent is 0, 2 or 3.');
         }
         $scale     = 10 ** (8 - $exponent);

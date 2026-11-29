@@ -35,6 +35,7 @@ use function array_is_list;
 use function array_map;
 use function count;
 use function hash;
+use function in_array;
 use function is_array;
 use function is_int;
 use function is_string;
@@ -119,7 +120,7 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
      */
     private function execute(InvoiceApiCall $call): StoredPdf|InvoiceApiResult
     {
-        $hash = $call->operation->writes() && $call->idempotencyKey !== null ? self::hash($call) : null;
+        $hash = $call->operation->writes() && $call->idempotencyKey !== null ? $this->hash($call) : null;
         try {
             $refused = $this->refusal($call);
             if ($refused instanceof InvoiceApiResult) {
@@ -132,29 +133,29 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
 
             return $this->dispatch($call, $hash);
         } catch (DuplicateRowException) {
-            return ($hash === null ? null : $this->replay($call, $hash)) ?? self::error(409, InvoiceApiCode::CONFLICT, ['Retry-After' => (string) $this->retryAfter, 'X-Conflict-Code' => InvoiceApiCode::CONFLICT]);
+            return ($hash === null ? null : $this->replay($call, $hash)) ?? $this->error(409, InvoiceApiCode::CONFLICT, ['Retry-After' => (string) $this->retryAfter, 'X-Conflict-Code' => InvoiceApiCode::CONFLICT]);
         } catch (NotAvailableException) {
-            return self::error(404, InvoiceApiCode::NOT_FOUND);
+            return $this->error(404, InvoiceApiCode::NOT_FOUND);
         } catch (AccessDeniedException) {
-            return self::error($this->denyStatus, InvoiceApiCode::DENIED);
+            return $this->error($this->denyStatus, InvoiceApiCode::DENIED);
         } catch (InvalidInputException $e) {
-            return self::error(422, $e->inputCode, [], ['errors' => $e->errors]);
+            return $this->error(422, $e->inputCode, [], ['errors' => $e->errors]);
         } catch (IssuerIncompleteException $e) {
-            return self::error(422, IssuerIncompleteException::CODE, [], ['missing' => $e->missing]);
+            return $this->error(422, IssuerIncompleteException::CODE, [], ['missing' => $e->missing]);
         } catch (ConflictException $e) {
-            return self::error(409, $e->conflictCode, $e->retryAfter === null ? [] : ['Retry-After' => (string) $e->retryAfter], $e->details);
+            return $this->error(409, $e->conflictCode, $e->retryAfter === null ? [] : ['Retry-After' => (string) $e->retryAfter], $e->details);
         } catch (InvoiceLockedException) {
-            return self::error(409, ConflictException::STATE);
+            return $this->error(409, ConflictException::STATE);
         } catch (UnavailableException $e) {
-            return self::error(503, $e->unavailableCode);
+            return $this->error(503, $e->unavailableCode);
         } catch (RateLimitedException $e) {
-            return self::error(429, InvoiceApiCode::RATE, ['Retry-After' => (string) $e->retryAfter]);
+            return $this->error(429, InvoiceApiCode::RATE, ['Retry-After' => (string) $e->retryAfter]);
         } catch (ConcurrencyConflict $e) {
             return $e->committed
-                ? self::error(409, InvoiceApiCode::CONFLICT_COMMITTED, ['X-Conflict-Code' => InvoiceApiCode::CONFLICT_COMMITTED])
-                : self::error(409, InvoiceApiCode::CONFLICT, ['Retry-After' => (string) ($e->retryAfterSeconds() ?? $this->retryAfter), 'X-Conflict-Code' => InvoiceApiCode::CONFLICT]);
+                ? $this->error(409, InvoiceApiCode::CONFLICT_COMMITTED, ['X-Conflict-Code' => InvoiceApiCode::CONFLICT_COMMITTED])
+                : $this->error(409, InvoiceApiCode::CONFLICT, ['Retry-After' => (string) ($e->retryAfterSeconds() ?? $this->retryAfter), 'X-Conflict-Code' => InvoiceApiCode::CONFLICT]);
         } catch (DocumentTamperedException) {
-            return self::error(500, 'INV_500');
+            return $this->error(500, 'INV_500');
         }
     }
 
@@ -168,22 +169,22 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
         $principal = $call->principal;
         $operation = $call->operation;
         if (!$principal->reach->allows($call->tenant) || !$this->gate->isEnabled($call->tenant)) {
-            return self::error(404, InvoiceApiCode::NOT_FOUND);
+            return $this->error(404, InvoiceApiCode::NOT_FOUND);
         }
         if (!$principal->grant->covers($operation) || ($operation->fiscal() && $principal->channel === InvoiceApiPrincipal::MCP && !$this->allowFiscal)) {
-            return self::error(403, InvoiceApiCode::TOKEN);
+            return $this->error(403, InvoiceApiCode::TOKEN);
         }
         foreach ([$operation->writes() ? InvoicePermission::Issue : InvoicePermission::View, InvoicePermission::AmountsView] as $permission) {
             if (!$this->access->isGranted($permission, $call->tenant, $principal->actor)) {
-                return self::error($this->denyStatus, InvoiceApiCode::DENIED);
+                return $this->error($this->denyStatus, InvoiceApiCode::DENIED);
             }
         }
         $this->limits->consume(InvoiceRateLimiterInterface::API, $principal->tokenId !== null ? 'token|' . $principal->tokenId : $call->tenant->value . '|' . $principal->actor->value);
-        if (self::posts($operation) && ($call->idempotencyKey === null || preg_match('/\A[\x21-\x7E]{1,128}\z/D', $call->idempotencyKey) !== 1)) {
-            return self::error(400, InvoiceApiCode::IDEMPOTENCY_MISSING);
+        if ($this->posts($operation) && ($call->idempotencyKey === null || preg_match('/\A[\x21-\x7E]{1,128}\z/D', $call->idempotencyKey) !== 1)) {
+            return $this->error(400, InvoiceApiCode::IDEMPOTENCY_MISSING);
         }
         if ($operation->versioned() && $call->ifMatch === null) {
-            return self::error(412, InvoiceApiCode::VERSION);
+            return $this->error(412, InvoiceApiCode::VERSION);
         }
 
         return null;
@@ -278,7 +279,7 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
             return null;
         }
         if ($record->getRequestHash() !== $hash) {
-            return self::error(422, InvoiceApiCode::IDEMPOTENCY_MISMATCH);
+            return $this->error(422, InvoiceApiCode::IDEMPOTENCY_MISMATCH);
         }
         $stored  = $record->getResponse();
         $status  = $stored['status'] ?? 200;
@@ -295,15 +296,15 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
     /**
      * Whether the operation is a POST (Idempotency-Key required).
      */
-    private static function posts(InvoiceApiOperation $operation): bool
+    private function posts(InvoiceApiOperation $operation): bool
     {
-        return $operation === InvoiceApiOperation::DraftCreate || $operation === InvoiceApiOperation::InvoiceIssue || $operation === InvoiceApiOperation::InvoiceSend;
+        return in_array($operation, [InvoiceApiOperation::DraftCreate, InvoiceApiOperation::InvoiceIssue, InvoiceApiOperation::InvoiceSend], true);
     }
 
     /**
      * The request hash: the operation and the canonical JSON of the parameters and the body.
      */
-    private static function hash(InvoiceApiCall $call): string
+    private function hash(InvoiceApiCall $call): string
     {
         return hash('sha256', $call->operation->value . "\n" . json_encode(self::canonical(['params' => $call->params, 'body' => $call->body, 'version' => $call->ifMatch]), JSON_THROW_ON_ERROR));
     }
@@ -344,7 +345,7 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
      * @param array<string, string> $headers
      * @param array<string, mixed> $details
      */
-    private static function error(int $status, string $code, array $headers = [], array $details = []): InvoiceApiResult
+    private function error(int $status, string $code, array $headers = [], array $details = []): InvoiceApiResult
     {
         return InvoiceApiResult::error($status, $code, self::MESSAGES[$code] ?? 'The request cannot be completed.', $details, $headers);
     }

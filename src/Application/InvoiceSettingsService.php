@@ -21,7 +21,9 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssuerProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSecretBoxInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxIdValidatorInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceSettingsView;
+use Nowo\InvoiceKitBundle\Domain\Value\Iban;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
+use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\SecretContext;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\Text;
@@ -112,9 +114,9 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
                 throw new ConflictException(ConflictException::SETTINGS_STALE);
             }
             $changed = [];
-            if ($row === null) {
+            if (!$row instanceof InvoiceSettings) {
                 $row = new InvoiceSettings($context->tenant->value, $input->retentionYears, $input->mailSubject, $input->mailBody, $context->now);
-                $this->kit->store->add($row);
+                $this->kit->store->add($row); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
                 $changed = ['retention_years', 'mail_subject', 'mail_body'];
             } else {
                 foreach (['retention_years' => [$row->getRetentionYears(), $input->retentionYears], 'mail_subject' => [$row->getMailSubject(), $input->mailSubject], 'mail_body' => [$row->getMailBody(), $input->mailBody]] as $field => [$old, $new]) {
@@ -141,7 +143,7 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
         }
         $profile = $input->profile;
         $fields  = IssuerSnapshot::fields($profile);
-        if ($profile->taxId instanceof TaxId && $profile->address !== null) {
+        if ($profile->taxId instanceof TaxId && $profile->address instanceof PostalAddress) {
             $check = $this->taxIds->validate($profile->taxId->value, $profile->address->country);
             if (!$check->valid) {
                 throw InvalidInputException::field('tax_id', $check->reason ?? 'error.tax_id_format');
@@ -149,7 +151,7 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
             $fields['tax_id_kind'] = ($check->taxId ?? $profile->taxId)->kind->value;
         }
         unset($fields['payment_terms'], $fields['withholding_e4'], $fields['iban_masked']);
-        $sealed = $profile->iban === null ? null : $this->box->seal($profile->iban->value, new SecretContext($context->tenant, self::IBAN_PURPOSE));
+        $sealed = $profile->iban instanceof Iban ? $this->box->seal($profile->iban->value, new SecretContext($context->tenant, self::IBAN_PURPOSE)) : null;
 
         return $this->upsert(function (Effects $effects) use ($context, $input, $expectedVersion, $fields, $sealed, $profile): int { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $row = $this->kit->store->issuer($context->tenant, true);
@@ -158,14 +160,14 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
             }
             $iban  = $sealed;
             $last4 = $profile->iban?->last4();
-            if ($iban === null && $input->keepIban && $row !== null) {
+            if ($iban === null && $input->keepIban && $row instanceof IssuerRecord) {
                 $iban  = $row->getIbanSealed();
                 $last4 = $row->getIbanLast4();
             }
             $withholding = $profile->defaultWithholding?->e4;
-            if ($row === null) {
+            if (!$row instanceof IssuerRecord) {
                 $row = new IssuerRecord($context->tenant->value, $fields, $iban, $last4, $profile->paymentTermsDays, $withholding, $context->now, $context->actor->value);
-                $this->kit->store->add($row);
+                $this->kit->store->add($row); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
                 $changed = array_keys($fields);
             } else {
                 $changed = [];

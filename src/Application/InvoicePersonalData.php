@@ -11,6 +11,7 @@ use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Psr\Clock\ClockInterface;
@@ -44,7 +45,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
      */
     public function export(TenantRef $tenant, ?CustomerRef $customer, array $emails = [], array $taxIds = []): array
     {
-        $emails = self::emails($emails);
+        $emails = $this->emails($emails);
         $keys   = array_map(static fn (string $taxId): string => TaxId::keyOf($taxId), $taxIds);
 
         return $this->runner->read(function () use ($tenant, $customer, $emails, $keys): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
@@ -52,11 +53,11 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
             $ids = [];
             foreach ($this->store->forSubject($tenant, $customer, $emails, $keys) as $invoice) {
                 $ids[$invoice->getId()] = true;
-                $out[]                  = self::invoice($invoice) + ['deliveries' => array_map(self::delivery(...), $this->store->deliveries($tenant, $invoice->getId()))];
+                $out[]                  = $this->invoice($invoice) + ['deliveries' => array_map($this->delivery(...), $this->store->deliveries($tenant, $invoice->getId()))];
             }
             foreach ($this->store->deliveriesTo($tenant, $emails) as $delivery) {
                 if (!isset($ids[$delivery->getInvoiceId()])) {
-                    $out[] = ['id' => $delivery->getInvoiceId(), 'deliveries' => [self::delivery($delivery)]];
+                    $out[] = ['id' => $delivery->getInvoiceId(), 'deliveries' => [$this->delivery($delivery)]];
                 }
             }
 
@@ -69,7 +70,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
      */
     public function onErasure(TenantRef $tenant, ?CustomerRef $customer, array $emails = [], array $taxIds = []): array
     {
-        $emails = self::emails($emails);
+        $emails = $this->emails($emails);
         $keys   = array_map(static fn (string $taxId): string => TaxId::keyOf($taxId), $taxIds);
 
         return $this->runner->write(function () use ($tenant, $customer, $emails, $keys): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
@@ -80,7 +81,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
             foreach ($this->store->forSubject($tenant, $customer, $emails, $keys) as $invoice) {
                 if ($invoice->getLifecycle() === Lifecycle::Draft) {
                     $this->store->deleteLines($tenant, $invoice->getId());
-                    $this->store->remove($invoice);
+                    $this->store->remove($invoice); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
                     ++$deleted;
                     continue;
                 }
@@ -132,7 +133,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
      *
      * @return array<string, mixed>
      */
-    private static function invoice(Invoice $invoice): array
+    private function invoice(Invoice $invoice): array
     {
         $snapshot = $invoice->getCustomer();
 
@@ -143,7 +144,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
             'issue_date' => $invoice->getIssueDate()?->value,
             'currency'   => $invoice->getCurrency(),
             'total'      => $invoice->getTotalMinor(),
-            'customer'   => $snapshot === null ? null : ['name' => $snapshot->legalName, 'tax_id' => $snapshot->taxId?->value, 'email' => $snapshot->email, 'country' => $snapshot->address->country, 'city' => $snapshot->address->city, 'postal_code' => $snapshot->address->postalCode, 'address_line1' => $snapshot->address->line1, 'address_line2' => $snapshot->address->line2],
+            'customer'   => $snapshot instanceof CustomerSnapshot ? ['name' => $snapshot->legalName, 'tax_id' => $snapshot->taxId?->value, 'email' => $snapshot->email, 'country' => $snapshot->address->country, 'city' => $snapshot->address->city, 'postal_code' => $snapshot->address->postalCode, 'address_line1' => $snapshot->address->line1, 'address_line2' => $snapshot->address->line2] : null,
         ];
     }
 
@@ -152,7 +153,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
      *
      * @return array{sent_at: string, recipients: list<string>}
      */
-    private static function delivery(InvoiceDelivery $delivery): array
+    private function delivery(InvoiceDelivery $delivery): array
     {
         return ['sent_at' => $delivery->getSentAt()->format(DATE_ATOM), 'recipients' => $delivery->getRecipients()];
     }
@@ -164,7 +165,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
      *
      * @return list<string>
      */
-    private static function emails(array $emails): array
+    private function emails(array $emails): array
     {
         $out = [];
         foreach ($emails as $email) {

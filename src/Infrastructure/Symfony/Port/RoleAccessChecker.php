@@ -33,7 +33,7 @@ final readonly class RoleAccessChecker implements InvoiceAccessCheckerInterface
         if ($this->allowUnauthenticated) {
             return true;
         }
-        if ($this->authorization === null) {
+        if (!$this->authorization instanceof AuthorizationCheckerInterface) {
             return false;
         }
         foreach ($this->roles[$permission->value] ?? [] as $role) {

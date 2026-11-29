@@ -51,7 +51,7 @@ abstract class KernelTestCase extends TestCase
     {
         /** @var array<string, mixed> $full */
         $full   = array_replace_recursive(['enabled' => true] + TestServices::PORTS, $config);
-        $id     = 'k' . hash('xxh128', serialize([$full, $routes, $host === null ? 'standard' : count($this->kernels) . static::class . $this->name()]));
+        $id     = 'k' . hash('xxh128', serialize([$full, $routes, $host instanceof Closure ? count($this->kernels) . static::class . $this->name() : 'standard']));
         $kernel = new TestKernel($id, $full, $host ?? Host::standard(), $routes);
         $kernel->boot();
         $this->kernels[] = $kernel;

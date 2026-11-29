@@ -189,7 +189,7 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         }
         $number = (string) $invoice->getNumber();
 
-        return new StoredPdf($invoiceId, $number, $bytes, $hash, (string) preg_replace('/[^A-Za-z0-9._-]/', '_', $number) . '.pdf');
+        return new StoredPdf($invoiceId, $number, $bytes, $hash, preg_replace('/[^A-Za-z0-9._-]/', '_', $number) . '.pdf');
     }
 
     /**

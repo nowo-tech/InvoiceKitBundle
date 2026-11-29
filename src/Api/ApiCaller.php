@@ -89,14 +89,14 @@ final class ApiCaller implements InvoiceCallerInterface
      */
     public function endUnit(mixed $result): void
     {
-        if ($this->stored || $this->requestHash === null || $this->call->idempotencyKey === null || $this->respond === null) {
+        if ($this->stored || $this->requestHash === null || $this->call->idempotencyKey === null || !$this->respond instanceof Closure) {
             return;
         }
         $response = ($this->respond)($result);
         if (!$response instanceof InvoiceApiResult) {
             return;
         }
-        $this->store->add(new IdempotencyRecord($this->call->tenant->value, $this->call->idempotencyKey, $this->call->operation->value, $this->requestHash, ['status' => $response->status, 'body' => $response->body, 'headers' => $response->headers], $this->now));
+        $this->store->add(new IdempotencyRecord($this->call->tenant->value, $this->call->idempotencyKey, $this->call->operation->value, $this->requestHash, ['status' => $response->status, 'body' => $response->body, 'headers' => $response->headers], $this->now)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
         $this->stored = true; // @igor-ignore - per-call object, never a shared service
     }
 }

@@ -44,6 +44,8 @@ final class TestServices
         $s->set(TestDoubles::class)->args([service(TestState::class)])->public()->tag('nowo_invoice_kit.source');
         $s->set(TestTenantResolver::class)->args([service(TestState::class)]);
         $s->set(TestActorResolver::class)->args([service(TestState::class)]);
+        $s->set(TestSeriesProvider::class)->args([service(TestState::class)]);
+        $s->set(TestIssuerProvider::class);
         $s->set('clock', MockClock::class)->args(['2026-11-29 10:00:00', 'UTC'])->public();
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Tests\Fixtures;
 
+use Closure;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Enum\RenderMode;
 use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
@@ -67,6 +68,11 @@ final readonly class TestDoubles implements InvoiceFeatureGateInterface, Invoice
         if ($this->state->failRender) {
             throw new RuntimeException('render failed');
         }
+        $hook = $this->state->onRender;
+        if ($hook instanceof Closure) {
+            $this->state->onRender = null;
+            $hook();
+        }
         $this->state->rendered[] = $document;
 
         return new RenderedPdf('%PDF-1.4 ' . $mode->value . ' ' . ($document->number ?? 'draft') . ' ' . count($this->state->rendered));
@@ -106,14 +112,22 @@ final readonly class TestDoubles implements InvoiceFeatureGateInterface, Invoice
 
     public function perEur(Currency $currency, DateImmutable $on): ?ExchangeRate
     {
+        if ($this->state->failRates) {
+            throw new RuntimeException('rates failed');
+        }
+        ++$this->state->rateCalls;
         $rate = $this->state->rates[$currency->code] ?? null;
+        if ($rate === null) {
+            return null;
+        }
 
-        return $rate === null ? null : new ExchangeRate($rate->currency, $rate->perEurE6, $on, $rate->source);
+        // latestPublished: the rate keeps its own (earlier) date, as the ECB's latest rate on a weekend or a holiday.
+        return new ExchangeRate($rate->currency, $rate->perEurE6, $this->state->latestPublished ? $rate->date : $on, $rate->source);
     }
 
     public function participate(IssuedInvoiceRecord $record): VerifactuStatus
     {
-        if ($this->state->failParticipant !== null) {
+        if ($this->state->failParticipant instanceof RuntimeException) {
             throw $this->state->failParticipant;
         }
         $this->state->participations[] = $record;

@@ -51,7 +51,7 @@ final class IssuerSnapshot
             'legal_footer'   => $issuer->legalFooter,
             'logo_data_uri'  => $issuer->logoDataUri,
             'payment_terms'  => (string) $issuer->paymentTermsDays,
-            'withholding_e4' => $issuer->defaultWithholding === null ? null : (string) $issuer->defaultWithholding->e4,
+            'withholding_e4' => $issuer->defaultWithholding instanceof Percent ? (string) $issuer->defaultWithholding->e4 : null,
             'iban_masked'    => $issuer->iban?->masked(),
         ];
     }

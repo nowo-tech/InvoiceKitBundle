@@ -152,9 +152,9 @@ class Invoice
 
     private DateTimeImmutable $updatedAt;
 
-    private ?string $sourceType = null;
+    private ?string $sourceType;
 
-    private ?string $sourceId = null;
+    private ?string $sourceId;
 
     private ?string $customerRefType = null;
 
@@ -409,7 +409,7 @@ class Invoice
     public function redactCustomer(string $label, DateTimeImmutable $now): void
     {
         $this->assertIssued();
-        if ($this->redactedAt !== null) {
+        if ($this->redactedAt instanceof DateTimeImmutable) {
             throw new InvoiceLockedException();
         }
         $this->customerName         = $label;
@@ -532,19 +532,19 @@ class Invoice
     /** The issue date in the tenant's zone. */
     public function getIssueDate(): ?DateImmutable
     {
-        return self::date($this->issueDate);
+        return $this->date($this->issueDate);
     }
 
     /** The operation date. */
     public function getOperationDate(): ?DateImmutable
     {
-        return self::date($this->operationDate);
+        return $this->date($this->operationDate);
     }
 
     /** The due date. */
     public function getDueDate(): ?DateImmutable
     {
-        return self::date($this->dueDate);
+        return $this->date($this->dueDate);
     }
 
     /** When it was issued. */
@@ -706,7 +706,7 @@ class Invoice
     /** The exchange rate (null for euro invoices or when none is set). */
     public function getRate(): ?ExchangeRate
     {
-        return $this->ratePerEurE6 === null || $this->rateDate === null ? null : new ExchangeRate(Currency::of($this->currency), (int) $this->ratePerEurE6, new DateImmutable($this->rateDate->format('Y-m-d')), $this->rateSource ?? 'manual');
+        return $this->ratePerEurE6 === null || !$this->rateDate instanceof DateTimeImmutable ? null : new ExchangeRate(Currency::of($this->currency), (int) $this->ratePerEurE6, new DateImmutable($this->rateDate->format('Y-m-d')), $this->rateSource ?? 'manual');
     }
 
     /** The tax in EUR (non-euro invoices). */
@@ -823,8 +823,8 @@ class Invoice
         return $this->netEurMinor === null ? null : (int) $this->netEurMinor;
     }
 
-    private static function date(?DateTimeImmutable $value): ?DateImmutable
+    private function date(?DateTimeImmutable $value): ?DateImmutable
     {
-        return $value === null ? null : new DateImmutable($value->format('Y-m-d'));
+        return $value instanceof DateTimeImmutable ? new DateImmutable($value->format('Y-m-d')) : null;
     }
 }

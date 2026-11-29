@@ -85,7 +85,7 @@ final readonly class Iban
         $len    = strlen($this->value);
         $masked = substr($this->value, 0, 2) . str_repeat('*', $len - 8) . substr($this->value, -6);
 
-        return self::group($masked);
+        return $this->group($masked);
     }
 
     /**
@@ -93,10 +93,10 @@ final readonly class Iban
      */
     public function formatted(): string
     {
-        return self::group($this->value);
+        return $this->group($this->value);
     }
 
-    private static function group(string $value): string
+    private function group(string $value): string
     {
         return (string) preg_replace('/(.{4})(?=.)/', '$1 ', $value);
     }

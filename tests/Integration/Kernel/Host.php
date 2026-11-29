@@ -23,7 +23,7 @@ final class Host
         return static function (ContainerConfigurator $container, string $url): void {
             $container->extension('doctrine', [
                 'dbal' => ['url' => $url],
-                'orm'  => ['entity_managers' => ['default' => ['connection' => 'default'], 'nowo_invoice_kit' => ['connection' => 'default']]],
+                'orm'  => ['default_entity_manager' => 'default', 'entity_managers' => ['default' => ['connection' => 'default'], 'nowo_invoice_kit' => ['connection' => 'default']]],
             ]);
         };
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Api;
 
+use function in_array;
+
 /**
  * The operations of `/invoicing/v1` and their agent tools (contract §15; catalogue `tests/Contract/invoicing-api-v1.json`).
  */
@@ -81,6 +83,6 @@ enum InvoiceApiOperation: string
      */
     public function versioned(): bool
     {
-        return $this === self::DraftUpdate || $this === self::DraftDelete || $this === self::InvoiceIssue;
+        return in_array($this, [self::DraftUpdate, self::DraftDelete, self::InvoiceIssue], true);
     }
 }

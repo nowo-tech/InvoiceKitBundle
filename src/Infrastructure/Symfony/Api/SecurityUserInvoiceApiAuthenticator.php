@@ -12,6 +12,8 @@ use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceAccessCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceActorResolverInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTenantResolverInterface;
+use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
+use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -35,7 +37,7 @@ final readonly class SecurityUserInvoiceApiAuthenticator implements InvoiceApiAu
     {
         $actor  = $this->actors->current();
         $tenant = $this->tenants->current();
-        if ($actor === null || $tenant === null) {
+        if (!$actor instanceof ActorRef || !$tenant instanceof TenantRef) {
             return null;
         }
         $can   = fn (InvoicePermission $p): bool => $this->access->isGranted($p, $tenant, $actor);

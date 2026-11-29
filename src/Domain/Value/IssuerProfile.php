@@ -6,9 +6,11 @@ namespace Nowo\InvoiceKitBundle\Domain\Value;
 
 use InvalidArgumentException;
 
+use function base64_decode;
 use function preg_match;
 use function str_starts_with;
 use function strlen;
+use function substr;
 
 /**
  * The issuer data of a tenant (contract §4, FR-002). Every field may be missing while the issuer is being set up;
@@ -22,6 +24,9 @@ final readonly class IssuerProfile
 
     /** Largest logo data URI (512 KiB). */
     public const MAX_LOGO = 524_288;
+
+    /** The logo rule. */
+    public const LOGO_RULE = 'A logo is a PNG or JPEG data URI of at most 512 KiB; SVG is refused (it cannot be sanitised safely for the PDF renderer).';
 
     /**
      * @throws InvalidArgumentException a field out of its rule
@@ -57,9 +62,23 @@ final readonly class IssuerProfile
         }
         Text::optionalText($defaultNotes, 2000, 'Default notes');
         Text::optionalText($legalFooter, 2000, 'A legal footer');
-        if ($logoDataUri !== null && (strlen($logoDataUri) > self::MAX_LOGO || preg_match('#\Adata:image/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+\z#D', $logoDataUri) !== 1 || str_starts_with($logoDataUri, 'data:image/svg'))) {
-            throw new InvalidArgumentException('A logo is a PNG, JPEG, GIF or WebP data URI of at most 512 KiB.');
+        if ($logoDataUri !== null && !self::isLogo($logoDataUri)) {
+            throw new InvalidArgumentException(self::LOGO_RULE);
         }
+    }
+
+    /**
+     * Whether a value is an accepted logo: a base64 `data:` URI of a PNG or JPEG (checked by its magic bytes), at most
+     * 512 KiB. SVG, GIF, WebP and anything else are refused.
+     */
+    public static function isLogo(string $value): bool
+    {
+        if (strlen($value) > self::MAX_LOGO || preg_match('#\Adata:image/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})\z#D', $value, $m) !== 1) {
+            return false;
+        }
+        $head = (string) base64_decode(substr($m[2], 0, 16), true);
+
+        return $m[1] === 'png' ? str_starts_with($head, "\x89PNG\r\n\x1a\n") : str_starts_with($head, "\xFF\xD8\xFF");
     }
 
     /**

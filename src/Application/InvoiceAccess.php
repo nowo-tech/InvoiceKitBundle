@@ -11,6 +11,7 @@ use Nowo\InvoiceKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceFeatureGateInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTenantResolverInterface;
+use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Psr\Clock\ClockInterface;
 use Throwable;
@@ -51,7 +52,7 @@ final readonly class InvoiceAccess
             throw new NotAvailableException();
         }
         $actor = $this->caller->actor();
-        if ($actor === null) {
+        if (!$actor instanceof ActorRef) {
             throw new NotAvailableException();
         }
         foreach ($permissions as $permission) {

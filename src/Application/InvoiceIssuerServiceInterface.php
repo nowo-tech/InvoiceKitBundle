@@ -12,6 +12,7 @@ use Nowo\InvoiceKitBundle\Domain\Exception\IssuerIncompleteException;
 use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\InvoiceKitBundle\Domain\Exception\RateLimitedException;
 use Nowo\InvoiceKitBundle\Domain\Read\IssueOutcome;
+use Nowo\TransactionContract\ConcurrencyConflict;
 
 /**
  * Issues a draft (contract §9, Q-IK-3). Before unit 1 (no lock): the issuer (missing fields ⇒ INV_003), the customer
@@ -33,6 +34,7 @@ interface InvoiceIssuerServiceInterface
      * @throws ConflictException INV_001 stale, INV_002 not a draft, INV_005 number taken (overlapping series formats),
      *                           INV_013 chronology (an earlier issue date than the series' latest)
      * @throws RateLimitedException `rate_limits.issue`
+     * @throws ConcurrencyConflict CONFLICT_001 (unit 1), CONFLICT_002 (`committed`: the store unit after the issue)
      */
     public function issue(string $invoiceId, int $expectedVersion, IssueOptions $options = new IssueOptions()): IssueOutcome;
 }

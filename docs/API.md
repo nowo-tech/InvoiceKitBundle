@@ -53,6 +53,11 @@ and returns the body.
 (level from view / issue / manage, `amounts` with amounts_view, `destructive` and `fiscal` with issue), every tenant in
 reach.
 
+**Token levels are the host's to cap.** The kit enforces exactly what the principal's grant says. A host that issues API
+or agent tokens decides which grants a token may carry — for example `view` for reporting tokens, `issue` only together
+with the `fiscal` tick for a trusted integration, and never `manage` (the settings have no API operation in 0.1.0
+anyway) — and builds the `InvoiceApiGrant` accordingly in its authenticator or agent tool.
+
 ## Checks, in order
 
 1. Tenant out of the principal's reach, feature gate off, unknown or other tenant's invoice ⇒ 404 `ACCESS_001`.

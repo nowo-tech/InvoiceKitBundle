@@ -35,7 +35,7 @@ final class IssueFlowTest extends KernelTestCase
         $draft = $this->draft($c);
         $this->issuer($c);
 
-        $outcome = $this->service($c, InvoiceIssuerServiceInterface::class)->issue($draft, 1 + 0 + $this->version($c, $draft) - 1);
+        $outcome = $this->service($c, InvoiceIssuerServiceInterface::class)->issue($draft, 1 + $this->version($c, $draft) - 1);
         self::assertSame('F2026-00001', $outcome->number);
         self::assertSame(PdfStatus::Stored, $outcome->pdf);
 

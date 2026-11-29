@@ -7,7 +7,7 @@ namespace Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\IssuerIncompleteException;
-use Nowo\InvoiceKitBundle\NowoInvoiceKitBundle;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\TranslatorTexts;
 use Nowo\UiKitBundle\View\Label;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
@@ -36,7 +36,7 @@ use function str_replace;
 final readonly class UiSupport
 {
     /** Translation domain of the pages. */
-    public const DOMAIN = NowoInvoiceKitBundle::TRANSLATION_DOMAIN;
+    public const DOMAIN = TranslatorTexts::DOMAIN;
 
     /** CSRF token id of the POST actions without a form (delete). */
     public const ACTION_TOKEN = 'nowo_invoice_kit_action';

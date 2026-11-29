@@ -20,9 +20,12 @@ use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
 use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
 use Nowo\InvoiceKitBundle\Domain\Event\InvoiceIssued;
+use Nowo\InvoiceKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\IssuerIncompleteException;
+use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
+use Nowo\InvoiceKitBundle\Domain\Exception\RateLimitedException;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceTaxGroup;
 use Nowo\InvoiceKitBundle\Domain\Numbering\NumberFormat;
@@ -36,13 +39,16 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxRateCatalogueInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
 use Nowo\InvoiceKitBundle\Domain\Read\IssueOutcome;
 use Nowo\InvoiceKitBundle\Domain\Tax\TaxRuleResolver;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
+use Nowo\InvoiceKitBundle\Domain\Value\Iban;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 use Nowo\InvoiceKitBundle\Domain\Value\SecretContext;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
+use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxRateOption;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Throwable;
@@ -89,6 +95,9 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
 
     /**
      * {@inheritDoc}
+     *
+     * @throws AccessDeniedException|ConflictException|InvalidInputException|IssuerIncompleteException|NotAvailableException|RateLimitedException
+     * @throws ConcurrencyConflict a final lock conflict (`committed` when it happened in the store unit, after the issue)
      */
     public function issue(string $invoiceId, int $expectedVersion, IssueOptions $options = new IssueOptions()): IssueOutcome
     {
@@ -106,7 +115,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
         $rate      = $this->rate($issuer, $draft, $today);
         $country   = (string) $issuer->country();
         $catalogue = $this->rates->rates($country, $today);
-        $sealed    = $issuer->iban === null ? null : $this->box->seal($issuer->iban->value, new SecretContext($context->tenant, DocumentService::SNAPSHOT_IBAN_PURPOSE));
+        $sealed    = $issuer->iban instanceof Iban ? $this->box->seal($issuer->iban->value, new SecretContext($context->tenant, DocumentService::SNAPSHOT_IBAN_PURPOSE)) : null;
         try {
             /** @var array{0: string, 1: int, 2: list<string>} $issued */
             $issued = $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $expectedVersion, $issuer, $catalogue, $sealed, $options, $customer, $rate, $today): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
@@ -124,7 +133,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 $errors   = [];
                 if (!$snapshot instanceof CustomerSnapshot) {
                     $errors['customer'] = 'error.customer_required';
-                } elseif ($snapshot->kind === CustomerKind::Business && $snapshot->taxId === null) {
+                } elseif ($snapshot->kind === CustomerKind::Business && !$snapshot->taxId instanceof TaxId) {
                     $errors['customer.tax_id'] = 'error.customer_tax_id_required';
                 }
                 if ($lines === []) {
@@ -134,7 +143,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 foreach ($lines as $n => $line) {
                     $input    = $line->toInput();
                     $inputs[] = $input;
-                    if ($catalogue !== [] && $input->category === TaxCategory::Standard && !self::inCatalogue($input->taxRateE4, $catalogue)) {
+                    if ($catalogue !== [] && $input->category === TaxCategory::Standard && !$this->inCatalogue($input->taxRateE4, $catalogue)) {
                         $errors['lines.' . $n . '.tax_rate'] = 'error.tax_rate_unknown';
                     }
                 }
@@ -147,7 +156,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                     throw InvalidInputException::field('lines', 'error.negative_total');
                 }
                 $source = $invoice->getSource();
-                if ($source !== null && $this->overInvoiced($context, $source, $invoice->getCurrency(), $totals->totalMinor, $invoice->getId())) {
+                if ($source instanceof SourceRef && $this->overInvoiced($context, $source, $invoice->getCurrency(), $totals->totalMinor, $invoice->getId())) {
                     if (!$options->confirmOverInvoicing) {
                         throw InvalidInputException::field('confirm_over_invoicing', 'error.over_invoicing');
                     }
@@ -170,7 +179,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 $fields = IssuerSnapshot::fields($issuer);
                 $invoice->issue($number, $series, $today, $context->actor->value, $fields, $sealed, $mentions === [] ? null : implode("\n", $mentions), $scenario, $totals, $context->now);
                 foreach ($totals->groups as $group) {
-                    $this->kit->store->add(new InvoiceTaxGroup($invoice->getId(), $context->tenant->value, $group->key, $group));
+                    $this->kit->store->add(new InvoiceTaxGroup($invoice->getId(), $context->tenant->value, $group->key, $group)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
                 }
                 if ($this->participant instanceof InvoiceIssueParticipantInterface) {
                     $status = $this->participant->participate(new IssuedInvoiceRecord($context->tenant, $invoice->getId(), $invoice->getDocumentType(), $number->value, $series->key, $today, $invoice->getOperationDate(), $fields, $snapshot, $scenario, $totals->groups, $invoice->getCurrency(), $totals->netMinor, $totals->taxMinor, $totals->totalMinor, $totals->totalEurMinor));
@@ -213,7 +222,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
     private function customer(InvoiceContext $context, Invoice $draft): ?CustomerSnapshot
     {
         $ref = $draft->getCustomerRef();
-        if ($ref === null || !$this->customers instanceof InvoiceCustomerProviderInterface) {
+        if (!$ref instanceof CustomerRef || !$this->customers instanceof InvoiceCustomerProviderInterface) {
             return null;
         }
 
@@ -287,7 +296,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
      *
      * @param list<TaxRateOption> $catalogue
      */
-    private static function inCatalogue(int $rate, array $catalogue): bool
+    private function inCatalogue(int $rate, array $catalogue): bool
     {
         foreach ($catalogue as $option) {
             if ($option->rateE4 === $rate) {
