@@ -105,7 +105,7 @@ final class SettingsGdprTest extends InvoiceTestCase
         $this->st()->customers['crm.contact:9'] = self::customer('ES', '28001', 'Person@Example.com');
         $issued                                 = $this->draft(new DraftInput(customerRef: new CustomerRef('crm.contact', '9'), lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
         $this->issue($issued);
-        $this->delivery()->send($issued, new SendInput(['person@example.com', 'other@example.com']));
+        $this->delivery()->send($issued, new SendInput(['person@example.com', 'Other@Example.com']));
         $typed  = $this->draft(new DraftInput(customer: self::customer('ES', '28001', 'typed@example.com'), lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
         $other  = $this->draft();
         $tenant = new TenantRef('default');
@@ -116,6 +116,8 @@ final class SettingsGdprTest extends InvoiceTestCase
         $byMail = $this->gdpr()->export($tenant, null, ['other@example.com']);
         self::assertSame($issued, $byMail[0]['id']);
         self::assertArrayNotHasKey('lifecycle', $byMail[0]);
+        // LIKE wildcards in an e-mail are literal (no match on every delivery).
+        self::assertSame([], $this->gdpr()->export($tenant, null, ['%', '_@example.com']));
 
         $answer = $this->gdpr()->onErasure($tenant, new CustomerRef('crm.contact', '9'), ['typed@example.com', 'other@example.com']);
         self::assertSame(1, $answer['drafts_deleted']);

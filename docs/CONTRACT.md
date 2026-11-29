@@ -179,7 +179,7 @@ column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the 
 | `<p>invoice_tax_group` | the frozen tax groups of an issued invoice (PK invoice + group key) |
 | `<p>invoice_sequence` | the kit-owned counters, PK `(tenant_id, document_type, series_key, period_key)`, `next_value`, `last_issue_date` (chronology guard) |
 | `<p>invoice_document` | the stored PDFs, insert-only, with SHA-256 |
-| `<p>invoice_delivery` | the sends (recipients JSON, actor, mail reference, `redacted_at`) |
+| `<p>invoice_delivery` | the sends (recipients as JSON text, actor, mail reference, `redacted_at`) |
 | `<p>invoice_settings` | per-tenant retention years and e-mail template |
 | `<p>invoice_issuer` | the kit-stored issuer (fields JSON, `iban_sealed`, `iban_last4`, payment terms, version) |
 | `<p>invoice_idempotency` | API write outcomes per tenant + key + operation (24 h) |

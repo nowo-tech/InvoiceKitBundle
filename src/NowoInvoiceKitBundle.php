@@ -77,6 +77,7 @@ final class NowoInvoiceKitBundle extends AbstractBundle
         $enabled = false;
         $manager = self::ALIAS;
         foreach ($builder->getExtensionConfig(self::ALIAS) as $config) {
+            $config   = is_array($config) ? $config : [];
             $enabled  = array_key_exists('enabled', $config) ? $config['enabled'] === true : $enabled;
             $doctrine = is_array($config['doctrine'] ?? null) ? $config['doctrine'] : [];
             if (array_key_exists('entity_manager', $doctrine)) {
@@ -117,6 +118,7 @@ final class NowoInvoiceKitBundle extends AbstractBundle
     private function declares(ContainerBuilder $builder, string $manager): bool
     {
         foreach ($builder->getExtensionConfig('doctrine') as $doctrine) {
+            $doctrine = is_array($doctrine) ? $doctrine : [];
             $orm = is_array($doctrine['orm'] ?? null) ? $doctrine['orm'] : [];
             if (is_array($orm['entity_managers'] ?? null) && array_key_exists($manager, $orm['entity_managers'])) {
                 return true;

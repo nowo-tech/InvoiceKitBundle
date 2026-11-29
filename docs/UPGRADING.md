@@ -75,7 +75,7 @@ CREATE TABLE nowo_invoice_document (
 );
 CREATE TABLE nowo_invoice_delivery (
   id CHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, kind VARCHAR(8) NOT NULL,
-  recipients JSON NOT NULL, sent_at DATETIME(6) NOT NULL, actor_id VARCHAR(128) DEFAULT NULL, mail_ref VARCHAR(128) DEFAULT NULL,
+  recipients LONGTEXT NOT NULL, sent_at DATETIME(6) NOT NULL, actor_id VARCHAR(128) DEFAULT NULL, mail_ref VARCHAR(128) DEFAULT NULL,
   redacted_at DATETIME(6) DEFAULT NULL, INDEX nowo_invoice_delivery_idx (tenant_id, invoice_id, sent_at), PRIMARY KEY (id)
 );
 CREATE TABLE nowo_invoice_settings (

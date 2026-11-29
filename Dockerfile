@@ -6,8 +6,7 @@ RUN apk add --no-cache \
     unzip \
     bash \
     libzip-dev \
-    postgresql-dev \
-
+    postgresql-dev
 
 # pdo_mysql / pdo_pgsql: Database suite on MySQL, MariaDB and PostgreSQL (make test-with-db, REQ-TEST-005)
 RUN docker-php-ext-install -j2 zip pdo_mysql pdo_pgsql

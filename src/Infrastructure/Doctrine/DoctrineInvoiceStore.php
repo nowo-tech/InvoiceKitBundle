@@ -35,7 +35,6 @@ use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
-use function addcslashes;
 use function array_filter;
 use function array_map;
 use function array_values;
@@ -47,6 +46,7 @@ use function is_string;
 use function ksort;
 use function method_exists;
 use function strtolower;
+use function strtr;
 use function substr;
 
 /**
@@ -301,7 +301,7 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
             $qb->andWhere('i.currency = :currency')->setParameter('currency', $query->currency);
         }
         if ($query->text !== null && $query->text !== '') {
-            $qb->andWhere("(i.number LIKE :text ESCAPE '!' OR i.customerName LIKE :text ESCAPE '!')")->setParameter('text', '%' . addcslashes($query->text, '%_!') . '%');
+            $qb->andWhere("(i.number LIKE :text ESCAPE '!' OR i.customerName LIKE :text ESCAPE '!')")->setParameter('text', self::contains($query->text));
         }
     }
 
@@ -434,8 +434,8 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         $qb  = $this->em()->createQueryBuilder()->select('d')->from(InvoiceDelivery::class, 'd')->where('d.tenantId = :tenant')->setParameter('tenant', $tenant->value);
         $any = [];
         foreach (array_values($emails) as $n => $email) {
-            $any[] = "d.recipients LIKE :e{$n} ESCAPE '!'";
-            $qb->setParameter('e' . $n, '%' . addcslashes($email, '%_!') . '%');
+            $any[] = "LOWER(d.recipients) LIKE :e{$n} ESCAPE '!'";
+            $qb->setParameter('e' . $n, self::contains(substr(InvoiceDelivery::encode([strtolower($email)]), 2, -2)));
         }
         $rows = $qb->andWhere(implode(' OR ', $any))->orderBy('d.sentAt')->getQuery()->getResult();
         $kept = [];
@@ -616,6 +616,14 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     private function db(): Connection
     {
         return $this->em()->getConnection();
+    }
+
+    /**
+     * A `LIKE … ESCAPE '!'` pattern matching `$text` anywhere, its wildcards taken literally.
+     */
+    private static function contains(string $text): string
+    {
+        return '%' . strtr($text, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
     }
 
     private function em(): EntityManagerInterface

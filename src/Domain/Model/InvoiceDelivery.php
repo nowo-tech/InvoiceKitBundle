@@ -7,7 +7,15 @@ namespace Nowo\InvoiceKitBundle\Domain\Model;
 use DateTimeImmutable;
 
 use function in_array;
+use function is_array;
+use function is_string;
+use function json_decode;
+use function json_encode;
 use function strtolower;
+
+use const JSON_THROW_ON_ERROR;
+use const JSON_UNESCAPED_SLASHES;
+use const JSON_UNESCAPED_UNICODE;
 
 /**
  * One send of an invoice (table `<prefix>invoice_delivery`, FR-012): when, to whom, by whom and the mail reference.
@@ -15,6 +23,9 @@ use function strtolower;
  */
 class InvoiceDelivery
 {
+    /** The recipients as a JSON list in a text column, so every engine can search it with LIKE (PostgreSQL `json` cannot). */
+    private string $recipients;
+
     /**
      * Wires the row.
      *
@@ -25,12 +36,23 @@ class InvoiceDelivery
         private string $tenantId,
         private string $invoiceId,
         private string $kind,
-        private array $recipients,
+        array $recipients,
         private DateTimeImmutable $sentAt,
         private ?string $actorId = null,
         private ?string $mailRef = null,
         private ?DateTimeImmutable $redactedAt = null,
     ) {
+        $this->recipients = self::encode($recipients);
+    }
+
+    /**
+     * The JSON text a recipient list is stored as; a recipient's own encoding is a substring of it.
+     *
+     * @param list<string> $recipients
+     */
+    public static function encode(array $recipients): string
+    {
+        return json_encode($recipients, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
     }
 
     /**
@@ -43,7 +65,7 @@ class InvoiceDelivery
     {
         $changed = false;
         $kept    = [];
-        foreach ($this->recipients as $recipient) {
+        foreach ($this->getRecipients() as $recipient) {
             if (in_array(strtolower($recipient), $emails, true)) {
                 $kept[]  = $label;
                 $changed = true;
@@ -52,7 +74,7 @@ class InvoiceDelivery
             }
         }
         if ($changed) {
-            $this->recipients = $kept;
+            $this->recipients = self::encode($kept);
             $this->redactedAt = $now;
         }
 
@@ -104,7 +126,15 @@ class InvoiceDelivery
      */
     public function getRecipients(): array
     {
-        return $this->recipients;
+        $decoded = json_decode($this->recipients, true);
+        $out     = [];
+        foreach (is_array($decoded) ? $decoded : [] as $recipient) {
+            if (is_string($recipient)) {
+                $out[] = $recipient;
+            }
+        }
+
+        return $out;
     }
 
     /** When it was handed over. */
