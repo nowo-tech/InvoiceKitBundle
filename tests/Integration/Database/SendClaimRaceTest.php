@@ -22,19 +22,25 @@ use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\InvoiceKitBundle\Tests\Fixtures\TestSeriesProvider;
 use Nowo\InvoiceKitBundle\Tests\Integration\Kernel\Host;
+use Nowo\InvoiceKitBundle\Tests\Integration\Kernel\TestKernel;
 use Nowo\TransactionDoctrine\WriteUnit\WriteUnitRetryEvent;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 use function is_array;
+use function json_decode;
+use function ksort;
+use function str_starts_with;
 
 /**
  * Two API sends with the same `Idempotency-Key` on two kernels, so two database connections (REQ-RUNTIME-003, audit
- * ZEV-v-L1): the customer gets one mail whatever the interleaving.
+ * ZEV-v-L1 / ZEV-v-I3): the customer gets one mail whatever the interleaving.
  *
  * - Replayed claim: call A's claim unit fails at its flush with a retryable error and is rolled back; before A's
  *   replay, call B (the other connection) claims, mails and records; A's replay finds B's row, which carries another
  *   nonce, and answers B's stored outcome without mailing.
+ * - Claim collision: call B passed the pre-check, and while its claim unit runs call A's claim (the other connection)
+ *   commits; B's insert collides on the key and B answers 409 `CONFLICT_001` + `Retry-After` without mailing.
  */
 final class SendClaimRaceTest extends InvoiceTestCase
 {
@@ -80,6 +86,48 @@ final class SendClaimRaceTest extends InvoiceTestCase
         self::assertEquals(1, $this->manager($a)->getConnection()->fetchOne('SELECT COUNT(*) FROM nowo_invoice_delivery'));
     }
 
+    public function testClaimCollisionAnswersConflictWithoutMail(): void
+    {
+        if (str_starts_with(TestKernel::defaultDatabaseUrl(), 'sqlite')) {
+            self::markTestSkipped('SQLite serialises writers: another connection cannot commit a claim while the unit runs.');
+        }
+        [$a, $b, $send] = $this->twoCalls();
+        // While B's claim unit flushes (B passed the pre-check), A commits its claim of the key on the other connection.
+        $other = $this->manager($a);
+        $race  = new class($other) {
+            public bool $done = false;
+
+            public function __construct(private readonly EntityManagerInterface $other)
+            {
+            }
+
+            public function onFlush(OnFlushEventArgs $args): void
+            {
+                foreach ($args->getObjectManager()->getUnitOfWork()->getScheduledEntityInsertions() as $entity) {
+                    if (!$this->done && $entity instanceof IdempotencyRecord && $entity->isPending()) {
+                        $this->done = true;
+                        $this->other->persist(new IdempotencyRecord($entity->getTenantId(), $entity->getIdemKey(), $entity->getOperation(), $entity->getRequestHash(), ['pending' => true, 'claim' => 'call-a'], $entity->getCreatedAt()));
+                        $this->other->flush();
+                        $this->other->clear();
+                    }
+                }
+            }
+        };
+        $this->manager($b)->getEventManager()->addEventListener(Events::onFlush, $race);
+
+        $result = $this->service($b, InvoiceApiOperationsInterface::class)->run($send);
+
+        self::assertTrue($race->done);
+        self::assertSame(409, $result->status);
+        self::assertSame('CONFLICT_001', $this->code($result));
+        self::assertArrayHasKey('Retry-After', $result->headers);
+        self::assertCount(0, $this->state($b)->mails);
+        // A's claim is kept (B never releases a claim it does not own).
+        $stored = $other->getConnection()->fetchOne('SELECT response FROM nowo_invoice_idempotency');
+        self::assertIsString($stored);
+        self::assertSame(['claim' => 'call-a', 'pending' => true], $this->sorted(json_decode($stored, true)));
+    }
+
     /**
      * Kernel A (with the issued invoice), kernel B on its own connection, and the send call both make.
      *
@@ -109,5 +157,23 @@ final class SendClaimRaceTest extends InvoiceTestCase
     private function number(InvoiceApiResult $result): mixed
     {
         return is_array($result->body['data'] ?? null) ? $result->body['data']['number'] ?? null : null;
+    }
+
+    /**
+     * @return array<array-key, mixed>|null
+     */
+    private function sorted(mixed $value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+        ksort($value);
+
+        return $value;
+    }
+
+    private function code(InvoiceApiResult $result): mixed
+    {
+        return is_array($result->body['error'] ?? null) ? $result->body['error']['code'] ?? null : null;
     }
 }
