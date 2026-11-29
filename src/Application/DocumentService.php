@@ -23,6 +23,7 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentRendererInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentStoreInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSecretBoxInterface;
 use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
+use Nowo\InvoiceKitBundle\Domain\Value\DocumentHash;
 use Nowo\InvoiceKitBundle\Domain\Value\Iban;
 use Nowo\InvoiceKitBundle\Domain\Value\InvoiceBrand;
 use Nowo\InvoiceKitBundle\Domain\Value\RenderedPdf;
@@ -33,6 +34,8 @@ use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
+
+use function strlen;
 
 /**
  * The stored PDF of an issued invoice (contract §9 "render" and unit 2, §13): renders the frozen invoice outside every
@@ -99,9 +102,14 @@ final readonly class DocumentService
                 return PdfStatus::Failed;
             }
             $this->documents->put($tenant, $invoiceId, $pdf, $invoice->getCustomer()->locale ?? $invoice->getLocale());
-            $invoice->markDocumentStored($pdf->hash->value, $now);
-            $effects->audit(new AuditEntry($tenant, null, 'invoice.document.stored', $now, $invoiceId, $invoice->getNumber(), ['bytes' => $pdf->size()], 'system'));
-            $effects->event(new InvoiceDocumentStored($tenant, null, $now, $invoiceId, $pdf->hash->value));
+            // The hash of the bytes the store keeps: a store that already held an earlier render of this invoice (a
+            // put that outlived its rolled-back unit) keeps those bytes, and downloads are checked against them. A
+            // store joining the unit (the database store) answers null until the commit: the new render is kept.
+            $kept = $this->documents->get($tenant, $invoiceId) ?? $pdf->bytes;
+            $hash = DocumentHash::of($kept);
+            $invoice->markDocumentStored($hash->value, $now);
+            $effects->audit(new AuditEntry($tenant, null, 'invoice.document.stored', $now, $invoiceId, $invoice->getNumber(), ['bytes' => strlen($kept)], 'system'));
+            $effects->event(new InvoiceDocumentStored($tenant, null, $now, $invoiceId, $hash->value));
 
             return PdfStatus::Stored;
         });

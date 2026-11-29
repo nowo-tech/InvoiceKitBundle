@@ -9,15 +9,18 @@ use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
 use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
 use Nowo\InvoiceKitBundle\Application\Input\SendInput;
 use Nowo\InvoiceKitBundle\Application\Input\SettingsInput;
+use Nowo\InvoiceKitBundle\Application\Port\TransactionRunnerInterface;
 use Nowo\InvoiceKitBundle\Domain\Enum\DeliveryStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\DocumentTamperedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\UnavailableException;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentStoreInterface;
 use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
+use Nowo\InvoiceKitBundle\Domain\Value\RenderedPdf;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
@@ -54,6 +57,28 @@ final class DocumentDeliveryTest extends InvoiceTestCase
             self::assertSame(PdfStatus::Stored, $this->documents()->store(new TenantRef('default'), $id));
         };
         self::assertSame(PdfStatus::Stored, $this->documents()->store(new TenantRef('default'), $id));
+    }
+
+    public function testTheHashOfTheKeptBytesIsRecorded(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $this->st()->failRender = true;
+        $id                     = $this->draft();
+        $this->issue($id);
+        $tenant = new TenantRef('default');
+        // An earlier render that a store kept although its unit failed (a store outside the kit's transaction).
+        $old   = new RenderedPdf('%PDF-1.4 an earlier render');
+        $store = $this->inner(InvoiceDocumentStoreInterface::class);
+        $this->inner(TransactionRunnerInterface::class)->write(static function () use ($store, $tenant, $id, $old): void {
+            $store->put($tenant, $id, $old, 'es');
+        });
+        $this->st()->failRender = false;
+        self::assertSame(PdfStatus::Stored, $this->documents()->store($tenant, $id));
+        // The store kept the first bytes: the invoice records their hash, so the download passes the hash check.
+        $pdf = $this->reader()->pdf($id);
+        self::assertSame($old->bytes, $pdf->bytes);
+        self::assertSame($old->hash->value, $pdf->hash);
     }
 
     public function testStalePendingIsPickedAndNoRendererFails(): void
