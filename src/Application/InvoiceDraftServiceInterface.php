@@ -10,6 +10,7 @@ use Nowo\InvoiceKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
+use Nowo\InvoiceKitBundle\Domain\Exception\RateLimitedException;
 use Nowo\InvoiceKitBundle\Domain\Value\RenderedPdf;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 
@@ -61,6 +62,7 @@ interface InvoiceDraftServiceInterface
      * The DRAFT-watermarked PDF of a draft (never stored).
      *
      * @throws NotAvailableException|AccessDeniedException
+     * @throws RateLimitedException `rate_limits.preview`
      * @throws ConflictException INV_002 not a draft
      */
     public function previewPdf(string $invoiceId): RenderedPdf;

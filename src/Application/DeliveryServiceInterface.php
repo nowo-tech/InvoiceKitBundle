@@ -9,6 +9,7 @@ use Nowo\InvoiceKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
+use Nowo\InvoiceKitBundle\Domain\Exception\RateLimitedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\UnavailableException;
 use Nowo\InvoiceKitBundle\Domain\Read\DeliveryOutcome;
 
@@ -24,6 +25,7 @@ interface DeliveryServiceInterface
      * @throws NotAvailableException|AccessDeniedException|InvalidInputException
      * @throws ConflictException INV_002 not allowed, INV_011 PDF not ready (Retry-After)
      * @throws UnavailableException INV_009 no mail sender, or the hand-over failed
+     * @throws RateLimitedException `rate_limits.send`
      */
     public function send(string $invoiceId, SendInput $input): DeliveryOutcome;
 

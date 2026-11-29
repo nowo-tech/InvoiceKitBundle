@@ -13,7 +13,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
 /**
  * A draft's fields (create and update; contract §6). On update a null field keeps its value, except where a `clear*`
  * flag says otherwise; `$lines` null keeps the lines, a list replaces them as a set. The customer is either typed
- * (`$customer`) or picked from the host (`$customerRef`, snapshotted through the customer port), Q-IK-5.
+ * (`$customer`) or picked from the host (`$customerRef`, snapshotted through the customer port), Q-IK-5. A rate given
+ * here is always stored as `manual` whatever its source says (only the host's exchange-rate port gives `ecb`); both are
+ * audited (`invoice.rate.set`, the source only).
  */
 final readonly class DraftInput
 {

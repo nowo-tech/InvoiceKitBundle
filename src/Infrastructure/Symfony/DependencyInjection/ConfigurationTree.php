@@ -36,9 +36,8 @@ final class ConfigurationTree
         $c->booleanNode('enabled')->defaultFalse()->info('FR-001: no services, routes, mapping or menu while false.')->end();
         $c->arrayNode('feature')->addDefaultsIfNotSet()->children()
             ->booleanNode('default_enabled')->defaultFalse()->info('ConfiguredFeatureGate: invoicing on for every tenant.')->end()
-            ->scalarNode('gate')->defaultNull()->info('Service id of an InvoiceFeatureGateInterface; null = default_enabled.')->end()
         ->end()->end();
-        foreach (['tenant_resolver' => 'InvoiceTenantResolverInterface; null = one tenant "default"', 'actor_resolver' => 'InvoiceActorResolverInterface; null = the signed-in user identifier', 'actor_directory' => 'InvoiceActorDirectoryInterface; null = ids only'] as $key => $info) {
+        foreach (['tenant_resolver' => 'InvoiceTenantResolverInterface; null = one tenant "default"', 'feature_gate' => 'InvoiceFeatureGateInterface; null = feature.default_enabled', 'actor_directory' => 'InvoiceActorDirectoryInterface; null = ids only', 'audit_sink' => 'InvoiceAuditSinkInterface; null = a PSR log line', 'issue_participant' => 'InvoiceIssueParticipantInterface (runs inside the issue unit; block C); null = none'] as $key => $info) {
             $c->scalarNode($key)->defaultNull()->info('Service id of an ' . $info . '.')->end();
         }
         $c->arrayNode('doctrine')->addDefaultsIfNotSet()->children()
@@ -80,6 +79,7 @@ final class ConfigurationTree
             ->booleanNode('report_kit')->defaultFalse()->info('Render through ReportKit\'s closed PDF runner (nowo-tech/report-kit-bundle installed).')->end()
             ->scalarNode('store')->defaultNull()->info('Service id of an InvoiceDocumentStoreInterface; null = the database blob table.')->end()
             ->enumNode('default_locale')->values(CustomerSnapshot::LOCALES)->defaultValue('en')->end()
+            ->integerNode('stale_pending_seconds')->defaultValue(300)->min(30)->max(86400)->info('The render command retries failed documents and pending ones older than this (an in-flight render is left alone).')->end()
         ->end()->end();
         $c->arrayNode('brand')->addDefaultsIfNotSet()->children()
             ->scalarNode('provider')->defaultNull()->info('Service id of an InvoiceBrandProviderInterface; null = the neutral brand.')->end()
@@ -92,21 +92,32 @@ final class ConfigurationTree
             ->end()->validate()->ifTrue(static fn (array $v): bool => $v['enabled'] === true && !is_string($v['from']))->thenInvalid('mail.symfony_mailer.enabled needs mail.symfony_mailer.from.')->end()->end()
         ->end()->end();
         $c->arrayNode('secrets')->addDefaultsIfNotSet()->children()
-            ->scalarNode('box')->defaultNull()->info('Service id of an InvoiceSecretBoxInterface; null = libsodium with secrets.keys.')->end()
+            ->scalarNode('box')->defaultNull()->info('Service id of an InvoiceSecretBoxInterface (Nowo\\InvoiceKitBundle\\Bridge\\DoctrineEncrypt\\DoctrineEncryptInvoiceSecretBox for DoctrineEncrypt); null = libsodium with secrets.keys. With issuer.storage: kit one of the two is required (the container build fails otherwise).')->end()
+            ->arrayNode('doctrine_encrypt')->addDefaultsIfNotSet()->info('The DoctrineEncrypt box (secrets.box: DoctrineEncryptInvoiceSecretBox).')->children()
+                ->scalarNode('profile')->defaultNull()->info('The DoctrineEncrypt encryptor profile; null = its default.')->end()
+                ->scalarNode('key_id')->defaultValue('v1')->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match(self::KEY_ID, $v) !== 1)->thenInvalid('secrets.doctrine_encrypt.key_id is 1-16 characters of a-z, 0-9, "_" or "-".')->end()->end()
+            ->end()->end()
             ->arrayNode('keys')->info('key id => base64 32-byte key (sodium_crypto_aead_xchacha20poly1305_ietf_keygen); the first one seals, all open. Never committed: use %env()%.')
                 ->useAttributeAsKey('id')->scalarPrototype()->end()
                 ->validate()->ifTrue(static fn (array $v): bool => !self::keys($v))->thenInvalid('secrets.keys maps ids (a-z, 0-9, "_", "-", at most 16) to base64 32-byte keys.')->end()
             ->end()
         ->end()->end();
-        $c->arrayNode('audit')->addDefaultsIfNotSet()->children()
-            ->scalarNode('sink')->defaultNull()->info('Service id of an InvoiceAuditSinkInterface; null = a PSR log line.')->end()
-        ->end()->end();
+        $limits = $c->arrayNode('rate_limits')->addDefaultsIfNotSet()->info('429 + Retry-After (RATE_001) per tenant and actor (the API: per token). A bucket is {limit, interval} on Symfony RateLimiter (sliding window, cache.app), or limiter: the service id of a host RateLimiterFactory; limit 0 = off.')->children();
+        foreach (['send' => [20, '1 hour'], 'preview' => [30, '1 minute'], 'issue' => [60, '1 minute'], 'pdf' => [120, '1 minute'], 'api' => [600, '1 minute']] as $bucket => [$limit, $interval]) {
+            $limits->arrayNode($bucket)->addDefaultsIfNotSet()->children()
+                ->integerNode('limit')->defaultValue($limit)->min(0)->max(100000)->end()
+                ->scalarNode('interval')->defaultValue($interval)->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('/\A[1-9][0-9]{0,4} (second|minute|hour|day)s?\z/D', $v) !== 1)->thenInvalid('An interval is like "1 minute" or "2 hours".')->end()->end()
+                ->scalarNode('limiter')->defaultNull()->info('Service id of a host Symfony RateLimiterFactory for this bucket.')->end()
+            ->end()->end();
+        }
+        $limits->end()->end();
         $c->arrayNode('retention')->addDefaultsIfNotSet()->children()
             ->integerNode('default_years')->defaultValue(6)->min(4)->max(30)->info('Years after the end of the year of issue (Código de Comercio art. 30).')->end()
             ->integerNode('min_years')->defaultValue(4)->min(4)->max(30)->end()
         ->end()->end();
         $c->arrayNode('ui')->addDefaultsIfNotSet()->children()
-            ->booleanNode('enabled')->defaultFalse()->info('The pages (route loader nowo_invoice_kit_ui).')->end()
+            ->booleanNode('enabled')->defaultFalse()->info('The invoice pages (route loader nowo_invoice_kit_ui) and the settings page (route loader nowo_invoice_kit_settings_ui), each mounted by the host where it wants.')->end()
+            ->booleanNode('settings_page')->defaultTrue()->info('false: no settings routes (a host with its own issuer / settings page).')->end()
             ->scalarNode('layout')->defaultNull()->info('The host\'s base template for the pages; null = UiKit\'s.')->end()
         ->end()->end();
         $api = $c->arrayNode('api')->addDefaultsIfNotSet()->children();
@@ -125,6 +136,7 @@ final class ConfigurationTree
         foreach (['access_roles' => 'view: lists, pages, PDFs', 'issue_roles' => 'issue: drafts, issue, send', 'manage_roles' => 'manage: issuer and settings', 'amounts_roles' => 'amounts_view: needed with every other permission (an invoice is all amounts)'] as $key => $info) {
             $security->arrayNode($key)->info($info . '. At least one role.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->requiresAtLeastOneElement()->end();
         }
+        $security->scalarNode('actor_resolver')->defaultNull()->info('Service id of an InvoiceActorResolverInterface; null = the signed-in user identifier.')->end();
         $security->scalarNode('access_checker')->defaultNull()->info('Service id of an InvoiceAccessCheckerInterface (the host maps its permission keys); null = these role lists.')->end();
         $security->booleanNode('allow_unauthenticated')->defaultFalse()->info('DEV/DEMO only: every permission granted to an "anonymous" actor. Refused when kernel.environment is prod.')->end();
         $security->enumNode('deny_status')->values([404, 403])->defaultValue(404)->info('Q-IK-20: the answer to a missing permission.')->end();

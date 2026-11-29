@@ -48,7 +48,7 @@ It works without any CRM: a customer typed on the draft and blank invoices are e
 | Configuration root | `nowo_invoice_kit` |
 | Twig namespace / translation domain | `@NowoInvoiceKit` / `NowoInvoiceKitBundle` (en, es, it, fr, pt, de, nl) |
 | FormKit profile | `invoice_kit` |
-| Routes | `nowo_invoice_kit_*`; loaders `nowo_invoice_kit_ui` and `nowo_invoice_kit_api` |
+| Routes | `nowo_invoice_kit_*`; loaders `nowo_invoice_kit_ui` (invoices), `nowo_invoice_kit_settings_ui` (settings) and `nowo_invoice_kit_api` |
 | Tables | `<prefix>invoice*` (prefix `doctrine.table_prefix`, default `nowo_`) |
 | PHP / Symfony | `>=8.2 <8.7` / `^7.4 \|\| ^8.0` |
 
@@ -66,10 +66,11 @@ src/Domain/Read/       read models
 src/Domain/Event/      events (ids and value objects only)
 src/Domain/Exception/  domain exceptions (§15 codes)
 src/Application/       public services (§6), inputs, application ports (store, transaction runner)
-src/Api/               the operations layer (principal, grant, codes, operations)
+src/Api/               the operations layer (principal, grant, reach, operation enum, call / result, codes, operations)
 src/Infrastructure/    Doctrine (stores, runner, metadata listener, immutability guard), crypto, Symfony (DI,
                        controllers, forms, commands, security, default port adapters)
 src/Bridge/ReportKit/  PDF renderer on ReportKit's closed runner (optional package)
+src/Bridge/DoctrineEncrypt/  secret box on DoctrineEncrypt's encryptors (optional package)
 ```
 
 `Domain` imports no Symfony, Doctrine or HTTP class; `Application` and `Api` only `Psr\*` and the transaction contract;
@@ -94,6 +95,7 @@ All in `Nowo\InvoiceKitBundle\Domain\Value`, `final readonly`, validated in the 
 | `CustomerSnapshot` | legal name, address, `?TaxId` (required for a business at issue), e-mail, `CustomerKind`, natural person, recargo flag (block B), locale |
 | `CustomerRef`, `SourceRef` | `type` (`^[a-z][a-z0-9_.-]{0,63}$`) + opaque id, written `type:id` |
 | `InvoiceSeries` | `DocumentType`, key (`^[a-z][a-z0-9_-]{0,31}$`), label (one line ≤ 100), number format (§9) |
+| `IssuedInvoiceRecord` (`Domain\Read`) | the invoice frozen inside the issue unit: the issue participant's input |
 | `InvoiceNumber` | rendered number (≤ 60 of `A-Za-z0-9/._-`), series key, period key, counter value |
 | `ExchangeRate` | units of a non-euro currency per euro as `int $perEurE6`, date, source `ecb` / `manual` |
 | `DocumentHash` | lower-case SHA-256 hex |
@@ -108,7 +110,8 @@ Enums (`Domain\Enum`): `DocumentType { Invoice; Rectifying; Proforma }` (block A
 `Lifecycle { Draft; Issued; RectifiedPartially; Voided; Cancelled; Converted; Withdrawn }` with
 `Lifecycle::allows(InvoiceAction)`, `DeliveryStatus`, `PaymentStatus`, `PdfStatus { None; Pending; Stored; Failed }`,
 `TaxCategory { Standard; Exempt; NotSubject; ReverseCharge }`, `SupplyKind { Goods; Services }`,
-`TaxScenario { Domestic; IntraEuB2b; IntraEuB2c; Export }`, `ExemptionCode { E1 … E6 }`, `VerifactuStatus`,
+`TaxScenario { Domestic; IntraEuB2b; IntraEuB2c; Export }`, `ExemptionCode { E1 … E6 }`, `VerifactuStatus`
+(`PdfStatus` also has `Removed`: deleted after the retention period, hash kept),
 `InvoicePermission { View; Issue; Manage; AmountsView }`, `CustomerKind`, `TaxIdKind`, `RenderMode { Final; Draft }`,
 `InvoiceAction`.
 
@@ -124,19 +127,23 @@ overrides a bundle service. Signatures use scalars, value objects, enums and rea
 | `InvoiceActorResolverInterface::current(): ?ActorRef` | the signed-in user's identifier | who acts (null ⇒ 404) |
 | `InvoiceAccessCheckerInterface::isGranted(InvoicePermission, TenantRef, ActorRef)` | the `security.*_roles` lists | the host maps its own permission keys |
 | `InvoiceIssuerProviderInterface::issuerOf(TenantRef): ?IssuerProfile` | the kit's storage (`issuer.storage: kit`) | Q-IK-4 |
-| `InvoiceSeriesProviderInterface::seriesFor(TenantRef, DocumentType)`, `defaultSeriesKey(TenantRef, DocumentType)` | one series `default` per type on `series.defaults` | the catalogue; the kit owns the counters (Q-IK-2) |
-| `InvoiceCustomerProviderInterface::search()`, `snapshot()`, `contacts()` | none (typed customer) | Q-IK-5 |
+| `InvoiceSeriesProviderInterface::seriesFor(TenantRef, DocumentType)`, `defaultSeriesKey(TenantRef, DocumentType)` | one series `default` per type on `series.defaults` | the catalogue; the kit owns the counters (Q-IK-2). Rules: series of another document type and series with an invalid format are ignored; the first series of a duplicate key wins; formats may use `{SERIES}` (the key upper-cased); numbers are unique per tenant across types and series, so a host catalogue should refuse overlapping formats with `NumberFormat::overlaps()` |
+| `InvoiceCustomerProviderInterface::search()`, `snapshot()`, `contacts()` | none (typed customer) | Q-IK-5; a draft with a customer reference is re-read through `snapshot()` before the issue unit (missing or hidden ⇒ 422 `INPUT_001` `customer`) |
 | `InvoiceSourceProviderInterface::type()`, `document(TenantRef, SourceRef): ?SourceDocument` (tag `nowo_invoice_kit.source`, autoconfigured) | none (blank invoices) | quotes, deals; no dependency on their package |
 | `InvoiceTaxIdValidatorInterface::validate(string, string): TaxIdCheck` | bundled pure validator (ES NIF / NIE / CIF checksums, EU VAT formats) | FR-003 |
 | `InvoiceTaxRateCatalogueInterface::rates(string, DateImmutable): list<TaxRateOption>` | ES 21 / 10 / 4 / 0 % (RE 5.2 / 1.4 / 0.5 / 0); empty elsewhere (any rate) | FR-010 |
 | `InvoiceExchangeRateProviderInterface::perEur(Currency, DateImmutable): ?ExchangeRate` | none (typed on the draft) | Q-IK-12 |
 | `InvoiceBrandProviderInterface::brandOf(TenantRef): InvoiceBrand` | neutral brand | PDF and e-mail branding |
 | `InvoiceDocumentRendererInterface::render(InvoiceDocument, InvoiceBrand, RenderMode): RenderedPdf` | ReportKit bridge with `documents.report_kit: true`; else none (documents stay `failed`) | FR-011 |
-| `InvoiceDocumentStoreInterface::put()`, `get()` | database blob, insert-only | Q-IK-19 |
+| `InvoiceDocumentStoreInterface::put()`, `get()`, `remove()` | database blob, insert-only; `remove()` only after the retention period (Q-IK-18, the redaction command of a later release) | Q-IK-19 |
 | `InvoiceMailSenderInterface::send(InvoiceOutgoingMail): InvoiceSentMailRef` | Symfony Mailer adapter with `mail.symfony_mailer.enabled`; else none (503 `INV_009`) | FR-012 |
 | `InvoiceAuditSinkInterface::record(AuditEntry)` | PSR log line | FR-015 |
-| `InvoiceSecretBoxInterface::seal()`, `unseal()` | libsodium XChaCha20-Poly1305 with `secrets.keys`, bound to tenant + purpose | IBAN at rest |
+| `InvoiceSecretBoxInterface::seal()`, `unseal()` | libsodium XChaCha20-Poly1305 with `secrets.keys`, bound to tenant + purpose; `Bridge\DoctrineEncrypt\DoctrineEncryptInvoiceSecretBox` for DoctrineEncrypt. With `issuer.storage: kit` the container build fails when neither a box nor keys are configured | IBAN at rest |
+| `InvoiceIssueParticipantInterface::participate(IssuedInvoiceRecord): VerifactuStatus` | none (`off`) | runs **inside** issue unit 1 on the same connection and transaction (never its own commit); any exception rolls the unit back (the number is returned), retryable storage errors replay the whole unit; its answer becomes `verifactu_status`. Block C's VeriFactu bridge chains the record here |
 | `InvoiceActorDirectoryInterface::profiles(TenantRef, list<string>)` | none (ids) | names on pages |
+
+Application port (not for hosts to call, replaceable per bucket): `Application\Port\InvoiceRateLimiterInterface::consume(bucket,
+key)` — the buckets of `rate_limits.*` (§10).
 
 ## 6. Public services
 
@@ -148,10 +155,15 @@ permissions itself, per call (404 on any refusal by default).
 | `InvoiceDraftServiceInterface` | `createBlank(DraftInput)`, `createFromSource(SourceRef, ?DraftInput)`, `update(id, DraftInput, expectedVersion)`, `delete(id, expectedVersion)`, `previewNumber(DocumentType, ?seriesKey)`, `previewPdf(id)`, `changeInternalNotes(id, ?notes, expectedVersion)` | issue + amounts_view |
 | `InvoiceIssuerServiceInterface` | `issue(id, expectedVersion, IssueOptions): IssueOutcome` | issue + amounts_view |
 | `DeliveryServiceInterface` | `send(id, SendInput): DeliveryOutcome`, `canSend()` | issue + amounts_view |
-| `InvoiceReaderInterface` | `list(InvoiceListQuery)`, `get(id)`, `pdf(id)`, `sourceLedger(SourceRef)`, `series(DocumentType)` | view + amounts_view |
-| `InvoiceTotalsBySeriesInterface` | `totals(InvoiceTotalsQuery): list<InvoiceSeriesTotals>` (D-20261129-24: count, Σ net / tax / total per series and currency, one grouped query) | view + amounts_view |
+| `InvoiceReaderInterface` | `list(InvoiceListQuery)`, `get(id)`, `pdf(id)` (rate-limited), `sourceLedger(SourceRef)`, `series(DocumentType)`, `seriesInUse(DocumentType): list<SeriesUsage>` (every key with documents, archived ones included) | view + amounts_view |
+| `InvoiceReaderInterface::counts(CustomerRef): CustomerInvoiceSummary` | counts per lifecycle / payment, unsent, overdue (360° panel); `amounts` per currency only with amounts_view | view |
+| `InvoiceTotalsBySeriesInterface` | `totals(InvoiceFilter): list<InvoiceSeriesTotals>` (D-20261129-24, §15a) | view + amounts_view |
 | `InvoiceSettingsServiceInterface` | `get()`, `update(SettingsInput, expectedVersion)`, `updateIssuer(IssuerInput, expectedVersion)` | manage + amounts_view |
-| `InvoicePersonalDataInterface` | `export(TenantRef, ?CustomerRef, emails, taxIds)`, `onErasure(TenantRef, CustomerRef)` | none (the host's GDPR flow) |
+| `InvoicePersonalDataInterface` | `export(TenantRef, ?CustomerRef, emails, taxIds)`, `onErasure(TenantRef, ?CustomerRef, emails, taxIds)`, `exportActor(TenantRef, actorId)`, `onActorErasure(TenantRef, actorId, pseudonym)` | none (the host's GDPR flow) |
+
+`InvoiceListQuery` = the shared `InvoiceFilter` (types[], lifecycles, deliveries, payments, overdue, customer,
+series keys (≤ 50, pattern-checked, historic keys allowed), issue date range, currency, source, text) + sort, direction,
+page, rows per page.
 
 ## 7. Tables
 
@@ -164,9 +176,9 @@ column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the 
 | `<p>invoice` | the aggregate: type, lifecycle, series key + label snapshot, number / period key / counter value (null while draft), issue / operation / due dates, currency and exponent, locale, tax scenario, source and customer references, customer snapshot columns, issuer snapshot (`issuer_snapshot` JSON, `issuer_iban_sealed`), payment terms, customer notes, legal mentions, internal notes, totals, rate and EUR counter-values, delivery, payment (block D fills it), document status and hash, VeriFactu status (block C), version, audit columns. Unique `(tenant_id, number)` and `(tenant_id, document_type, series_key, period_key, sequence_value)` |
 | `<p>invoice_line` | lines of an invoice (position, description, supply kind, quantity e4, unit price, discount, rounded base, tax category / rate / exemption, recargo rate, withholding flag, references) |
 | `<p>invoice_tax_group` | the frozen tax groups of an issued invoice (PK invoice + group key) |
-| `<p>invoice_sequence` | the kit-owned counters, PK `(tenant_id, document_type, series_key, period_key)` |
+| `<p>invoice_sequence` | the kit-owned counters, PK `(tenant_id, document_type, series_key, period_key)`, `next_value`, `last_issue_date` (chronology guard) |
 | `<p>invoice_document` | the stored PDFs, insert-only, with SHA-256 |
-| `<p>invoice_delivery` | the sends (recipients JSON, actor, mail reference) |
+| `<p>invoice_delivery` | the sends (recipients JSON, actor, mail reference, `redacted_at`) |
 | `<p>invoice_settings` | per-tenant retention years and e-mail template |
 | `<p>invoice_issuer` | the kit-stored issuer (fields JSON, `iban_sealed`, `iban_last4`, payment terms, version) |
 | `<p>invoice_idempotency` | API write outcomes per tenant + key + operation (24 h) |
@@ -181,6 +193,8 @@ Lifecycle      draft ──issue──▶ issued        (block B: rectified_part
                delete (hard; no number, no gap)
 Delivery       not_sent ──send──▶ sent (each send recorded; re-send keeps sent)
 PdfStatus      none (draft) ─issue─▶ pending ─store─▶ stored     pending ─render error─▶ failed ─retry─▶ stored
+               stored ─retention (later release)─▶ removed (hash kept)
+               markDocumentStored(): only from pending / failed; stored with the same hash = no-op, another hash = refused
 Payment        unpaid, outstanding = total (block D records payments)
 Overdue        derived: issued, outstanding > 0, due date < today in the tenant's zone
 ```
@@ -201,16 +215,27 @@ format, a changed format starts a new scope.
 **Issue** (Q-IK-3) is two write units with the render between them:
 
 ```
-Before unit 1: issuer read (missing fields ⇒ 422 INV_003 with the list), series resolved, customer and lines checked.
+Before unit 1 (no lock): rate limit `issue`; issuer read (missing fields ⇒ 422 INV_003 with the list); the customer
+  snapshot re-read through the customer port when the draft has a customer reference (missing / hidden ⇒ 422);
+  a non-euro invoice of a Spanish issuer needs a rate (none ⇒ 422 INV_003 `missing: [rate]`); an `ecb` rate dated
+  another day than the issue date is re-fetched from the exchange-rate port for the issue date (a typed rate is
+  `manual` and kept). Series resolved.
 Unit 1 "issue" (transaction-doctrine write unit; replayed on deadlock / lock wait):
   1. SELECT invoice FOR UPDATE (id and tenant, === re-check); draft and version = expected, else 409 INV_001 / INV_002.
   2. Recompute lines, tax groups, totals and mentions with the pure calculator under the issuer's scenario.
-  3. Sequence row: insert-if-absent (next_value = 1), SELECT … FOR UPDATE, value = next_value, UPDATE next_value + 1.
-  4. Render the number; SELECT 1 … WHERE tenant_id = ? AND number = ? (exact): taken ⇒ 409 INV_005, nothing written.
-  5. issue_date = today in the tenant's zone (Q-IK-13).
-  6. Snapshot issuer and customer, freeze mentions, write number / dates / groups, lifecycle = issued,
-     pdf_status = pending, version + 1. Flush, commit (a rollback returns the number: gapless).
-After commit: events and audit.
+  3. Sequence row: insert-if-absent (next_value = 1), SELECT … FOR UPDATE; issue_date = today in the tenant's zone
+     (Q-IK-13); last_issue_date > issue_date ⇒ 409 INV_013 (chronology); value = next_value;
+     UPDATE next_value + 1, last_issue_date = issue_date.
+  4. Render the number; SELECT 1 … WHERE tenant_id = ? AND number = ? (exact): taken ⇒ 409 INV_005 (details
+     `reason: series_overlap`), nothing written, audited `invoice.number_taken` after the rollback. Numbers are unique
+     per tenant across document types and series: the counter rolls back, so the series keeps failing until the host
+     changes an overlapping format (`NumberFormat::overlaps()` lets a catalogue refuse them).
+  5. Snapshot issuer and customer (re-read before the unit), freeze mentions, refresh the series label snapshot from
+     the resolved series (D-20261129-24), write number / dates / groups, lifecycle = issued, pdf_status = pending.
+  6. Issue participant (`InvoiceIssueParticipantInterface`, block C): same connection and transaction; its answer is
+     `verifactu_status`; a failure rolls the unit back.
+  7. Flush, commit (a rollback returns the number: gapless).
+After commit: events and audit (the rate source of the frozen rate included).
 Render (no transaction): InvoiceDocumentRendererInterface::render(frozen InvoiceDocument, brand, Final).
 Unit 2 "store document": SELECT invoice FOR UPDATE; pending or failed ⇒ store bytes (insert-only) + sha256,
   pdf_status = stored; already stored ⇒ no-op. A render failure ⇒ pdf_status = failed, logged;
@@ -238,6 +263,11 @@ without `Retry-After` when an earlier unit of the request already committed (the
 | Send | claim unit (invoice `FOR UPDATE`, stored PDF) → mail after commit → record unit (delivery inserted) | 409 `INV_011`, 503 `INV_009` |
 | Settings / issuer | upsert (insert with PK catch, then version) | 409 `INV_012` |
 
+**Rate limits** (`rate_limits.{send,preview,issue,pdf,api}`: `{limit, interval}` on Symfony RateLimiter, or `limiter`:
+a host `RateLimiterFactory` service id; per tenant + actor, the API per token): 429 + `Retry-After`, code `RATE_001`.
+Defaults: send 20 / hour, preview 30 / minute (each preview runs the PDF renderer), issue 60 / minute, pdf 120 / minute,
+api 600 / minute.
+
 ## 11. Immutability
 
 1. **Domain**: every fiscal mutator of `Invoice` (`changeSeries`, `changeCustomer`, `changeHeader`, `changeRate`,
@@ -246,7 +276,9 @@ without `Retry-After` when an earlier unit of the request already committed (the
 2. **Persistence guard** (on the kit's entity manager only): an `onFlush` listener refuses any change of a fiscal column
    of an invoice that was issued before the flush, and any insert / update / delete of `invoice_line` or
    `invoice_tax_group` rows of such an invoice (a draft's issue flush may insert its groups); `invoice_document` is
-   insert-only.
+   insert-only. The only two exceptions: `Invoice::redactCustomer()` (the customer snapshot columns, allowed only in the
+   flush that sets `redacted_at`) and `Invoice::markDocumentRemoved()` (stored → removed, the stored row deleted in the
+   same flush); both belong to the retention redaction of a later release.
 3. **PDF**: every download re-hashes the stored bytes; a mismatch answers 500, logs critically, audits
    `invoice.document_tampered` and never serves the bytes.
 4. No route or service re-renders an issued invoice.
@@ -268,7 +300,12 @@ Scenarios in block A (`TaxRuleResolver`): **domestic** (same country, or a custo
 VIES check) keeps each line's category and catalogue rate; exempt lines need an exemption code and reason. **Export**
 (customer outside the EU VAT area: outside the EU, or the Canary Islands, Ceuta and Melilla by postal code) puts every
 line at 0 %: goods exempt `E2`, services not subject `N2`, with the legal mention. Lines with a standard category must
-use a rate of the issuer country's catalogue when it has one.
+use a rate of the issuer country's catalogue when it has one. An amount discount larger than the line's gross is
+refused.
+
+**Exchange rate source**: a rate from the host's exchange-rate port is stored as `ecb`; a rate given on the draft (form,
+API) is always stored as `manual`, whatever source the caller claims; both are audited (`invoice.rate.set`, source
+only).
 
 ## 13. PDF and hash
 
@@ -297,7 +334,9 @@ template with a DRAFT watermark and no number, never stored. Template: `@NowoInv
 `nowo_invoice_kit.api_prefix` and `nowo_invoice_kit.api_path` for `security.yaml`. `api.enabled` turns the operations
 layer on (`Api\InvoiceApiOperations`, the in-process door for MCP host tools); `api.http.enabled` adds the JSON routes
 (both off by default, Q-IK-24). Catalogue: [`tests/Contract/invoicing-api-v1.json`](../tests/Contract/invoicing-api-v1.json);
-details in [API.md](API.md).
+details, signatures and shapes in [API.md](API.md). JSON writes need `Content-Type: application/json` (415
+`INPUT_002`) plus `Idempotency-Key` (POST) or `If-Match` (PATCH / DELETE / issue): a cross-site form can send neither,
+which is the API's CSRF rule (the session-authenticated API included).
 
 `InvoiceApiPrincipal`: actor, grant (`InvoiceApiLevel` `view|issue|manage` + ticks `amounts` (required on every
 operation), `destructive`, `fiscal`), reach (every tenant or a list), token id / name, channel (`api` / `mcp`). Order of
@@ -307,7 +346,7 @@ needs `Idempotency-Key` (stored 24 h per tenant + key + operation; another body 
 
 | Operation | Tool | Level / ticks |
 |---|---|---|
-| `invoices.list` (filters: lifecycle, delivery, payment, overdue, customer, series (several), dates, currency, source, q) | `invoice_list` | view + amounts |
+| `invoices.list` (filters: type, lifecycle, delivery, payment, overdue, customer, `series_key` (repeatable, ≤ 50, pattern-checked, historic keys allowed), dates, currency, source, q) | `invoice_list` | view + amounts |
 | `invoice.get` | `invoice_get` | view + amounts |
 | `invoice.pdf` (metadata + hash; bytes only on HTTP) | `invoice_pdf_info` | view + amounts |
 | `series.list` (+ next-number preview) | `invoice_series_list` | view + amounts |
@@ -320,18 +359,28 @@ needs `Idempotency-Key` (stored 24 h per tenant + key + operation; another body 
 
 Codes: `INV_001` stale (409), `INV_002` not allowed in this state (409), `INV_003` issuer incomplete (422, `missing`),
 `INV_004` series unknown (422), `INV_005` number taken (409), `INV_009` sending unavailable (503), `INV_011` PDF not
-ready (409, Retry-After), `INV_012` settings stale (409), `INPUT_001` (422, `errors`), `IDEMP_001` / `IDEMP_002`,
-`VERSION_001` (412), `ACCESS_001` / `ACCESS_002`, `TOKEN_001` (403), `CONFLICT_001` / `CONFLICT_002`. Messages are
+ready (409, Retry-After), `INV_012` settings stale (409), `INV_013` chronology (409), `INPUT_001` (422, `errors`),
+`INPUT_002` media type (415), `INPUT_003` unknown operation (404), `IDEMP_001` / `IDEMP_002`, `VERSION_001` (412),
+`ACCESS_001` / `ACCESS_002`, `TOKEN_001` (403), `RATE_001` (429), `CONFLICT_001` / `CONFLICT_002`.
+
+### 15a. Series grouping (D-20261129-24)
+
+The totals by series take the same `InvoiceFilter` as the list (drafts excluded when it names no lifecycle) and run one
+grouped query. A row: `{seriesKey, seriesLabel, count, perCurrency: [{currency, count, net, tax, surcharge,
+withholding, total}]}` (surcharge and withholding filled from block B). Label rule: the current catalogue label of the
+key, else the label snapshot of its latest document. `seriesInUse()` lists every key with documents (archived ones
+included) for the series filter. Lists, the invoice page and the PDF show the label snapshot. Messages are
 static English; no id, name or amount in an error.
 
 ## 16. UI routes
 
-Loader `nowo_invoice_kit_ui` (with `ui.enabled`), mounted by the host under its own prefix; UiKit pages, FormKit forms,
-CSRF on every POST, dialogs loaded on demand.
+Two loaders (with `ui.enabled`), each mounted by the host where it wants: `nowo_invoice_kit_ui` (the invoices) and
+`nowo_invoice_kit_settings_ui` (the settings page; no routes with `ui.settings_page: false`). UiKit pages, FormKit
+forms, CSRF on every POST, dialogs loaded on demand; preview, issue, send and PDF are rate-limited.
 
 | Route | Path | Methods | Permission |
 |---|---|---|---|
-| `nowo_invoice_kit_list` | `/invoices` (q, lifecycle, delivery, payment, series[], from, to, currency, sort, direction, page, per_page) | GET | view |
+| `nowo_invoice_kit_list` | `/invoices` (q, type, lifecycle, delivery, payment, series_key[], from, to, currency, sort, direction, page, per_page) | GET | view |
 | `nowo_invoice_kit_new` | `/invoices/new?source=<type>:<id>` | GET, POST | issue |
 | `nowo_invoice_kit_show` | `/invoices/{id}` | GET | view |
 | `nowo_invoice_kit_edit` | `/invoices/{id}/edit` | GET, POST | issue |
@@ -341,17 +390,19 @@ CSRF on every POST, dialogs loaded on demand.
 | `nowo_invoice_kit_send` | `/invoices/{id}/send` | GET, POST | issue |
 | `nowo_invoice_kit_delete` | `/invoices/{id}/delete` | POST | issue |
 | `nowo_invoice_kit_notes` | `/invoices/{id}/internal-notes` | POST | issue |
-| `nowo_invoice_kit_settings` | `/settings/invoicing` (issuer when kit storage, retention, e-mail template) | GET, POST | manage |
+| `nowo_invoice_kit_settings` (loader `nowo_invoice_kit_settings_ui`) | `/settings/invoicing` (issuer when kit storage, retention, e-mail template) | GET, POST | manage |
 
 ## 17. Configuration
 
 ```yaml
 nowo_invoice_kit:
     enabled: false
-    feature: { default_enabled: false, gate: null }
+    feature: { default_enabled: false }
+    feature_gate: null
     tenant_resolver: null
-    actor_resolver: null
     actor_directory: null
+    audit_sink: null
+    issue_participant: null
     doctrine: { entity_manager: nowo_invoice_kit, table_prefix: nowo_ }
     issuer: { storage: kit, provider: null }            # kit | provider
     series:
@@ -360,43 +411,56 @@ nowo_invoice_kit:
     customers: { provider: null }
     money: { default_currency: EUR, max_lines: 500 }
     tax: { rate_catalogue: null, tax_id_validator: null, exchange_rates: null }
-    documents: { renderer: null, report_kit: false, store: null, default_locale: en }
+    documents: { renderer: null, report_kit: false, store: null, default_locale: en, stale_pending_seconds: 300 }
     brand: { provider: null }
     mail: { sender: null, symfony_mailer: { enabled: false, from: null } }
-    secrets: { box: null, keys: {} }                    # id => base64 32-byte key, from %env()%
-    audit: { sink: null }
+    secrets: { box: null, keys: {}, doctrine_encrypt: { profile: null, key_id: v1 } }   # keys: id => base64 32-byte key, from %env()%
+    rate_limits:                                        # {limit, interval, limiter}; limit 0 = off
+        send: { limit: 20, interval: '1 hour' }
+        preview: { limit: 30, interval: '1 minute' }
+        issue: { limit: 60, interval: '1 minute' }
+        pdf: { limit: 120, interval: '1 minute' }
+        api: { limit: 600, interval: '1 minute' }
     retention: { default_years: 6, min_years: 4 }
-    ui: { enabled: false, layout: null }
+    ui: { enabled: false, settings_page: true, layout: null }
     api: { enabled: false, prefix: /api, http: { enabled: false, authenticator: null }, mcp: { allow_fiscal: false }, idempotency_hours: 24 }
     security:
         access_roles: [ROLE_ADMIN]
         issue_roles: [ROLE_ADMIN]
         manage_roles: [ROLE_ADMIN]
         amounts_roles: [ROLE_ADMIN]
+        actor_resolver: null
         access_checker: null
         allow_unauthenticated: false
         deny_status: 404
     conflict_response: { retry_after: 2 }
 ```
 
-Unknown keys are refused; formats are validated at compile time with the runtime's `NumberFormat`.
+Unknown keys are refused; formats are validated at compile time with the runtime's `NumberFormat`. Key names follow the
+house (`feature_gate`, `audit_sink`, `security.actor_resolver`).
 
 ## 18. Events and audit
 
 After the commit, ids and value objects only: `InvoiceDraftCreated`, `InvoiceDraftDeleted`, `InvoiceIssued` (number,
 type, source and customer references), `InvoiceDocumentStored` (hash), `InvoiceSent` (recipient count). Audit keys:
 `invoice.draft.created|updated|deleted`, `invoice.notes.updated`, `invoice.issued`, `invoice.over_invoicing_confirmed`,
-`invoice.document.stored|failed`, `invoice.document_tampered`, `invoice.sent`, `invoice.settings.changed` (field names),
+`invoice.document.stored|failed`, `invoice.document_tampered`, `invoice.number_taken`, `invoice.rate.set` (source),
+`invoice.sent`, `invoice.settings.changed` (field names),
 `invoice.issuer.changed` (field names). Never line text, amounts, IBANs or customer data.
 
 ## 19. GDPR and retention
 
-Issued invoices are kept for a legal obligation (GDPR art. 6.1.c, erasure exception art. 17.3.b). `export()` lists the
-invoices whose customer reference, snapshot e-mail or tax id matches the subject; `onErasure()` deletes the subject's
-drafts and forgets the customer reference on issued invoices (the snapshot stays). Retention: per tenant
+Issued invoices are kept for a legal obligation (GDPR art. 6.1.c, erasure exception art. 17.3.b). A subject is matched
+by its customer reference, e-mails (snapshot e-mail and delivery recipients) or tax ids. `export()` lists its invoices
+and the deliveries to its e-mails; `onErasure()` (same matchers) deletes its drafts (typed customers included), forgets
+the customer reference on its issued invoices (the snapshot stays) and redacts its e-mails from the delivery recipients
+(`redacted_at`). `exportActor()` / `onActorErasure()` cover the host's people in `created_by`, `issued_by` and the
+deliveries' `actor_id` (replaced by a pseudonym). Retention: per tenant
 (`invoice_settings.retention_years`, default `retention.default_years` 6, minimum 4) after the end of the year of issue;
-the nightly redaction command of natural-person customers comes in a later 0.1.x / 0.2 release (no invoice issued with
-0.1.0 reaches the end of its retention before then).
+the nightly redaction command of natural-person customers (`redactCustomer()`, `markDocumentRemoved()`,
+`InvoiceDocumentStoreInterface::remove()`, delivery redaction) ships in a later 0.1.x / 0.2 release: no invoice issued
+with 0.1.0 reaches the end of its retention before then. The render command (`nowo:invoice-kit:documents:render`)
+retries failed documents and pending ones older than `documents.stale_pending_seconds`.
 
 ## 20. Worker mode and host kinds
 
@@ -409,7 +473,7 @@ single-manager hosts); XML mapping only; ids to host objects.
 Block B adds rectifying invoices (`DocumentType::Rectifying`, the rectification columns, `RectificationServiceInterface`),
 pro-formas, the VIES port and reverse charge, IRPF withholding (the calculator already takes the rate) and recargo de
 equivalencia (the calculator and the lines already carry the recargo rate). Block C adds the VeriFactu gateway port,
-chained in unit 1 (§9 step 6 is where the record goes). Block D adds payments on the existing payment columns. Block E
+chained in unit 1 through `InvoiceIssueParticipantInterface` (§9 step 6). Block D adds payments on the existing payment columns. Block E
 adds the exports (with the series column of D-20261129-24).
 
 ## 22. Differences from the design proposal
@@ -425,4 +489,8 @@ adds the exports (with the series column of D-20261129-24).
   (the per-invoice access event comes later if a host needs it).
 - Sending ships a Symfony Mailer adapter; the MailKit bridge, the CRM bridges (customers, quotes, deals, audit sink),
   the SearchKit provider and the retention redaction command follow in 0.1.x / 0.2 (the ports are in place).
+- Contract review (2026-11-29): rate limits, `remove()` and `PdfStatus::Removed`, the rate rules, split UI loaders,
+  the issue participant, the API contract, customer re-read, the shared `InvoiceFilter` and series totals shape,
+  `seriesInUse()`, `NumberFormat::overlaps()`, the chronology guard, GDPR matchers and actor erasure, `counts()`, house
+  config names, the DoctrineEncrypt box, stale pending retries, series port rules and the discount bound.
 - `series.totals` (`invoice_series_totals`) is an extra read operation for D-20261129-24.

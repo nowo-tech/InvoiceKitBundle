@@ -38,6 +38,7 @@
         "symfony/framework-bundle": "^7.4 || ^8.0",
         "symfony/http-foundation": "^7.4 || ^8.0",
         "symfony/http-kernel": "^7.4 || ^8.0",
+        "symfony/rate-limiter": "^7.4 || ^8.0",
         "symfony/routing": "^7.4 || ^8.0",
         "symfony/security-csrf": "^7.4 || ^8.0",
         "symfony/translation": "^7.4 || ^8.0",
@@ -71,7 +72,8 @@
     "suggest": {
         "nowo-tech/report-kit-bundle": "^0.3: invoice PDFs through ReportKit's closed PDF runner (documents.report_kit: true)",
         "symfony/mailer": "Send invoices through the Symfony Mailer adapter (mail.symfony_mailer.enabled)",
-        "symfony/security-bundle": "Default role-map access checker and actor resolver"
+        "symfony/security-bundle": "Default role-map access checker and actor resolver",
+        "nowo-tech/doctrine-encrypt-bundle": "Seal the issuer IBAN with DoctrineEncrypt (secrets.box: Nowo\\InvoiceKitBundle\\Bridge\\DoctrineEncrypt\\DoctrineEncryptInvoiceSecretBox)"
     },
     "autoload": {"psr-4": {"Nowo\\InvoiceKitBundle\\": "src/"}},
     "autoload-dev": {"psr-4": {"Nowo\\InvoiceKitBundle\\Tests\\": "tests/"}},

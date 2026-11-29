@@ -23,4 +23,10 @@ interface InvoiceDocumentStoreInterface
      * The stored bytes, or null when none.
      */
     public function get(TenantRef $tenant, string $invoiceId): ?string;
+
+    /**
+     * Deletes the stored PDF of an invoice after its retention period (Q-IK-18; the invoice keeps the hash). Called by
+     * the redaction command only (a later release); nothing when none is stored.
+     */
+    public function remove(TenantRef $tenant, string $invoiceId): void;
 }

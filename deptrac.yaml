@@ -76,7 +76,7 @@ deptrac:
     - name: BridgedPackages
       collectors:
         - type: classLike
-          value: '^Nowo\\ReportKitBundle\\'
+          value: '^Nowo\\(ReportKitBundle|DoctrineEncryptBundle)\\'
   ruleset:
     Domain:
       - Psr

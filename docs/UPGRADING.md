@@ -1,0 +1,103 @@
+# Upgrading
+
+## To 0.1.0 (first release)
+
+A new bundle: nothing to migrate from. To install:
+
+1. `composer require nowo-tech/invoice-kit-bundle` and register `NowoInvoiceKitBundle` (plus
+   `NowoTransactionDoctrineBundle`, `NowoUiKitBundle`, `NowoFormKitBundle` and `TwigExtraBundle` when the pages are on).
+2. Declare the private entity manager `nowo_invoice_kit` (or set `doctrine.entity_manager: null` to share the default
+   one), then `nowo_invoice_kit: { enabled: true }`.
+3. With the kit's issuer storage (default), configure a secret box: `secrets.keys` (from `%env()%`; generate one with
+   `php -r 'echo base64_encode(sodium_crypto_aead_xchacha20poly1305_ietf_keygen());'`) or `secrets.box` (DoctrineEncrypt
+   bridge). The container build fails without one.
+4. Create the tables with your migrations (`doctrine:migrations:diff --em=nowo_invoice_kit`). Reference DDL for MySQL
+   8.4 / MariaDB (prefix `nowo_`; PostgreSQL uses `TIMESTAMP(6) WITHOUT TIME ZONE`, `BYTEA`, `JSON`, default
+   collations):
+
+```sql
+CREATE TABLE nowo_invoice (
+  id CHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, document_type VARCHAR(12) NOT NULL, lifecycle VARCHAR(20) NOT NULL,
+  series_key VARCHAR(32) NOT NULL, series_label VARCHAR(100) NOT NULL, number VARCHAR(60) DEFAULT NULL,
+  period_key VARCHAR(64) DEFAULT NULL, sequence_value BIGINT DEFAULT NULL, issue_date DATE DEFAULT NULL,
+  operation_date DATE DEFAULT NULL, due_date DATE DEFAULT NULL, issued_at DATETIME(6) DEFAULT NULL,
+  issued_by VARCHAR(128) DEFAULT NULL, currency VARCHAR(3) NOT NULL, currency_exponent SMALLINT NOT NULL,
+  locale VARCHAR(5) NOT NULL, tax_scenario VARCHAR(12) NOT NULL, source_type VARCHAR(64) DEFAULT NULL,
+  source_id VARCHAR(128) DEFAULT NULL, customer_ref_type VARCHAR(64) DEFAULT NULL, customer_ref_id VARCHAR(128) DEFAULT NULL,
+  customer_name VARCHAR(200) DEFAULT NULL, customer_tax_id VARCHAR(32) DEFAULT NULL, customer_tax_id_key VARCHAR(32) DEFAULT NULL,
+  customer_tax_id_kind VARCHAR(8) DEFAULT NULL, customer_country VARCHAR(2) DEFAULT NULL,
+  customer_address_line1 VARCHAR(200) DEFAULT NULL, customer_address_line2 VARCHAR(200) DEFAULT NULL,
+  customer_postal_code VARCHAR(20) DEFAULT NULL, customer_city VARCHAR(100) DEFAULT NULL, customer_region VARCHAR(100) DEFAULT NULL,
+  customer_email VARCHAR(254) DEFAULT NULL, customer_locale VARCHAR(5) DEFAULT NULL, customer_kind VARCHAR(8) NOT NULL,
+  customer_natural_person TINYINT(1) NOT NULL, customer_equivalence_surcharge TINYINT(1) NOT NULL,
+  issuer_snapshot JSON DEFAULT NULL, issuer_iban_sealed LONGBLOB DEFAULT NULL, payment_terms VARCHAR(500) DEFAULT NULL,
+  customer_notes LONGTEXT DEFAULT NULL, legal_mentions LONGTEXT DEFAULT NULL, internal_notes LONGTEXT DEFAULT NULL,
+  net_minor BIGINT NOT NULL, tax_minor BIGINT NOT NULL, surcharge_minor BIGINT NOT NULL, withholding_rate_e4 INT DEFAULT NULL,
+  withholding_minor BIGINT NOT NULL, total_minor BIGINT NOT NULL, rate_per_eur_e6 BIGINT DEFAULT NULL, rate_date DATE DEFAULT NULL,
+  rate_source VARCHAR(8) DEFAULT NULL, net_eur_minor BIGINT DEFAULT NULL, tax_eur_minor BIGINT DEFAULT NULL,
+  surcharge_eur_minor BIGINT DEFAULT NULL, total_eur_minor BIGINT DEFAULT NULL, delivery_status VARCHAR(8) NOT NULL,
+  last_sent_at DATETIME(6) DEFAULT NULL, send_count INT NOT NULL, payment_status VARCHAR(16) NOT NULL, paid_minor BIGINT NOT NULL,
+  outstanding_minor BIGINT NOT NULL, rectified_total_minor BIGINT NOT NULL, pdf_status VARCHAR(8) NOT NULL,
+  document_hash VARCHAR(64) DEFAULT NULL, verifactu_status VARCHAR(10) NOT NULL, redacted_at DATETIME(6) DEFAULT NULL,
+  version INT NOT NULL, created_by VARCHAR(128) NOT NULL, created_at DATETIME(6) NOT NULL, updated_at DATETIME(6) NOT NULL,
+  UNIQUE INDEX nowo_invoice_number_uniq (tenant_id, number),
+  UNIQUE INDEX nowo_invoice_sequence_uniq (tenant_id, document_type, series_key, period_key, sequence_value),
+  INDEX nowo_invoice_list_idx (tenant_id, lifecycle, issue_date, id), INDEX nowo_invoice_series_idx (tenant_id, series_key, issue_date),
+  INDEX nowo_invoice_due_idx (tenant_id, payment_status, due_date),
+  INDEX nowo_invoice_customer_idx (tenant_id, customer_ref_type, customer_ref_id, issue_date),
+  INDEX nowo_invoice_source_idx (tenant_id, source_type, source_id), INDEX nowo_invoice_pdf_idx (pdf_status, issued_at),
+  INDEX nowo_invoice_retention_idx (tenant_id, redacted_at, issue_date), PRIMARY KEY (id)
+);
+CREATE TABLE nowo_invoice_line (
+  id CHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, position INT NOT NULL,
+  product_ref VARCHAR(128) DEFAULT NULL, sku VARCHAR(64) DEFAULT NULL, description VARCHAR(2000) NOT NULL,
+  supply_kind VARCHAR(8) NOT NULL, quantity_e4 BIGINT NOT NULL, unit_price_minor BIGINT NOT NULL,
+  discount_percent_e4 INT DEFAULT NULL, discount_minor BIGINT DEFAULT NULL, base_minor BIGINT NOT NULL,
+  tax_category VARCHAR(14) NOT NULL, tax_rate_e4 INT NOT NULL, exemption_code VARCHAR(2) DEFAULT NULL,
+  exemption_reason VARCHAR(200) DEFAULT NULL, surcharge_rate_e4 INT NOT NULL, subject_to_withholding TINYINT(1) NOT NULL,
+  source_line_ref VARCHAR(128) DEFAULT NULL, INDEX nowo_invoice_line_idx (tenant_id, invoice_id, position), PRIMARY KEY (id)
+);
+CREATE TABLE nowo_invoice_tax_group (
+  invoice_id VARCHAR(36) NOT NULL, group_key VARCHAR(40) NOT NULL, tenant_id VARCHAR(128) NOT NULL,
+  tax_category VARCHAR(14) NOT NULL, qualification VARCHAR(2) NOT NULL, exemption_code VARCHAR(2) DEFAULT NULL,
+  tax_rate_e4 INT NOT NULL, surcharge_rate_e4 INT NOT NULL, base_minor BIGINT NOT NULL, tax_minor BIGINT NOT NULL,
+  surcharge_minor BIGINT NOT NULL, base_eur_minor BIGINT DEFAULT NULL, tax_eur_minor BIGINT DEFAULT NULL,
+  surcharge_eur_minor BIGINT DEFAULT NULL, PRIMARY KEY (invoice_id, group_key)
+);
+CREATE TABLE nowo_invoice_sequence (
+  tenant_id VARCHAR(128) NOT NULL, document_type VARCHAR(12) NOT NULL, series_key VARCHAR(32) NOT NULL,
+  period_key VARCHAR(64) NOT NULL, next_value BIGINT NOT NULL, last_issue_date DATE DEFAULT NULL,
+  PRIMARY KEY (tenant_id, document_type, series_key, period_key)
+);
+CREATE TABLE nowo_invoice_document (
+  invoice_id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, sha256 VARCHAR(64) NOT NULL, content LONGBLOB NOT NULL,
+  byte_size INT NOT NULL, locale VARCHAR(5) NOT NULL, created_at DATETIME(6) NOT NULL, PRIMARY KEY (invoice_id)
+);
+CREATE TABLE nowo_invoice_delivery (
+  id CHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, kind VARCHAR(8) NOT NULL,
+  recipients JSON NOT NULL, sent_at DATETIME(6) NOT NULL, actor_id VARCHAR(128) DEFAULT NULL, mail_ref VARCHAR(128) DEFAULT NULL,
+  redacted_at DATETIME(6) DEFAULT NULL, INDEX nowo_invoice_delivery_idx (tenant_id, invoice_id, sent_at), PRIMARY KEY (id)
+);
+CREATE TABLE nowo_invoice_settings (
+  tenant_id VARCHAR(128) NOT NULL, retention_years SMALLINT NOT NULL, mail_subject VARCHAR(200) DEFAULT NULL,
+  mail_body LONGTEXT DEFAULT NULL, version INT NOT NULL, updated_at DATETIME(6) NOT NULL, PRIMARY KEY (tenant_id)
+);
+CREATE TABLE nowo_invoice_issuer (
+  tenant_id VARCHAR(128) NOT NULL, fields JSON NOT NULL, iban_sealed LONGBLOB DEFAULT NULL, iban_last4 VARCHAR(4) DEFAULT NULL,
+  payment_terms_days SMALLINT NOT NULL, default_withholding_e4 INT DEFAULT NULL, version INT NOT NULL,
+  updated_at DATETIME(6) NOT NULL, updated_by VARCHAR(128) DEFAULT NULL, PRIMARY KEY (tenant_id)
+);
+CREATE TABLE nowo_invoice_idempotency (
+  tenant_id VARCHAR(128) NOT NULL, idem_key VARCHAR(128) NOT NULL, operation VARCHAR(40) NOT NULL,
+  request_hash VARCHAR(64) NOT NULL, response JSON NOT NULL, created_at DATETIME(6) NOT NULL,
+  INDEX nowo_invoice_idempotency_created_idx (created_at), PRIMARY KEY (tenant_id, idem_key, operation)
+);
+```
+
+The id, reference, key, number and hash columns use the binary NO PAD collation (`utf8mb4_0900_bin` on MySQL 8,
+`utf8mb4_nopad_bin` on MariaDB); the metadata listener declares it, so `doctrine:migrations:diff` writes it.
+
+5. Mount the routes where you want them: `nowo_invoice_kit_ui` (invoices) and `nowo_invoice_kit_settings_ui`
+   (settings) with `ui.enabled`, `nowo_invoice_kit_api` with `api.http.enabled`.
+6. Schedule `nowo:invoice-kit:documents:render` (every few minutes) to retry documents a renderer failed, and
+   `nowo:invoice-kit:api:purge-idempotency` daily when the API is on.

@@ -23,6 +23,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
 use Nowo\InvoiceKitBundle\Domain\Value\InvoiceNumber;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceSeries;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
@@ -292,16 +293,19 @@ class Invoice
      * Freezes the draft (contract §9 step 6): number, issue date, issuer snapshot, legal mentions and the recomputed
      * totals; the document becomes pending; payment fields start unpaid with the total outstanding.
      *
+     * The series is the resolved catalogue entry: its current label is snapshotted again (D-20261129-24).
+     *
      * @param array<string, string|null> $issuer issuer snapshot (field => value; the IBAN only sealed)
      *
      * @throws InvoiceLockedException
      */
-    public function issue(InvoiceNumber $number, DateImmutable $issueDate, string $issuedBy, array $issuer, ?string $ibanSealed, ?string $mentions, TaxScenario $scenario, InvoiceTotals $totals, DateTimeImmutable $now): void
+    public function issue(InvoiceNumber $number, InvoiceSeries $series, DateImmutable $issueDate, string $issuedBy, array $issuer, ?string $ibanSealed, ?string $mentions, TaxScenario $scenario, InvoiceTotals $totals, DateTimeImmutable $now): void
     {
         $this->assertDraft();
         $this->applyTotals($scenario, $totals);
         $this->number           = $number->value;
-        $this->seriesKey        = $number->seriesKey;
+        $this->seriesKey        = $series->key;
+        $this->seriesLabel      = $series->label;
         $this->periodKey        = $number->periodKey;
         $this->sequenceValue    = $number->sequence;
         $this->issueDate        = $issueDate->toDateTime();
@@ -319,26 +323,37 @@ class Invoice
     }
 
     /**
-     * Records the stored document's hash (issued only; pending or failed → stored).
+     * Records the stored document's hash: pending or failed → stored. Already stored with the same hash: nothing
+     * (idempotent); with another hash, or in any other state: refused (the document of an issued invoice never changes).
      *
-     * @throws InvoiceLockedException on a draft
+     * @throws InvoiceLockedException
      */
     public function markDocumentStored(string $hash, DateTimeImmutable $now): void
     {
         $this->assertIssued();
+        $status = $this->getPdfStatus();
+        if ($status === PdfStatus::Stored && $this->documentHash === $hash) {
+            return;
+        }
+        if ($status !== PdfStatus::Pending && $status !== PdfStatus::Failed) {
+            throw new InvoiceLockedException();
+        }
         $this->documentHash = $hash;
         $this->pdfStatus    = PdfStatus::Stored->value;
         $this->touch($now);
     }
 
     /**
-     * Records a failed render (issued only; retried by the render command).
+     * Records a failed render (pending only; retried by the render command).
      *
-     * @throws InvoiceLockedException on a draft
+     * @throws InvoiceLockedException
      */
     public function markDocumentFailed(DateTimeImmutable $now): void
     {
         $this->assertIssued();
+        if ($this->getPdfStatus() !== PdfStatus::Pending) {
+            throw new InvoiceLockedException();
+        }
         $this->pdfStatus = PdfStatus::Failed->value;
         $this->touch($now);
     }
@@ -354,6 +369,62 @@ class Invoice
         $this->deliveryStatus = DeliveryStatus::Sent->value;
         $this->lastSentAt     = $now;
         ++$this->sendCount;
+        $this->touch($now);
+    }
+
+    /**
+     * Records the VeriFactu status the issue participant answered (block C; inside the issue unit).
+     *
+     * @throws InvoiceLockedException on a draft
+     */
+    public function markVerifactu(VerifactuStatus $status, DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        $this->verifactuStatus = $status->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Removes the stored document after the retention period (Q-IK-18): stored → removed, the hash kept as evidence.
+     * One of the two exceptions of the immutability guard (with {@see self::redactCustomer()}).
+     *
+     * @throws InvoiceLockedException not stored
+     */
+    public function markDocumentRemoved(DateTimeImmutable $now): void
+    {
+        if ($this->getPdfStatus() !== PdfStatus::Stored) {
+            throw new InvoiceLockedException();
+        }
+        $this->pdfStatus = PdfStatus::Removed->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Redacts the customer snapshot of an issued invoice of a natural person after the retention period (contract §19):
+     * the name replaced by a fixed label, address, e-mail and tax id cleared; number, dates and amounts stay. The other
+     * exception of the immutability guard (it needs `redacted_at` set in the same flush).
+     *
+     * @throws InvoiceLockedException a draft, or already redacted
+     */
+    public function redactCustomer(string $label, DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        if ($this->redactedAt !== null) {
+            throw new InvoiceLockedException();
+        }
+        $this->customerName         = $label;
+        $this->customerTaxId        = null;
+        $this->customerTaxIdKey     = null;
+        $this->customerTaxIdKind    = null;
+        $this->customerAddressLine1 = null;
+        $this->customerAddressLine2 = null;
+        $this->customerPostalCode   = null;
+        $this->customerCity         = null;
+        $this->customerRegion       = null;
+        $this->customerEmail        = null;
+        $this->customerRefType      = null;
+        $this->customerRefId        = null;
+        $this->redactedAt           = $now;
         $this->touch($now);
     }
 

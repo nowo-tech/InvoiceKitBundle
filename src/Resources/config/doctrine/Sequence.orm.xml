@@ -8,5 +8,6 @@
         <id name="seriesKey" column="series_key" type="string" length="32"><generator strategy="NONE"/></id>
         <id name="periodKey" column="period_key" type="string" length="64"><generator strategy="NONE"/></id>
         <field name="nextValue" column="next_value" type="bigint"/>
+        <field name="lastIssueDate" column="last_issue_date" type="date_immutable" nullable="true"/>
     </entity>
 </doctrine-mapping>
