@@ -81,10 +81,12 @@ final class RecordsTest extends TestCase
     {
         $now      = new DateTimeImmutable();
         $delivery = new InvoiceDelivery('d', 't', 'i', 'send', ['A@x.co', 'b@x.co'], $now, 'alice', 'm1');
+        self::assertSame('["a@x.co","b@x.co"]', $delivery->getRecipientsKey());
         self::assertFalse($delivery->redactRecipients(['c@x.co'], '[r]', $now));
         self::assertNull($delivery->getRedactedAt());
         self::assertTrue($delivery->redactRecipients(['a@x.co'], '[r]', $now));
         self::assertSame(['[r]', 'b@x.co'], $delivery->getRecipients());
+        self::assertSame('["[r]","b@x.co"]', $delivery->getRecipientsKey());
         self::assertSame($now, $delivery->getRedactedAt());
         $delivery->replaceActor('p');
         self::assertSame(['d', 't', 'i', 'send', 'p', 'm1'], [$delivery->getId(), $delivery->getTenantId(), $delivery->getInvoiceId(), $delivery->getKind(), $delivery->getActorId(), $delivery->getMailRef()]);

@@ -50,4 +50,13 @@ final readonly class TaxGroupTotal
     {
         return new self($this->key, $this->category, $this->taxRateE4, $this->surchargeRateE4, $this->exemptionCode, $this->baseMinor, $this->taxMinor, $this->surchargeMinor, $base, $tax, $surcharge);
     }
+
+    /**
+     * The display order of the groups: the highest rate first, numerically (21 %, 10 %, 4 %, 0 %), then the surcharge,
+     * then the key (category and exemption), so the order never depends on the text of the key.
+     */
+    public static function compare(self $a, self $b): int
+    {
+        return [$b->taxRateE4, $b->surchargeRateE4, $a->key] <=> [$a->taxRateE4, $a->surchargeRateE4, $b->key];
+    }
 }

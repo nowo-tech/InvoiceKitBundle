@@ -22,7 +22,11 @@ use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\InvoiceKitBundle\Tests\Fixtures\TestIssuerProvider;
 
+use function array_keys;
 use function count;
+use function json_encode;
+
+use const JSON_THROW_ON_ERROR;
 
 /**
  * Settings and the kit-stored issuer, and GDPR export / erasure (FR-016).
@@ -136,6 +140,46 @@ final class SettingsGdprTest extends InvoiceTestCase
         $again = $this->gdpr()->onErasure($tenant, new CustomerRef('crm.contact', 'x'), [], ['B12345674']);
         self::assertSame(1, $again['drafts_deleted']);
         self::assertSame(1, $again['issued_kept']);
+    }
+
+    public function testEmailOnlyExportAndErasureIgnoreTheCase(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $tenant = new TenantRef('default');
+        $issued = $this->draft(new DraftInput(customer: self::customer('ES', '28001', 'Ana.Garcia@Example.COM'), lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
+        $this->issue($issued);
+        $this->delivery()->send($issued, new SendInput(['Ana.Garcia@Example.COM', 'third@example.com']));
+        $draft = $this->draft(new DraftInput(customer: self::customer('ES', '28001', 'ANA.garcia@example.com'), lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
+
+        // An e-mail-only subject, typed in another case than every snapshot: both invoices, with their snapshots.
+        $export = $this->gdpr()->export($tenant, null, ['ana.GARCIA@example.com']);
+        $byId   = [];
+        foreach ($export as $row) {
+            self::assertIsString($row['id']);
+            $byId[$row['id']] = $row;
+        }
+        self::assertSame([$issued, $draft], array_keys($byId));
+        $customer = $byId[$issued]['customer'];
+        self::assertIsArray($customer);
+        self::assertSame('Ana.Garcia@Example.COM', $customer['email']);
+        // Only the subject's own address of the send, and how many others got it (never their addresses).
+        $deliveries = $byId[$issued]['deliveries'];
+        self::assertIsArray($deliveries);
+        self::assertCount(1, $deliveries);
+        self::assertIsArray($deliveries[0]);
+        self::assertSame(['Ana.Garcia@Example.COM'], $deliveries[0]['recipients']);
+        self::assertSame(1, $deliveries[0]['other_recipients']);
+        self::assertStringNotContainsString('third@example.com', json_encode($export, JSON_THROW_ON_ERROR));
+
+        $answer = $this->gdpr()->onErasure($tenant, null, ['Ana.Garcia@EXAMPLE.com']);
+        self::assertSame(['drafts_deleted' => 1, 'issued_kept' => 1, 'deliveries_redacted' => 1], $answer);
+        self::assertSame(['[redacted]', 'third@example.com'], $this->reader()->get($issued)->deliveries[0]->recipients);
+        try {
+            $this->reader()->get($draft);
+            self::fail('The draft is erased.');
+        } catch (NotAvailableException) {
+        }
     }
 
     public function testActorExportAndErasure(): void

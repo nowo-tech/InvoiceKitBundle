@@ -28,6 +28,8 @@ use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 
+use function mb_strtolower;
+
 /**
  * The invoice aggregate root (table `<prefix>invoice`, contract §7 / §8 / §11). A draft is freely editable and
  * deletable; {@see self::issue()} freezes it. Every fiscal mutator calls {@see self::assertDraft()} and throws
@@ -78,6 +80,9 @@ class Invoice
     private ?string $customerRegion = null;
 
     private ?string $customerEmail = null;
+
+    /** The snapshot e-mail lower-cased: the GDPR match key (the snapshot keeps the e-mail as typed). */
+    private ?string $customerEmailKey = null;
 
     private ?string $customerLocale = null;
 
@@ -237,6 +242,7 @@ class Invoice
         $this->customerCity                 = $customer?->address->city;
         $this->customerRegion               = $customer?->address->region;
         $this->customerEmail                = $customer?->email;
+        $this->customerEmailKey             = $customer?->email === null ? null : mb_strtolower($customer->email);
         $this->customerLocale               = $customer?->locale;
         $this->customerKind                 = ($customer->kind ?? CustomerKind::Business)->value;
         $this->customerNaturalPerson        = $customer->naturalPerson ?? false;
@@ -422,6 +428,7 @@ class Invoice
         $this->customerCity         = null;
         $this->customerRegion       = null;
         $this->customerEmail        = null;
+        $this->customerEmailKey     = null;
         $this->customerRefType      = null;
         $this->customerRefId        = null;
         $this->redactedAt           = $now;
@@ -619,6 +626,12 @@ class Invoice
     public function getCustomerName(): ?string
     {
         return $this->customerName;
+    }
+
+    /** The lower-cased snapshot e-mail (exact match for GDPR export and erasure). */
+    public function getCustomerEmailKey(): ?string
+    {
+        return $this->customerEmailKey;
     }
 
     /** The customer tax id key (exact match for GDPR export). */

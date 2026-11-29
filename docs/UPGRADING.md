@@ -28,7 +28,7 @@ CREATE TABLE nowo_invoice (
   customer_tax_id_kind VARCHAR(8) DEFAULT NULL, customer_country VARCHAR(2) DEFAULT NULL,
   customer_address_line1 VARCHAR(200) DEFAULT NULL, customer_address_line2 VARCHAR(200) DEFAULT NULL,
   customer_postal_code VARCHAR(20) DEFAULT NULL, customer_city VARCHAR(100) DEFAULT NULL, customer_region VARCHAR(100) DEFAULT NULL,
-  customer_email VARCHAR(254) DEFAULT NULL, customer_locale VARCHAR(5) DEFAULT NULL, customer_kind VARCHAR(8) NOT NULL,
+  customer_email VARCHAR(254) DEFAULT NULL, customer_email_key VARCHAR(254) DEFAULT NULL, customer_locale VARCHAR(5) DEFAULT NULL, customer_kind VARCHAR(8) NOT NULL,
   customer_natural_person TINYINT(1) NOT NULL, customer_equivalence_surcharge TINYINT(1) NOT NULL,
   issuer_snapshot JSON DEFAULT NULL, issuer_iban_sealed VARCHAR(1024) DEFAULT NULL, payment_terms VARCHAR(500) DEFAULT NULL,
   customer_notes LONGTEXT DEFAULT NULL, legal_mentions LONGTEXT DEFAULT NULL, internal_notes LONGTEXT DEFAULT NULL,
@@ -75,7 +75,7 @@ CREATE TABLE nowo_invoice_document (
 );
 CREATE TABLE nowo_invoice_delivery (
   id CHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, kind VARCHAR(8) NOT NULL,
-  recipients LONGTEXT NOT NULL, sent_at DATETIME(6) NOT NULL, actor_id VARCHAR(128) DEFAULT NULL, mail_ref VARCHAR(128) DEFAULT NULL,
+  recipients LONGTEXT NOT NULL, recipients_key LONGTEXT NOT NULL, sent_at DATETIME(6) NOT NULL, actor_id VARCHAR(128) DEFAULT NULL, mail_ref VARCHAR(128) DEFAULT NULL,
   redacted_at DATETIME(6) DEFAULT NULL, INDEX nowo_invoice_delivery_idx (tenant_id, invoice_id, sent_at), PRIMARY KEY (id)
 );
 CREATE TABLE nowo_invoice_settings (

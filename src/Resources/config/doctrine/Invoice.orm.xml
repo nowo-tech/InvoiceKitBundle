@@ -49,6 +49,7 @@
         <field name="customerCity" column="customer_city" type="string" length="100" nullable="true"/>
         <field name="customerRegion" column="customer_region" type="string" length="100" nullable="true"/>
         <field name="customerEmail" column="customer_email" type="string" length="254" nullable="true"/>
+        <field name="customerEmailKey" column="customer_email_key" type="string" length="254" nullable="true"/>
         <field name="customerLocale" column="customer_locale" type="string" length="5" nullable="true"/>
         <field name="customerKind" column="customer_kind" type="string" length="8"/>
         <field name="customerNaturalPerson" column="customer_natural_person" type="boolean"/>

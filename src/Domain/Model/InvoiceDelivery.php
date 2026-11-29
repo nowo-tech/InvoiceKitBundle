@@ -6,12 +6,13 @@ namespace Nowo\InvoiceKitBundle\Domain\Model;
 
 use DateTimeImmutable;
 
+use function array_map;
 use function in_array;
 use function is_array;
 use function is_string;
 use function json_decode;
 use function json_encode;
-use function strtolower;
+use function mb_strtolower;
 
 use const JSON_THROW_ON_ERROR;
 use const JSON_UNESCAPED_SLASHES;
@@ -25,6 +26,9 @@ class InvoiceDelivery
 {
     /** The recipients as a JSON list in a text column, so every engine can search it with LIKE (PostgreSQL `json` cannot). */
     private string $recipients;
+
+    /** The recipients lower-cased in the same JSON form: the GDPR match key on every engine (SQLite `LOWER()` is ASCII only). */
+    private string $recipientsKey;
 
     /**
      * Wires the row.
@@ -42,7 +46,20 @@ class InvoiceDelivery
         private ?string $mailRef = null,
         private ?DateTimeImmutable $redactedAt = null,
     ) {
-        $this->recipients = self::encode($recipients);
+        $this->recipients    = self::encode($recipients);
+        $this->recipientsKey = self::encode(self::keys($recipients));
+    }
+
+    /**
+     * The recipients lower-cased.
+     *
+     * @param list<string> $recipients
+     *
+     * @return list<string>
+     */
+    public static function keys(array $recipients): array
+    {
+        return array_map(mb_strtolower(...), $recipients);
     }
 
     /**
@@ -66,7 +83,7 @@ class InvoiceDelivery
         $changed = false;
         $kept    = [];
         foreach ($this->getRecipients() as $recipient) {
-            if (in_array(strtolower($recipient), $emails, true)) {
+            if (in_array(mb_strtolower($recipient), $emails, true)) {
                 $kept[]  = $label;
                 $changed = true;
             } else {
@@ -74,8 +91,9 @@ class InvoiceDelivery
             }
         }
         if ($changed) {
-            $this->recipients = self::encode($kept);
-            $this->redactedAt = $now;
+            $this->recipients    = self::encode($kept);
+            $this->recipientsKey = self::encode(self::keys($kept));
+            $this->redactedAt    = $now;
         }
 
         return $changed;
@@ -87,6 +105,12 @@ class InvoiceDelivery
     public function replaceActor(string $pseudonym): void
     {
         $this->actorId = $pseudonym;
+    }
+
+    /** The lower-cased recipients (JSON), the GDPR match key. */
+    public function getRecipientsKey(): string
+    {
+        return $this->recipientsKey;
     }
 
     /** When recipients were redacted. */

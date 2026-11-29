@@ -9,13 +9,14 @@ use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
 /**
  * GDPR (FR-016, contract §19), for the host's export and erasure flows (no permission check: the host decides who may
- * run them). A subject is matched by its customer reference, its e-mails (snapshot e-mail and delivery recipients, exact,
- * lower-cased) or its tax ids (comparison key). Issued invoices are kept for a legal obligation (GDPR art. 17.3.b).
+ * run them). A subject is matched by its customer reference, its e-mails (snapshot e-mail and delivery recipients,
+ * case-insensitive on every engine through lower-cased key columns) or its tax ids (comparison key). Issued invoices are kept for a legal obligation (GDPR art. 17.3.b).
  */
 interface InvoicePersonalDataInterface
 {
     /**
-     * The invoices of a subject (snapshot and the deliveries to its e-mails), JSON-ready.
+     * The invoices of a subject (snapshot and the deliveries to its e-mails), JSON-ready. A delivery lists only the
+     * subject's own addresses (its e-mails and the invoice's snapshot e-mail) and the count of other recipients.
      *
      * @param list<string> $emails
      * @param list<string> $taxIds

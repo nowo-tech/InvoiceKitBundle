@@ -32,7 +32,7 @@ use function is_string;
 final readonly class ImmutabilityGuard
 {
     /** Customer snapshot columns the retention redaction may clear (with `redactedAt` in the same change set). */
-    public const REDACTION = ['customerName', 'customerTaxId', 'customerTaxIdKey', 'customerTaxIdKind', 'customerAddressLine1', 'customerAddressLine2', 'customerPostalCode', 'customerCity', 'customerRegion', 'customerEmail'];
+    public const REDACTION = ['customerName', 'customerTaxId', 'customerTaxIdKey', 'customerTaxIdKind', 'customerAddressLine1', 'customerAddressLine2', 'customerPostalCode', 'customerCity', 'customerRegion', 'customerEmail', 'customerEmailKey'];
 
     /** Columns an issued invoice may still change (properties). */
     public const WRITABLE = ['deliveryStatus', 'lastSentAt', 'sendCount', 'internalNotes', 'pdfStatus', 'documentHash', 'paymentStatus', 'paidMinor', 'outstandingMinor', 'rectifiedTotalMinor', 'verifactuStatus', 'redactedAt', 'customerRefType', 'customerRefId', 'version', 'updatedAt'];

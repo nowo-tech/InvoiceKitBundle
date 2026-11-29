@@ -18,7 +18,7 @@ use Psr\Clock\ClockInterface;
 
 use function array_map;
 use function in_array;
-use function strtolower;
+use function mb_strtolower;
 
 use const DATE_ATOM;
 
@@ -53,11 +53,12 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
             $ids = [];
             foreach ($this->store->forSubject($tenant, $customer, $emails, $keys) as $invoice) {
                 $ids[$invoice->getId()] = true;
-                $out[]                  = $this->invoice($invoice) + ['deliveries' => array_map($this->delivery(...), $this->store->deliveries($tenant, $invoice->getId()))];
+                $own                    = $invoice->getCustomerEmailKey() === null ? $emails : [...$emails, $invoice->getCustomerEmailKey()];
+                $out[]                  = $this->invoice($invoice) + ['deliveries' => array_map(fn (InvoiceDelivery $delivery): array => $this->delivery($delivery, $own), $this->store->deliveries($tenant, $invoice->getId()))];
             }
             foreach ($this->store->deliveriesTo($tenant, $emails) as $delivery) {
                 if (!isset($ids[$delivery->getInvoiceId()])) {
-                    $out[] = ['id' => $delivery->getInvoiceId(), 'deliveries' => [$this->delivery($delivery)]];
+                    $out[] = ['id' => $delivery->getInvoiceId(), 'deliveries' => [$this->delivery($delivery, $emails)]];
                 }
             }
 
@@ -149,13 +150,26 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
     }
 
     /**
-     * The export of one send.
+     * The export of one send: only the subject's own addresses (`$emails`, lower-cased), and how many others received
+     * it (data minimisation: another recipient's address is not the subject's data).
      *
-     * @return array{sent_at: string, recipients: list<string>}
+     * @param list<string> $emails
+     *
+     * @return array{sent_at: string, recipients: list<string>, other_recipients: int}
      */
-    private function delivery(InvoiceDelivery $delivery): array
+    private function delivery(InvoiceDelivery $delivery, array $emails): array
     {
-        return ['sent_at' => $delivery->getSentAt()->format(DATE_ATOM), 'recipients' => $delivery->getRecipients()];
+        $own    = [];
+        $others = 0;
+        foreach ($delivery->getRecipients() as $recipient) {
+            if (in_array(mb_strtolower($recipient), $emails, true)) {
+                $own[] = $recipient;
+            } else {
+                ++$others;
+            }
+        }
+
+        return ['sent_at' => $delivery->getSentAt()->format(DATE_ATOM), 'recipients' => $own, 'other_recipients' => $others];
     }
 
     /**
@@ -169,7 +183,7 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
     {
         $out = [];
         foreach ($emails as $email) {
-            $lower = strtolower($email);
+            $lower = mb_strtolower($email);
             if (!in_array($lower, $out, true)) {
                 $out[] = $lower;
             }

@@ -30,6 +30,7 @@ use Nowo\InvoiceKitBundle\Domain\Model\IssuerRecord;
 use Nowo\InvoiceKitBundle\Domain\Model\Sequence;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
+use Nowo\InvoiceKitBundle\Domain\Tax\TaxGroupTotal;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
@@ -44,10 +45,11 @@ use function is_array;
 use function is_numeric;
 use function is_string;
 use function ksort;
+use function mb_strtolower;
 use function method_exists;
-use function strtolower;
 use function strtr;
 use function substr;
+use function usort;
 
 /**
  * {@see InvoiceStoreInterface} on the kit's entity manager. Every query names the tenant; every row read back is kept
@@ -158,6 +160,8 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
                 $kept[] = $group;
             }
         }
+
+        usort($kept, static fn (InvoiceTaxGroup $x, InvoiceTaxGroup $y): int => TaxGroupTotal::compare($x->toTotal(), $y->toTotal()));
 
         return $kept;
     }
@@ -301,7 +305,8 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
             $qb->andWhere('i.currency = :currency')->setParameter('currency', $query->currency);
         }
         if ($query->text !== null && $query->text !== '') {
-            $qb->andWhere("(i.number LIKE :text ESCAPE '!' OR i.customerName LIKE :text ESCAPE '!')")->setParameter('text', $this->contains($query->text));
+            // Case-insensitive on every engine (PostgreSQL LIKE is case-sensitive; SQLite LOWER() folds ASCII only).
+            $qb->andWhere("(LOWER(i.number) LIKE :text ESCAPE '!' OR LOWER(i.customerName) LIKE :text ESCAPE '!')")->setParameter('text', $this->contains(mb_strtolower($query->text)));
         }
     }
 
@@ -434,14 +439,14 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         $qb  = $this->em()->createQueryBuilder()->select('d')->from(InvoiceDelivery::class, 'd')->where('d.tenantId = :tenant')->setParameter('tenant', $tenant->value);
         $any = [];
         foreach (array_values($emails) as $n => $email) {
-            $any[] = "LOWER(d.recipients) LIKE :e{$n} ESCAPE '!'";
-            $qb->setParameter('e' . $n, $this->contains(substr(InvoiceDelivery::encode([strtolower($email)]), 2, -2)));
+            $any[] = "d.recipientsKey LIKE :e{$n} ESCAPE '!'";
+            $qb->setParameter('e' . $n, $this->contains(substr(InvoiceDelivery::encode(InvoiceDelivery::keys([$email])), 2, -2)));
         }
         $rows = $qb->andWhere(implode(' OR ', $any))->orderBy('d.sentAt')->getQuery()->getResult();
         $kept = [];
         foreach ($this->exact($rows, InvoiceDelivery::class, $tenant) as $delivery) {
             foreach ($delivery->getRecipients() as $recipient) {
-                if (in_array(strtolower($recipient), $emails, true)) {
+                if (in_array(mb_strtolower($recipient), $emails, true)) {
                     $kept[] = $delivery;
                     break;
                 }
@@ -523,7 +528,7 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
             $qb->setParameter('ctype', $customer->type)->setParameter('cid', $customer->id);
         }
         if ($emails !== []) {
-            $any[] = 'i.customerEmail IN (:emails)';
+            $any[] = 'i.customerEmailKey IN (:emails)';
             $qb->setParameter('emails', $emails);
         }
         if ($taxIdKeys !== []) {
