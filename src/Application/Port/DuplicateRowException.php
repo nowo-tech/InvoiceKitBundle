@@ -34,8 +34,13 @@ final class DuplicateRowException extends RuntimeException
     /** MySQL / MariaDB: the text between the last two quote marks of any language (`… '<key>'` plus words after it or not). */
     private const LAST_QUOTED = '/[\'"`´‘’“”«»「」]([^\'"`´‘’“”«»「」]*)[\'"`´‘’“”«»「」][^\'"`´‘’“”«»「」]*\z/u';
 
-    /** MySQL / MariaDB: a printf placeholder the server left unfilled in a broken translation (MariaDB sw: `'%-.64T'`). */
-    private const UNFILLED_PLACEHOLDER = '/%-?\.\d+[sT]/';
+    /**
+     * MySQL / MariaDB: a printf placeholder the server left unfilled in a broken translation, as a whole quoted token
+     * (MariaDB sw: the rendered `'%-.64T'` or the template verbatim `'% -.64T'`; the conversions `s`, `T`, `d`, `u`, `lu`,
+     * `llu`, `M` and `` `s `` with any flags, width or precision; audit ZFG-I1). Only a whole token counts: a `%` inside
+     * the echoed duplicate value (a tenant id such as `my%20shop`) is data, not a placeholder (audit ZFM-L1).
+     */
+    private const UNFILLED_PLACEHOLDER = '/[\'"`´‘’“”«»「」][ \x{A0}]*%[- +#0]*\d*(?:\.\d+)?(?:l{0,2}u|[sTdM]|`s)[ \x{A0}]*[\'"`´‘’“”«»「」]/u';
 
     /** The columns SQLite names instead (`nowo_invoice.tenant_id, nowo_invoice.number`): any of the two key columns. */
     private const NUMBER_COLUMNS = '/(?:\A|,\s*)[^,\s]*invoice\.(?:number|sequence_value)(?=,|\z)/D';
@@ -61,7 +66,7 @@ final class DuplicateRowException extends RuntimeException
      * - 23505 (PostgreSQL): the first line of the message holds the constraint name, whatever its language and
      *   quoting; the values are only in the `DETAIL:` line after it, which is never read.
      * - SQLite (not localised): the column list after `UNIQUE constraint failed:`.
-     * - otherwise (MySQL / MariaDB 23000): the key name is the last quoted token, whatever the words before or after
+     * - otherwise (MySQL / MariaDB, SQLSTATE 23000; any other reported state is never a number key): the key name is the last quoted token, whatever the words before or after
      *   it (cs, sk, hu and ja put words after it: audit ZFA-I1), and it must be the whole token, anchored. MariaDB's
      *   Swahili message is broken (an unfilled `%-.64T` placeholder, and the value in the key slot): there the slot
      *   cannot be trusted, so the key is never a number key (fail-safe, as ZEX-I1; audit ZFA-I2).
@@ -80,6 +85,12 @@ final class DuplicateRowException extends RuntimeException
         }
         if ($state === '23505') {
             return preg_match(self::NUMBER_NAME, (string) strtok($text, "\n")) === 1;
+        }
+
+        // Audit ZFG-I2: MySQL / MariaDB report SQLSTATE 23000; any other reported state is not read (fail-safe). An
+        // exception without a state (a bare message) is still read by its message.
+        if ($state !== null && $state !== '23000') {
+            return false;
         }
 
         if (preg_match(self::UNFILLED_PLACEHOLDER, $text) === 1 || preg_match(self::LAST_QUOTED, $text, $m) !== 1) {

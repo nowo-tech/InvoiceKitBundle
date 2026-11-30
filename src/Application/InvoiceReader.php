@@ -58,6 +58,8 @@ use function preg_replace;
  */
 final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTotalsBySeriesInterface
 {
+    private LoggerInterface $logger;
+
     /**
      * @param iterable<InvoiceSourceProviderInterface> $sources
      */
@@ -67,8 +69,9 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         private InvoiceDocumentStoreInterface $documents,
         private InvoiceIssuerProviderInterface $issuers,
         private iterable $sources = [],
-        private LoggerInterface $logger = new NullLogger(),
+        ?LoggerInterface $logger = null,
     ) {
+        $this->logger = $logger ?? new NullLogger();
     }
 
     /**

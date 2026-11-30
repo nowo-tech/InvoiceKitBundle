@@ -11,6 +11,8 @@ use Nowo\InvoiceKitBundle\Application\Port\DuplicateRowException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Throwable;
 
+use function preg_match;
+
 /**
  * The real duplicate-key message of MySQL / MariaDB under each `lc_messages` (audit ZFA-I1): a number collision is
  * recognised whatever the words of the server's language, and a duplicate idempotency key never is.
@@ -51,6 +53,40 @@ final class DuplicateKeyLocaleTest extends InvoiceTestCase
             self::fail('A duplicate was expected.');
         } catch (Throwable $e) {
             self::assertTrue((new DuplicateRowException($e))->numberKey, $locale . ': ' . $e->getMessage());
+        } finally {
+            $connection->executeStatement('DROP TEMPORARY TABLE nowo_invoice_copy');
+            $connection->executeStatement("SET SESSION lc_messages = 'en_US'");
+        }
+    }
+
+    public function testMariaDbSwahiliMessageIsNeverANumberKey(): void
+    {
+        // Audit ZFG-I4: `sw_KE` is accepted by MariaDB 11.4 (not by MySQL, which skips here) and its duplicate-key message
+        // is broken: an unfilled placeholder and the value in the key slot. The real message must fail safe.
+        $this->kit();
+        $this->issuer();
+        $id = $this->draft();
+        $this->issue($id);
+        $connection = $this->connection();
+        if (!$connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            self::markTestSkipped('MySQL / MariaDB message languages.');
+        }
+        try {
+            $connection->executeStatement("SET SESSION lc_messages = 'sw_KE'");
+        } catch (Throwable) {
+            self::markTestSkipped('The server has no sw_KE messages (MySQL).');
+        }
+        $connection->executeStatement('CREATE TEMPORARY TABLE nowo_invoice_copy AS SELECT * FROM nowo_invoice');
+        $connection->executeStatement("UPDATE nowo_invoice_copy SET id = '00000000-0000-7000-8000-0000000000aa'");
+        try {
+            $connection->executeStatement('INSERT INTO nowo_invoice SELECT * FROM nowo_invoice_copy');
+            self::fail('A duplicate was expected.');
+        } catch (Throwable $e) {
+            if (preg_match('/%[- +#0]*\d*(?:\.\d+)?[sTd]/', $e->getMessage()) !== 1) {
+                self::markTestSkipped('This server fills the sw_KE placeholder: ' . $e->getMessage());
+            }
+            // A real number collision, reported as a conflict (never as a duplicate number): fail-safe, documented.
+            self::assertFalse((new DuplicateRowException($e))->numberKey, $e->getMessage());
         } finally {
             $connection->executeStatement('DROP TEMPORARY TABLE nowo_invoice_copy');
             $connection->executeStatement("SET SESSION lc_messages = 'en_US'");

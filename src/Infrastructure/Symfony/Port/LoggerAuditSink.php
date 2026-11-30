@@ -16,11 +16,14 @@ use Psr\Log\NullLogger;
  */
 final readonly class LoggerAuditSink implements InvoiceAuditSinkInterface
 {
+    private LoggerInterface $logger;
+
     /**
-     * Wires the logger.
+     * Wires the logger (null, as a missing `logger` service passes, discards the entries).
      */
-    public function __construct(private LoggerInterface $logger = new NullLogger())
+    public function __construct(?LoggerInterface $logger = null)
     {
+        $this->logger = $logger ?? new NullLogger();
     }
 
     /**

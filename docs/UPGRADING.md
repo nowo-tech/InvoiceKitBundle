@@ -1,9 +1,19 @@
 # Upgrading
 
+## To 0.1.4
+
+No schema change and no configuration change. The duplicate-key detection (see "To 0.1.3") now reads a MySQL / MariaDB
+message only when the driver reports SQLSTATE 23000 (or reports no state). A message is read as broken (and never as
+a duplicate number) when it holds a whole quoted unfilled placeholder: the conversions `s`, `T`, `d`, `u`, `lu`,
+`llu`, `M` and `` `s ``, with any flags, width or precision, as in MariaDB's `'%-.64T'` or `'% -.64T'`. A `%` inside
+the quoted duplicate value (for example a tenant id such as `my%20shop`) is data and does not count. The supported engines are MySQL, MariaDB, PostgreSQL and SQLite (the CI matrix); on another
+engine a duplicate may be reported as `CONFLICT_001`. The `logger` parameter of `LoggerAuditSink`, `KitIssuerProvider`,
+`DocumentService` and `InvoiceReader` is now nullable.
+
 ## To 0.1.3
 
 No schema change and no configuration change. The duplicate-key detection of 0.1.2 (see "To 0.1.2") is now qualified:
-it recognises a duplicate by SQLSTATE 23000 and the last quoted key name of the server message, whatever the language
+it recognises a duplicate by the last quoted key name of the server message, whatever the language
 of the message. A MariaDB message whose placeholder was not filled in fails safe: it is reported as `CONFLICT_001`
 (a conflict) and never as a duplicate number. The `logger` parameter of `InvoiceApiOperations` is now nullable.
 

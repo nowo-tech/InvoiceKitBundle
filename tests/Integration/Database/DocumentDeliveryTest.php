@@ -5,24 +5,34 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Tests\Integration\Database;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Nowo\InvoiceKitBundle\Application\DocumentService;
 use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
 use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
 use Nowo\InvoiceKitBundle\Application\Input\SendInput;
 use Nowo\InvoiceKitBundle\Application\Input\SettingsInput;
+use Nowo\InvoiceKitBundle\Application\InvoiceReader;
+use Nowo\InvoiceKitBundle\Application\Port\InvoiceStoreInterface;
 use Nowo\InvoiceKitBundle\Application\Port\TransactionRunnerInterface;
+use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
+use Nowo\InvoiceKitBundle\Application\Support\SeriesCatalogue;
 use Nowo\InvoiceKitBundle\Domain\Enum\DeliveryStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\DocumentTamperedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\UnavailableException;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceAuditSinkInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceBrandProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentStoreInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssuerProviderInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSecretBoxInterface;
 use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\RenderedPdf;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
+use Nowo\InvoiceKitBundle\Tests\Fixtures\TestDoubles;
 
 /**
  * Stored documents (render, retry, tamper check) and sending (FR-011 / FR-012).
@@ -185,6 +195,51 @@ final class DocumentDeliveryTest extends InvoiceTestCase
         } catch (DocumentTamperedException) {
         }
         self::assertContains('invoice.document_tampered', array_map(static fn (AuditEntry $e): string => $e->action, $this->st()->audit));
+    }
+
+    public function testWithoutALoggerAFailedRenderStillLeavesTheDocumentFailed(): void
+    {
+        // Audit ZFG-I3: a missing `logger` service passes null (`nullOnInvalid()`): the document service falls back to a null logger.
+        $this->kit();
+        $this->issuer();
+        $this->st()->failRender = true;
+        $id                     = $this->draft();
+        $this->issue($id);
+        $documents = new DocumentService(
+            $this->inner(InvoiceStoreInterface::class),
+            $this->inner(TransactionRunnerInterface::class),
+            $this->inner(InvoiceDocumentStoreInterface::class),
+            $this->inner(InvoiceBrandProviderInterface::class),
+            $this->inner(InvoiceSecretBoxInterface::class),
+            $this->inner(InvoiceAuditSinkInterface::class),
+            $this->clock(),
+            $this->inner(TestDoubles::class),
+            null,
+            null,
+        );
+        self::assertSame(PdfStatus::Failed, $documents->store(new TenantRef('default'), $id));
+    }
+
+    public function testWithoutALoggerATamperedDocumentIsStillRefused(): void
+    {
+        // Audit ZFG-I3: the reader falls back to a null logger when the `logger` service is missing.
+        $this->kit();
+        $this->issuer();
+        $id = $this->draft();
+        $this->issue($id);
+        $em = $this->c->get('nowo_invoice_kit.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        $em->getConnection()->executeStatement('UPDATE nowo_invoice_document SET content = ?', ['%PDF-tampered']);
+        $reader = new InvoiceReader(
+            $this->inner(KitSupport::class),
+            $this->inner(SeriesCatalogue::class),
+            $this->inner(InvoiceDocumentStoreInterface::class),
+            $this->inner(InvoiceIssuerProviderInterface::class),
+            [],
+            null,
+        );
+        $this->expectException(DocumentTamperedException::class);
+        $reader->pdf($id);
     }
 
     public function testNoSenderIsUnavailable(): void
