@@ -125,6 +125,22 @@ final class RaceBranchesTest extends TestCase
         yield 'postgresql es number' => ["SQLSTATE[23505]: Unique violation: 7 ERROR:  llave duplicada viola restricción de unicidad «nowo_invoice_number_uniq»\nDETAIL:  Ya existe la llave (tenant_id, number)=(default, F1).", true];
         yield 'postgresql de idempotency' => ["SQLSTATE[23505]: Unique violation: 7 FEHLER:  doppelter Schlüsselwert verletzt Unique-Constraint »nowo_invoice_idempotency_pkey«\nDETAIL:  Schlüssel »(tenant_id, idem_key, operation)=(default, nowo_invoice_number_uniq, invoice.issue)« existiert bereits.", false];
         yield 'postgresql fr idempotency with a fake name in the detail' => ["SQLSTATE[23505]: Unique violation: 7 ERREUR:  la valeur d'une clé dupliquée rompt la contrainte unique « nowo_invoice_idempotency_pkey »\nDETAIL:  La clé « (tenant_id, idem_key, operation)=(default, x » rompt la contrainte unique « nowo_invoice_number_uniq, invoice.issue) » existe déjà.", false];
+        // ZFA-I1: translations that put words after the key name (real messages of MySQL 8.4 / MariaDB 11.4).
+        yield 'mysql cs number' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Zdvojený klíč 'default-F1' (číslo klíče 'nowo_invoice.nowo_invoice_number_uniq')", true];
+        yield 'mysql sk sequence' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Opakovaný kľúč 'default-1' (číslo kľúča 'nowo_invoice.nowo_invoice_sequence_uniq')", true];
+        yield 'mariadb hu number' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplikalt bejegyzes 'default-F1' a 'nowo_invoice_number_uniq' kulcs szerint", true];
+        yield 'mysql hu number with a full stop' => ["Duplikalt bejegyzes 'default-F1' a 'nowo_invoice.nowo_invoice_number_uniq' kulcs szerint.", true];
+        yield 'mysql ja number' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 'default-F1' は索引 'nowo_invoice.nowo_invoice_number_uniq' で重複しています。", true];
+        yield 'mysql cs idempotency' => ["Zdvojený klíč 'default-nowo_invoice_number_uniq-invoice.issue' (číslo klíče 'nowo_invoice_idempotency.PRIMARY')", false];
+        yield 'mysql hu key named like a number key' => ["Duplikalt bejegyzes 'x' a 'nowo_invoice_number_uniq-invoice.issue' kulcs szerint", false];
+        yield 'mysql ja fake key before the real one' => ["'x' は索引 'nowo_invoice_number_uniq' で 'nowo_invoice_idempotency.PRIMARY' で重複しています。", false];
+        yield 'mysql other quote marks' => ['Entrée en double « default-F1 » pour la clef « nowo_invoice_number_uniq »', true];
+        yield 'mysql name with a longer prefix' => ["Duplicate entry 'x' for key 'nowo_invoice_number_uniq_old'", false];
+        yield 'mysql name with a foreign prefix' => ["Duplicate entry 'x' for key 'x.nowo_invoice_number_uniq.y'", false];
+        yield 'invalid utf-8' => ["Duplicate entry '\xff' for key 'nowo_invoice_number_uniq'", false];
+        // ZFA-I2: MariaDB sw is broken (an unfilled placeholder, the value in the key slot): the slot is never trusted.
+        yield 'mariadb sw number (broken message)' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Ingizo rudufu '%-.64T' kwa ufunguo wa 'default-F1'", false];
+        yield 'mariadb sw value imitating the key' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Ingizo rudufu '%-.64T' kwa ufunguo wa 'nowo_invoice_number_uniq'", false];
     }
 
     #[DataProvider('duplicateMessages')]

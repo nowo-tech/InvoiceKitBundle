@@ -1,11 +1,18 @@
 # Upgrading
 
+## To 0.1.3
+
+No schema change and no configuration change. The duplicate-key detection of 0.1.2 (see "To 0.1.2") is now qualified:
+it recognises a duplicate by SQLSTATE 23000 and the last quoted key name of the server message, whatever the language
+of the message. A MariaDB message whose placeholder was not filled in fails safe: it is reported as `CONFLICT_001`
+(a conflict) and never as a duplicate number. The `logger` parameter of `InvoiceApiOperations` is now nullable.
+
 ## To 0.1.2
 
 No schema change and no configuration change. `symfony/polyfill-intl-normalizer` is now a direct requirement (run
 `composer update nowo-tech/invoice-kit-bundle`): the NFC form of the GDPR e-mail key (see "To 0.1.1") no longer depends
 on the intl extension, which is not needed any more (the polyfill is used when it is absent, with the same result).
-The duplicate-key detection of the issue no longer depends on the language of the database server's messages.
+The duplicate-key detection of the issue no longer depends on the language of the database server's messages (qualified in "To 0.1.3").
 
 
 ## To 0.1.1
