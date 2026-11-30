@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Issue: `INV_005` and the `invoice.number_taken` audit survive a localised database server (`lc_messages`). The
+  duplicate-key message is no longer read by its English words: the SQLSTATE comes from the driver's structured data
+  (or the `SQLSTATE[…]` prefix), and only the constraint name is matched, on the first line of a PostgreSQL message
+  (the values are in the `DETAIL:` line, never read) and at the end of a MySQL / MariaDB message (after the value). A
+  real number collision no longer becomes `CONFLICT_001` + `Retry-After`, and a caller-chosen value still cannot spoof
+  the name (audit ZEX-I1).
+- GDPR export: the own-address list of an invoice found by its customer reference is the snapshot e-mail's key as
+  computed now, not the stored one, so a send to a non-NFC snapshot address stored by 0.1.0 is listed instead of being
+  counted under `other_recipients` (audit ZEX-I2).
+- API send: a failed release of the claim after a failed hand-over logs a warning (the exception class and the
+  operation only: no key, no recipient) through the optional logger; the call still answers `INV_009` (audit ZEX-I4).
+
+### Changed
+
+- `symfony/polyfill-intl-normalizer` is required (it was only there through `symfony/console`), so the NFC e-mail key
+  never depends on the intl extension; the `ext-intl` suggestion is dropped (audit ZEX-I3).
+
 ## [0.1.1] - 2026-11-29
 
 ### Fixed

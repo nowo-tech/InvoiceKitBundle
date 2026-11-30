@@ -30,6 +30,8 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceFeatureGateInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\StoredPdf;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Throwable;
 
 use function array_is_list;
@@ -97,6 +99,7 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
         private int $denyStatus = 404,
         private bool $allowFiscal = false,
         private int $retryAfter = 2,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -285,7 +288,7 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
      * Deletes this call's pending claim of the key (the send's mail did not leave); another call's claim is kept. When
      * the database fails here, the claim stays pending until the purge (`api.idempotency_hours`): the key answers
      * `CONFLICT_001` meanwhile, never a second mail, and the call still answers its own `INV_009` (the release failure
-     * never replaces it).
+     * never replaces it) and a warning is logged.
      */
     private function release(InvoiceApiCall $call, string $claim): void
     {
@@ -296,8 +299,10 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
                     $this->store->remove($record); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
                 }
             });
-        } catch (Throwable) {
-            // Kept pending (see above): the UnavailableException the caller rethrows is the call's answer.
+        } catch (Throwable $e) {
+            // Kept pending (see above): the UnavailableException the caller rethrows is the call's answer. The operator
+            // is told why the key answers CONFLICT_001: the exception class and the operation only (audit ZEX-I4).
+            $this->logger->warning('nowo_invoice_kit: the claim of an idempotency key could not be released; it stays pending until the purge.', ['exception' => $e::class, 'operation' => $call->operation->value]);
         }
     }
 

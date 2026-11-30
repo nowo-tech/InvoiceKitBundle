@@ -454,7 +454,8 @@ type, source and customer references), `InvoiceDocumentStored` (hash), `InvoiceS
 ## 19. GDPR and retention
 
 Issued invoices are kept for a legal obligation (GDPR art. 6.1.c, erasure exception art. 17.3.b). A subject is matched
-by its customer reference, e-mails (snapshot e-mail and delivery recipients, case-insensitive and, with the intl extension, NFC-normalised
+by its customer reference, e-mails (snapshot e-mail and delivery recipients, case-insensitive and NFC-normalised, with `Normalizer` from the intl extension or the required
+`symfony/polyfill-intl-normalizer`,
 through the `customer_email_key` / `recipients_key` columns: NFC, then lower case) or tax ids. `export()` lists its invoices and the deliveries to its
 e-mails (only the subject's own addresses, plus the count of other recipients); `onErasure()` (same matchers) deletes its drafts (typed customers included), forgets
 the customer reference on its issued invoices (the snapshot stays) and redacts its e-mails from the delivery recipients

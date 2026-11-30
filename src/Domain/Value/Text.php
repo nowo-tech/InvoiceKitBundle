@@ -7,7 +7,6 @@ namespace Nowo\InvoiceKitBundle\Domain\Value;
 use InvalidArgumentException;
 use Normalizer;
 
-use function class_exists;
 use function is_string;
 use function mb_check_encoding;
 use function mb_strlen;
@@ -101,9 +100,9 @@ final class Text
     }
 
     /**
-     * The key an e-mail address is compared by (GDPR export and erasure): NFC-normalised when the intl extension is
-     * there (so an NFC and an NFD spelling match), lower-cased with `mb_strtolower`, normalised again (lower-casing can
-     * leave a string that is not NFC). At most {@see self::EMAIL_KEY_LENGTH} characters for an address `isEmail()`
+     * The key an e-mail address is compared by (GDPR export and erasure): NFC-normalised (so an NFC and an NFD spelling
+     * match: `symfony/polyfill-intl-normalizer` is required, so it applies without the intl extension too), lower-cased
+     * with `mb_strtolower`, normalised again (lower-casing can leave a string that is not NFC). At most {@see self::EMAIL_KEY_LENGTH} characters for an address `isEmail()`
      * accepts.
      */
     public static function emailKey(string $email): string
@@ -112,11 +111,11 @@ final class Text
     }
 
     /**
-     * `$value` in NFC, or as is without intl (or when it cannot be normalised: invalid UTF-8).
+     * `$value` in NFC, or as is when it cannot be normalised (invalid UTF-8).
      */
     private static function nfc(string $value): string
     {
-        $normalised = class_exists(Normalizer::class) ? Normalizer::normalize($value, Normalizer::FORM_C) : false;
+        $normalised = Normalizer::normalize($value, Normalizer::FORM_C);
 
         return is_string($normalised) ? $normalised : $value;
     }

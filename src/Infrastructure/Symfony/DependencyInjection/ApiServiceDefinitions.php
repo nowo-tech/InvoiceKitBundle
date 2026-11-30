@@ -57,6 +57,7 @@ final class ApiServiceDefinitions
             $c['security']['deny_status'],
             $c['api']['mcp']['allow_fiscal'],
             $c['conflict_response']['retry_after'],
+            service('logger')->nullOnInvalid(),
         ])->public();
         $s->alias(InvoiceApiOperationsInterface::class, InvoiceApiOperations::class)->public();
         if (!$c['api']['http']['enabled']) {

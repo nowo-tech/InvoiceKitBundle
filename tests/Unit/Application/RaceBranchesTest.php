@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Tests\Unit\Application;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\Driver\Exception as DriverException;
 use Nowo\InvoiceKitBundle\Application\Access\InvoiceCallerInterface;
 use Nowo\InvoiceKitBundle\Application\DeliveryService;
 use Nowo\InvoiceKitBundle\Application\DocumentService;
@@ -44,6 +45,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Nowo\TransactionContract\TransientFailureKind;
+use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -110,6 +112,19 @@ final class RaceBranchesTest extends TestCase
         yield 'postgresql key in the detail' => ["SQLSTATE[23505]: Unique violation: 7 ERROR:  duplicate key value violates unique constraint \"nowo_invoice_idempotency_pkey\"\nDETAIL:  Key (tenant_id, idem_key, operation)=(default, invoice_number_uniq, invoice.issue) already exists.", false];
         yield 'postgresql key with a fake key clause' => ["ERROR:  duplicate key value violates unique constraint \"nowo_invoice_idempotency_pkey\"\nDETAIL:  Key (tenant_id, idem_key, operation)=(default, x' for key 'nowo_invoice_number_uniq, invoice.issue) already exists.", false];
         yield 'unknown message' => ['x-invoice.number invoice_number_uniq', false];
+        // ZEX-I1: a localised server message (`lc_messages`) is decided by the structure and the constraint name, never the words.
+        yield 'mysql es number' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Entrada duplicada 'default-F1' para la clave 'nowo_invoice.nowo_invoice_number_uniq'", true];
+        yield 'mysql de number' => ["Doppelter Eintrag 'default-F1' für Schlüssel 'nowo_invoice.nowo_invoice_number_uniq'", true];
+        yield 'mariadb fr sequence' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicata du champ 'x' pour la clef 'nowo_invoice_sequence_uniq'", true];
+        yield 'mysql es idempotency' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Entrada duplicada 'default-k-invoice.issue' para la clave 'nowo_invoice_idempotency.PRIMARY'", false];
+        yield 'mysql es key named like a number key' => ["Entrada duplicada 'default-nowo_invoice_number_uniq-invoice.issue' para la clave 'nowo_invoice_idempotency.PRIMARY'", false];
+        yield 'mysql es key with a fake key clause' => ["Entrada duplicada 'default-x' para la clave 'nowo_invoice_number_uniq' para la clave 'nowo_invoice_idempotency.PRIMARY'", false];
+        yield 'mysql de key ending like a number key' => ["Doppelter Eintrag 'x' für Schlüssel 'nowo_invoice_number_uniq-invoice.issue' für Schlüssel 'PRIMARY'", false];
+        yield 'postgresql de number' => ["SQLSTATE[23505]: Unique violation: 7 FEHLER:  doppelter Schlüsselwert verletzt Unique-Constraint »nowo_invoice_number_uniq«\nDETAIL:  Schlüssel »(tenant_id, number)=(default, F1)« existiert bereits.", true];
+        yield 'postgresql fr sequence' => ["SQLSTATE[23505]: Unique violation: 7 ERREUR:  la valeur d'une clé dupliquée rompt la contrainte unique « nowo_invoice_sequence_uniq »\nDETAIL:  La clé « (tenant_id, sequence_value)=(default, 3) » existe déjà.", true];
+        yield 'postgresql es number' => ["SQLSTATE[23505]: Unique violation: 7 ERROR:  llave duplicada viola restricción de unicidad «nowo_invoice_number_uniq»\nDETAIL:  Ya existe la llave (tenant_id, number)=(default, F1).", true];
+        yield 'postgresql de idempotency' => ["SQLSTATE[23505]: Unique violation: 7 FEHLER:  doppelter Schlüsselwert verletzt Unique-Constraint »nowo_invoice_idempotency_pkey«\nDETAIL:  Schlüssel »(tenant_id, idem_key, operation)=(default, nowo_invoice_number_uniq, invoice.issue)« existiert bereits.", false];
+        yield 'postgresql fr idempotency with a fake name in the detail' => ["SQLSTATE[23505]: Unique violation: 7 ERREUR:  la valeur d'une clé dupliquée rompt la contrainte unique « nowo_invoice_idempotency_pkey »\nDETAIL:  La clé « (tenant_id, idem_key, operation)=(default, x » rompt la contrainte unique « nowo_invoice_number_uniq, invoice.issue) » existe déjà.", false];
     }
 
     #[DataProvider('duplicateMessages')]
@@ -118,6 +133,35 @@ final class RaceBranchesTest extends TestCase
         self::assertSame($numberKey, (new DuplicateRowException(new RuntimeException($message)))->numberKey);
         // DBAL wraps the driver's exception: its own message (with the query) is not read, the driver's is.
         self::assertSame($numberKey, (new DuplicateRowException(new RuntimeException('An exception occurred while executing a query: invoice_number_uniq', 0, new RuntimeException($message))))->numberKey);
+    }
+
+    public function testTheSqlStateOfTheDriverDecidesTheMessageFormat(): void
+    {
+        // ZEX-I1: without the `SQLSTATE[…]` prefix (another driver), the state comes from the structured data.
+        $pgFirstLine = 'ERREUR:  la valeur d\'une clé dupliquée rompt la contrainte unique « nowo_invoice_number_uniq »';
+        $pgDetail    = "\nDETAIL:  La clé « (a)=(b) » existe déjà.";
+        $driver      = new class($pgFirstLine . $pgDetail) extends RuntimeException implements DriverException {
+            public function getSQLState(): string
+            {
+                return '23505';
+            }
+        };
+        self::assertTrue((new DuplicateRowException($driver))->numberKey);
+        $pdo            = new PDOException($pgFirstLine . $pgDetail);
+        $pdo->errorInfo = ['23505', 7, $pgFirstLine . $pgDetail];
+        self::assertTrue((new DuplicateRowException($pdo))->numberKey);
+        // The number key's name only in the DETAIL line (a caller-chosen value) is not the constraint.
+        $pdo            = new PDOException("ERREUR:  rompt la contrainte unique « nowo_invoice_idempotency_pkey »\nDETAIL:  (x)=(nowo_invoice_number_uniq) existe déjà.");
+        $pdo->errorInfo = ['23505', 7, 'x'];
+        self::assertFalse((new DuplicateRowException($pdo))->numberKey);
+        // A driver exception without a state falls back to the message tail.
+        $none = new class("Entrada duplicada 'x' para la clave 'nowo_invoice_number_uniq'") extends RuntimeException implements DriverException {
+            public function getSQLState(): ?string
+            {
+                return null;
+            }
+        };
+        self::assertTrue((new DuplicateRowException($none))->numberKey);
     }
 
     public function testLockConflictInTheStoreUnitIsCommitted(): void

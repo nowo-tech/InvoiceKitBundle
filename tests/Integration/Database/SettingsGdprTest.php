@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Tests\Integration\Database;
 
+use Doctrine\ORM\EntityManagerInterface;
 use Normalizer;
 use Nowo\InvoiceKitBundle\Application\Access\SessionCaller;
 use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
@@ -27,6 +28,7 @@ use function array_keys;
 use function class_exists;
 use function count;
 use function json_encode;
+use function mb_strtolower;
 use function str_repeat;
 
 use const JSON_THROW_ON_ERROR;
@@ -205,6 +207,32 @@ final class SettingsGdprTest extends InvoiceTestCase
         $export = $this->gdpr()->export($tenant, null, ["JOSE\u{0301}@example.com"]);
         self::assertCount(1, $export);
         self::assertSame($draft, $export[0]['id'] ?? null);
+    }
+
+    public function testExportByReferenceListsTheSendToAnAddressStoredByZeroOneZero(): void
+    {
+        // Audit ZEX-I2: a 0.1.0 row keeps the plain lower-cased key (no NFC); the export's own-address list is the
+        // key as written now, so the send to the snapshot's NFD address is listed, not counted under other_recipients.
+        $this->kit();
+        $this->issuer();
+        $nfd                                    = "Jose\u{0301}@Example.com";
+        $this->st()->customers['crm.contact:7'] = self::customer('ES', '28001', $nfd);
+        $issued                                 = $this->draft(new DraftInput(customerRef: new CustomerRef('crm.contact', '7'), lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
+        $this->issue($issued);
+        $this->delivery()->send($issued, new SendInput([$nfd, 'other@example.com']));
+        $em = $this->c->get('nowo_invoice_kit.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        $em->getConnection()->executeStatement('UPDATE nowo_invoice SET customer_email_key = ?', [mb_strtolower($nfd, 'UTF-8')]);
+
+        $export = $this->gdpr()->export(new TenantRef('default'), new CustomerRef('crm.contact', '7'));
+
+        self::assertCount(1, $export);
+        $deliveries = $export[0]['deliveries'] ?? null;
+        self::assertIsArray($deliveries);
+        $first = $deliveries[0] ?? null;
+        self::assertIsArray($first);
+        self::assertSame([$nfd], $first['recipients'] ?? null);
+        self::assertSame(1, $first['other_recipients'] ?? null);
     }
 
     public function testActorExportAndErasure(): void

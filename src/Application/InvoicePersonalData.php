@@ -54,8 +54,10 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
             $ids = [];
             foreach ($this->store->forSubject($tenant, $customer, $emails, $keys) as $invoice) {
                 $ids[$invoice->getId()] = true;
-                $own                    = $invoice->getCustomerEmailKey() === null ? $emails : [...$emails, $invoice->getCustomerEmailKey()];
-                $out[]                  = $this->invoice($invoice) + ['deliveries' => array_map(fn (InvoiceDelivery $delivery): array => $this->delivery($delivery, $own), $this->store->deliveries($tenant, $invoice->getId()))];
+                $email                  = $invoice->getCustomer()?->email;
+                // The snapshot's key as written now, not the stored one: a 0.1.0 row keeps the plain lower-cased key (audit ZEX-I2).
+                $own   = $email === null ? $emails : [...$emails, Text::emailKey($email)];
+                $out[] = $this->invoice($invoice) + ['deliveries' => array_map(fn (InvoiceDelivery $delivery): array => $this->delivery($delivery, $own), $this->store->deliveries($tenant, $invoice->getId()))];
             }
             foreach ($this->store->deliveriesTo($tenant, $emails) as $delivery) {
                 if (!isset($ids[$delivery->getInvoiceId()])) {

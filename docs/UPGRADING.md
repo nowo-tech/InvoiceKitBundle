@@ -1,9 +1,17 @@
 # Upgrading
 
+## To 0.1.2
+
+No schema change and no configuration change. `symfony/polyfill-intl-normalizer` is now a direct requirement (run
+`composer update nowo-tech/invoice-kit-bundle`): the NFC form of the GDPR e-mail key (see "To 0.1.1") no longer depends
+on the intl extension, which is not needed any more (the polyfill is used when it is absent, with the same result).
+The duplicate-key detection of the issue no longer depends on the language of the database server's messages.
+
+
 ## To 0.1.1
 
 One schema change: `customer_email_key` widens from 254 to 762 characters. The GDPR e-mail key is now NFC-normalised
-(with the intl extension) and then lower-cased, and lower-casing can lengthen an address (`İ` becomes two code
+(see below for `Normalizer`) and then lower-cased, and lower-casing can lengthen an address (`İ` becomes two code
 points), so a 254-character snapshot e-mail could overflow the old column (an error on MySQL in strict mode and on
 PostgreSQL). 762 is 3 × 254, the longest key of an address the kit accepts. Write it in a migration
 (`doctrine:migrations:diff --em=nowo_invoice_kit` generates it from the mapping), or run (prefix `nowo_`):
@@ -22,8 +30,8 @@ No data migration: the keys 0.1.0 stored are the lower-cased addresses, the same
 typed in NFC (nearly all). For the others, export and erasure also look up the plain lower-cased form of each address
 they are given, so a 0.1.0 row is still found with the spelling it was stored with.
 
-Install the intl extension (`ext-intl`, suggested) for the NFC form; without it the key is only lower-cased, as in
-0.1.0.
+The NFC form needs `Normalizer`: the intl extension, or from 0.1.2 `symfony/polyfill-intl-normalizer`, which the bundle
+requires. (0.1.1 only suggested `ext-intl`; without a `Normalizer` the key was only lower-cased, as in 0.1.0.)
 
 ## To 0.1.0 (first release)
 
