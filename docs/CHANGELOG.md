@@ -11,6 +11,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Demo: Symfony 8.2.
+
+
 ## [0.1.4] - 2026-11-30
 
 Target 0.1.4.
