@@ -35,10 +35,12 @@ final class DuplicateRowException extends RuntimeException
     private const LAST_QUOTED = '/[\'"`´‘’“”«»「」]([^\'"`´‘’“”«»「」]*)[\'"`´‘’“”«»「」][^\'"`´‘’“”«»「」]*\z/u';
 
     /**
-     * MySQL / MariaDB: a printf placeholder the server left unfilled in a broken translation: the rendered `'%-.64T'`
-     * (MariaDB 11.4 sw) or the template verbatim (`'% -.64T'`), with any flags, width or precision (audit ZFG-I1).
+     * MySQL / MariaDB: a printf placeholder the server left unfilled in a broken translation, as a whole quoted token
+     * (MariaDB sw: the rendered `'%-.64T'` or the template verbatim `'% -.64T'`; the conversions `s`, `T`, `d`, `u`, `lu`,
+     * `llu`, `M` and `` `s `` with any flags, width or precision; audit ZFG-I1). Only a whole token counts: a `%` inside
+     * the echoed duplicate value (a tenant id such as `my%20shop`) is data, not a placeholder (audit ZFM-L1).
      */
-    private const UNFILLED_PLACEHOLDER = '/%[- +#0]*\d*(?:\.\d+)?[sTd]/';
+    private const UNFILLED_PLACEHOLDER = '/[\'"`´‘’“”«»「」][ \x{A0}]*%[- +#0]*\d*(?:\.\d+)?(?:l{0,2}u|[sTdM]|`s)[ \x{A0}]*[\'"`´‘’“”«»「」]/u';
 
     /** The columns SQLite names instead (`nowo_invoice.tenant_id, nowo_invoice.number`): any of the two key columns. */
     private const NUMBER_COLUMNS = '/(?:\A|,\s*)[^,\s]*invoice\.(?:number|sequence_value)(?=,|\z)/D';

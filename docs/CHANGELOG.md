@@ -15,12 +15,15 @@ Target 0.1.4.
 ### Fixed
 
 - Issue: the unfilled-placeholder guard of the duplicate-key detection also matches the template verbatim (`'% -.64T'`)
-  and any other printf form (flags, width, precision; `s`, `T` or `d`), not only the rendered `'%-.64T'` (audit ZFG-I1).
+  and the other forms (flags, width, precision; `s`, `T`, `d`, `u`, `lu`, `llu`, `M`, `` `s ``), not only the rendered
+  `'%-.64T'`. Only a whole quoted token counts, so a `%` in a tenant id (`my%20shop`, `100% done`) no longer hides a
+  real number collision (audits ZFG-I1, ZFM-L1).
 - Issue: the MySQL / MariaDB message rule is gated on SQLSTATE 23000: a driver that reports another state is never
   read as a number key (fail-safe). A bare message without a state is still read (audit ZFG-I2).
 - `LoggerAuditSink`, `KitIssuerProvider`, `DocumentService` and `InvoiceReader` take `?LoggerInterface $logger = null`
   and fall back to a null logger, so a missing `logger` service (`nullOnInvalid()`) no longer fails with a TypeError
-  (audit ZFG-I3).
+  (audit ZFG-I3). `ConnectionRepairer` (transaction-doctrine) still requires a logger service, which FrameworkBundle
+  always provides (audit ZFM-I1).
 
 ### Tests
 

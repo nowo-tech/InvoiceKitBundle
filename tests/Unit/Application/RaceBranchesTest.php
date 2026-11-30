@@ -148,6 +148,17 @@ final class RaceBranchesTest extends TestCase
         yield 'unfilled d placeholder' => ["Duplicate entry '%d' for key 'nowo_invoice_number_uniq'", false];
         yield 'unfilled padded placeholder' => ["Duplicate entry '%+08.3s' for key 'nowo_invoice_number_uniq'", false];
         yield 'unfilled T placeholder' => ["Duplicate entry '%T' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled u placeholder' => ["Duplicate entry '%u' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled lu placeholder' => ["Duplicate entry '%lu' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled llu placeholder' => ["Duplicate entry '%llu' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled M placeholder' => ["Duplicate entry '%M' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled backtick s placeholder' => ["Duplicate entry '%`s' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled placeholder in other quotes' => ['Entrée en double « %-.64T » pour la clef « nowo_invoice_number_uniq »', false];
+        // ZFM-L1: a `%` inside the echoed value (a tenant id) is data: a real number collision is still recognised.
+        yield 'tenant id with an escape' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'my%20shop-F1' for key 'nowo_invoice.nowo_invoice_number_uniq'", true];
+        yield 'tenant id with a percent and a word' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '100% done-F1' for key 'nowo_invoice.nowo_invoice_number_uniq'", true];
+        yield 'tenant id with a percent and s' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '50%sale-F1' for key 'nowo_invoice_number_uniq'", true];
+        yield 'tenant id ending in a percent token' => ["Duplicate entry 'acme-%s' for key 'nowo_invoice_number_uniq'", true];
         // ZFG-I2: only SQLSTATE 23000 is read as a MySQL / MariaDB duplicate; another reported state never is.
         yield 'prefixed state other than 23000' => ["SQLSTATE[42000]: Syntax error or access violation: 1062 Duplicate entry 'x' for key 'nowo_invoice_number_uniq'", false];
         yield 'mariadb sw value imitating the key' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Ingizo rudufu '%-.64T' kwa ufunguo wa 'nowo_invoice_number_uniq'", false];

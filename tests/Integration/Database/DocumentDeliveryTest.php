@@ -214,6 +214,8 @@ final class DocumentDeliveryTest extends InvoiceTestCase
             $this->inner(InvoiceAuditSinkInterface::class),
             $this->clock(),
             $this->inner(TestDoubles::class),
+            null,
+            null,
         );
         self::assertSame(PdfStatus::Failed, $documents->store(new TenantRef('default'), $id));
     }
@@ -234,6 +236,7 @@ final class DocumentDeliveryTest extends InvoiceTestCase
             $this->inner(InvoiceDocumentStoreInterface::class),
             $this->inner(InvoiceIssuerProviderInterface::class),
             [],
+            null,
         );
         $this->expectException(DocumentTamperedException::class);
         $reader->pdf($id);
