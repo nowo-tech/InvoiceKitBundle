@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-30
+
 ### Fixed
 
 - Issue: `INV_005` and the `invoice.number_taken` audit survive a localised database server (`lc_messages`). The
