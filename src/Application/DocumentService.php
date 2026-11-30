@@ -48,6 +48,8 @@ final readonly class DocumentService
     /** Purpose of the sealed IBAN of an issuer snapshot. */
     public const SNAPSHOT_IBAN_PURPOSE = 'invoice.issuer_iban';
 
+    private LoggerInterface $logger;
+
     /**
      * Wires the collaborators (`$renderer` null: documents stay failed until a renderer exists).
      */
@@ -61,8 +63,9 @@ final readonly class DocumentService
         private ClockInterface $clock,
         private ?InvoiceDocumentRendererInterface $renderer = null,
         private ?EventDispatcherInterface $dispatcher = null,
-        private LoggerInterface $logger = new NullLogger(),
+        ?LoggerInterface $logger = null,
     ) {
+        $this->logger = $logger ?? new NullLogger();
     }
 
     /**

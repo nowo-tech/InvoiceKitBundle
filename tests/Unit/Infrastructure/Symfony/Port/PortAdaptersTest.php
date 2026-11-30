@@ -117,6 +117,8 @@ final class PortAdaptersTest extends TestCase
         };
         (new LoggerAuditSink($logger))->record(new AuditEntry(TenantRef::default(), new ActorRef('a'), 'invoice.issued', new DateTimeImmutable(), 'i', 'F1', ['n' => 1]));
         (new LoggerAuditSink())->record(new AuditEntry(TenantRef::default(), null, 'invoice.issued', new DateTimeImmutable()));
+        // Audit ZFG-I3: a missing `logger` service passes null (`nullOnInvalid()`).
+        (new LoggerAuditSink())->record(new AuditEntry(TenantRef::default(), null, 'invoice.issued', new DateTimeImmutable()));
         self::assertCount(1, $logger->lines);
         self::assertSame('invoice.issued', $logger->lines[0][1]['action']);
     }
@@ -187,5 +189,16 @@ final class PortAdaptersTest extends TestCase
         self::assertSame(1, $logger->count);
         self::assertNull($provider->issuerOf($tenant)?->legalName);
         self::assertNull($provider->issuerOf($tenant));
+    }
+
+    public function testKitIssuerProviderWithoutALogger(): void
+    {
+        // Audit ZFG-I3: a missing `logger` service passes null (`nullOnInvalid()`): an unreadable IBAN is left out silently.
+        $tenant = TenantRef::default();
+        $store  = $this->createStub(InvoiceStoreInterface::class);
+        $store->method('issuer')->willReturn(new IssuerRecord('default', ['legal_name' => 'S'], 'broken', null, 30, null, new DateTimeImmutable(), null));
+        $box = new SodiumSecretBox(['k1' => 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=']);
+
+        self::assertNull((new KitIssuerProvider($store, $box))->issuerOf($tenant)?->iban);
     }
 }

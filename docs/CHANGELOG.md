@@ -10,6 +10,23 @@
 
 ## [Unreleased]
 
+Target 0.1.4.
+
+### Fixed
+
+- Issue: the unfilled-placeholder guard of the duplicate-key detection also matches the template verbatim (`'% -.64T'`)
+  and any other printf form (flags, width, precision; `s`, `T` or `d`), not only the rendered `'%-.64T'` (audit ZFG-I1).
+- Issue: the MySQL / MariaDB message rule is gated on SQLSTATE 23000: a driver that reports another state is never
+  read as a number key (fail-safe). A bare message without a state is still read (audit ZFG-I2).
+- `LoggerAuditSink`, `KitIssuerProvider`, `DocumentService` and `InvoiceReader` take `?LoggerInterface $logger = null`
+  and fall back to a null logger, so a missing `logger` service (`nullOnInvalid()`) no longer fails with a TypeError
+  (audit ZFG-I3).
+
+### Tests
+
+- A MariaDB `sw_KE` case in `DuplicateKeyLocaleTest` runs the real server message on the MariaDB 11.4 CI leg (skipped on
+  MySQL, which has no such locale) (audit ZFG-I4).
+
 ## [0.1.3] - 2026-11-30
 
 ### Fixed

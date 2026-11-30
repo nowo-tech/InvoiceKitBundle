@@ -29,11 +29,14 @@ final readonly class KitIssuerProvider implements InvoiceIssuerProviderInterface
     /** Purpose of the sealed IBAN. */
     public const IBAN_PURPOSE = InvoiceSettingsService::IBAN_PURPOSE;
 
+    private LoggerInterface $logger;
+
     /**
-     * Wires the collaborators.
+     * Wires the collaborators (a null logger, as a missing `logger` service passes, discards the warnings).
      */
-    public function __construct(private InvoiceStoreInterface $store, private InvoiceSecretBoxInterface $box, private LoggerInterface $logger = new NullLogger())
+    public function __construct(private InvoiceStoreInterface $store, private InvoiceSecretBoxInterface $box, ?LoggerInterface $logger = null)
     {
+        $this->logger = $logger ?? new NullLogger();
     }
 
     /**

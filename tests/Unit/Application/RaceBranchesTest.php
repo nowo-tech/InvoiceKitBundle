@@ -140,6 +140,16 @@ final class RaceBranchesTest extends TestCase
         yield 'invalid utf-8' => ["Duplicate entry '\xff' for key 'nowo_invoice_number_uniq'", false];
         // ZFA-I2: MariaDB sw is broken (an unfilled placeholder, the value in the key slot): the slot is never trusted.
         yield 'mariadb sw number (broken message)' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Ingizo rudufu '%-.64T' kwa ufunguo wa 'default-F1'", false];
+        // ZFG-I4: the message captured from a MariaDB 11.4 container (`SET SESSION lc_messages='sw_KE'`, a duplicate of 'F1' on a key named invoice_number_uniq).
+        yield 'mariadb 11.4 sw captured' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Ingizo rudufu '%-.64T' kwa ufunguo wa 'F1'", false];
+        // ZFG-I1: the template verbatim, or any other unfilled printf form, is never trusted either.
+        yield 'mariadb sw template verbatim' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Ingizo rudufu '% -.64T' kwa ufunguo wa 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled s placeholder' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '%s' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled d placeholder' => ["Duplicate entry '%d' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled padded placeholder' => ["Duplicate entry '%+08.3s' for key 'nowo_invoice_number_uniq'", false];
+        yield 'unfilled T placeholder' => ["Duplicate entry '%T' for key 'nowo_invoice_number_uniq'", false];
+        // ZFG-I2: only SQLSTATE 23000 is read as a MySQL / MariaDB duplicate; another reported state never is.
+        yield 'prefixed state other than 23000' => ["SQLSTATE[42000]: Syntax error or access violation: 1062 Duplicate entry 'x' for key 'nowo_invoice_number_uniq'", false];
         yield 'mariadb sw value imitating the key' => ["SQLSTATE[23000]: Integrity constraint violation: 1062 Ingizo rudufu '%-.64T' kwa ufunguo wa 'nowo_invoice_number_uniq'", false];
     }
 
@@ -178,6 +188,29 @@ final class RaceBranchesTest extends TestCase
             }
         };
         self::assertTrue((new DuplicateRowException($none))->numberKey);
+    }
+
+    public function testAReportedStateOtherThan23000IsNeverANumberKey(): void
+    {
+        // Audit ZFG-I2: the state of the driver gates the MySQL / MariaDB message rule; a bare message (no state) is still read.
+        $message = "Duplicate entry 'x' for key 'nowo_invoice_number_uniq'";
+        $with    = static fn (?string $state): DriverException => new class($message, $state) extends RuntimeException implements DriverException {
+            public function __construct(string $message, private readonly ?string $state)
+            {
+                parent::__construct($message);
+            }
+
+            public function getSQLState(): ?string
+            {
+                return $this->state;
+            }
+        };
+        self::assertTrue((new DuplicateRowException($with('23000')))->numberKey);
+        self::assertTrue((new DuplicateRowException($with(null)))->numberKey);
+        self::assertFalse((new DuplicateRowException($with('42000')))->numberKey);
+        $pdo            = new PDOException($message);
+        $pdo->errorInfo = ['HY000', 1062, $message];
+        self::assertFalse((new DuplicateRowException($pdo))->numberKey);
     }
 
     public function testLockConflictInTheStoreUnitIsCommitted(): void
