@@ -98,12 +98,16 @@ jobs:
       matrix:
         php: ['8.2', '8.3', '8.4', '8.5']
         # Symfony 8.0 reached end of maintenance (July 2026): its CI cell is dropped (REQ-SF-002); composer.json still allows ^8.0.
-        symfony: ['7.4', '8.1']
+        symfony: ['7.4', '8.1', '8.2']
         exclude:
           - php: '8.2'
             symfony: '8.1'
           - php: '8.3'
             symfony: '8.1'
+          - php: '8.2'
+            symfony: '8.2'
+          - php: '8.3'
+            symfony: '8.2'
 
     env:
       HEAVY: ${{ needs.changes.outputs.mode != 'light' || (matrix.php == '8.5' && matrix.symfony == '8.1') }}
