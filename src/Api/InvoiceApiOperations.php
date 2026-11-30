@@ -82,8 +82,10 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
         'INV_500'                            => 'The stored document cannot be served.',
     ];
 
+    private LoggerInterface $logger;
+
     /**
-     * Wires the collaborators.
+     * Wires the collaborators (a null logger, as a missing `logger` service passes, discards the warnings).
      */
     public function __construct(
         private InvoiceDraftService $drafts,
@@ -99,8 +101,9 @@ final readonly class InvoiceApiOperations implements InvoiceApiOperationsInterfa
         private int $denyStatus = 404,
         private bool $allowFiscal = false,
         private int $retryAfter = 2,
-        private LoggerInterface $logger = new NullLogger(),
+        ?LoggerInterface $logger = null,
     ) {
+        $this->logger = $logger ?? new NullLogger();
     }
 
     /**

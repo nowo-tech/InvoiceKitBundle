@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Issue: a real number collision on MySQL / MariaDB is recognised in every message language. The key name is the last
+  quoted token of the message, matched whole (anchored), so translations that put words after it (cs, sk, hu, ja) are
+  covered (audit ZFA-I1). MariaDB's broken Swahili message (an unfilled `%-.64T` placeholder, the value in the key
+  slot) is never read as a number key: it fails safe with `CONFLICT_001`, and a free-text last key column can no
+  longer pass for the number key (audit ZFA-I2).
+- API: the logger parameter of `InvoiceApiOperations` is nullable (`?LoggerInterface $logger = null`), so a missing
+  `logger` service (`nullOnInvalid()`) no longer fails with a TypeError (audit ZFA-I3).
+
 ## [0.1.2] - 2026-11-30
 
 ### Fixed

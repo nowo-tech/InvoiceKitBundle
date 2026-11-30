@@ -131,6 +131,19 @@ final class ApiOperationsTest extends ApiTestCase
 
     public function testAFailedReleaseIsLoggedAndKeepsTheUnavailableAnswer(): void
     {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('could not be released'), ['exception' => RuntimeException::class, 'operation' => InvoiceApiOperation::InvoiceSend->value]);
+        $this->failedRelease($logger);
+    }
+
+    public function testWithoutALoggerAFailedReleaseStillAnswersUnavailable(): void
+    {
+        // Audit ZFA-I3: a missing `logger` service passes null (`nullOnInvalid()`): the operations fall back to a null logger.
+        $this->failedRelease(null);
+    }
+
+    private function failedRelease(?LoggerInterface $logger): void
+    {
         // Audit ZEX-I4: the claim of the key stays pending when its release fails; the operator is told (exception class
         // and operation only: no key, no recipient, no message), and the call still answers INV_009.
         $c = $this->api(['api' => ['http' => ['enabled' => false]]]);
@@ -145,14 +158,12 @@ final class ApiOperationsTest extends ApiTestCase
 
         $test = $c->get('test.service_container');
         self::assertInstanceOf(ContainerInterface::class, $test);
-        $inner  = $test->get(TransactionRunnerInterface::class);
-        $store  = $test->get(InvoiceStoreInterface::class);
-        $clock  = $c->get('clock');
-        $logger = $this->createMock(LoggerInterface::class);
+        $inner = $test->get(TransactionRunnerInterface::class);
+        $store = $test->get(InvoiceStoreInterface::class);
+        $clock = $c->get('clock');
         self::assertInstanceOf(TransactionRunnerInterface::class, $inner);
         self::assertInstanceOf(InvoiceStoreInterface::class, $store);
         self::assertInstanceOf(ClockInterface::class, $clock);
-        $logger->expects(self::once())->method('warning')->with(self::stringContains('could not be released'), ['exception' => RuntimeException::class, 'operation' => InvoiceApiOperation::InvoiceSend->value]);
         $runner = new class($inner) implements TransactionRunnerInterface {
             public function __construct(private readonly TransactionRunnerInterface $inner)
             {
