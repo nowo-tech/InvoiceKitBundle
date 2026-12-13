@@ -5,6 +5,14 @@ by default: `api.enabled` turns the operations layer on, `api.http.enabled` adds
 `nowo_invoice_kit_api`). Container parameters: `nowo_invoice_kit.api_prefix` (`/api`) and `nowo_invoice_kit.api_path`
 (`/api/invoicing/v1`) for `security.yaml`. Operation catalogue: `tests/Contract/invoicing-api-v1.json`.
 
+## Table of contents
+
+- [Operations layer](#operations-layer)
+- [Checks, in order](#checks-in-order)
+- [Shapes](#shapes)
+- [Operations](#operations)
+- [Codes](#codes)
+
 ## Operations layer
 
 ```php

@@ -46,7 +46,7 @@ It works without any CRM: a customer typed on the draft and blank invoices are e
 | Composer | `nowo-tech/invoice-kit-bundle` (MIT) |
 | Namespace / bundle | `Nowo\InvoiceKitBundle` / `NowoInvoiceKitBundle` |
 | Configuration root | `nowo_invoice_kit` |
-| Twig namespace / translation domain | `@NowoInvoiceKit` / `NowoInvoiceKitBundle` (en, es, it, fr, pt, de, nl) |
+| Twig namespace / translation domain | `@NowoInvoiceKitBundle` (`@NowoInvoiceKit` deprecated alias) / `NowoInvoiceKitBundle` (en, es, it, fr, pt, de, nl) |
 | FormKit profile | `invoice_kit` |
 | Routes | `nowo_invoice_kit_*`; loaders `nowo_invoice_kit_ui` (invoices), `nowo_invoice_kit_settings_ui` (settings) and `nowo_invoice_kit_api` |
 | Tables | `<prefix>invoice*` (prefix `doctrine.table_prefix`, default `nowo_`) |
@@ -317,7 +317,7 @@ counter-values and rate, payment instructions (the IBAN unsealed only for the re
 legal mentions (translated into the customer's locale, else `documents.default_locale`). The final render is stored
 once (insert-only, SHA-256); downloads serve the stored bytes after the hash re-check (`Content-Disposition` with the
 sanitised number, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`). The draft preview uses the same
-template with a DRAFT watermark and no number, never stored. Template: `@NowoInvoiceKit/pdf/invoice.html.twig`
+template with a DRAFT watermark and no number, never stored. Template: `@NowoInvoiceKitBundle/pdf/invoice.html.twig`
 (overridable).
 
 ## 14. Access

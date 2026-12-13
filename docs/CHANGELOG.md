@@ -11,9 +11,18 @@
 
 ## [Unreleased]
 
+### Deprecated
+
+- The Twig namespace `@NowoInvoiceKit` (use `@NowoInvoiceKitBundle`); the alias is removed in 0.3.0 (see UPGRADING "To 0.2.0").
+
 ### Changed
 
+- Doctrine DBAL 3 is no longer supported: `doctrine/dbal` is `^4.0` (and `doctrine/doctrine-bundle` `^2.13 || ^3.0`, the first 2.x with DBAL 4). The typed BIGINT properties need DBAL 4, which returns `int` for BIGINT; on DBAL 3 it returns strings and the ORM would see every loaded issued invoice as changed, so `ImmutabilityGuard` would refuse its flush.
+- CI: the dependency-floor job also installs the lowest `doctrine/*` versions and runs the Database suite there.
+- Twig namespace is now `@NowoInvoiceKitBundle` (REQ-TWIG-002), registered by `TwigNamespacePass`; `@NowoInvoiceKit` stays as a deprecated alias until 0.3.0 (see UPGRADING "To 0.2.0").
 - Demo: Symfony 8.2.
+- Docs: table of contents in CONFIGURATION, SECURITY, UPGRADING and API (REQ-DOCS-005); SECURITY has the "Release security checklist (12.4.1)" (REQ-SEC-002); code inventory and README coverage figures refreshed.
+- PHPStan: `ignoreErrors` is empty (REQ-CS-006); the Doctrine-hydrated BIGINT/date properties are typed to what the code assigns (the typing relies on DBAL 4 returning `int` for BIGINT).
 
 
 ## [0.1.4] - 2026-11-30

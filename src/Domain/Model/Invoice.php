@@ -44,7 +44,7 @@ class Invoice
 
     private ?string $periodKey = null;
 
-    private int|string|null $sequenceValue = null;
+    private ?int $sequenceValue = null;
 
     private ?DateTimeImmutable $issueDate = null;
 
@@ -104,31 +104,31 @@ class Invoice
 
     private ?string $internalNotes = null;
 
-    private int|string $netMinor = 0;
+    private int $netMinor = 0;
 
-    private int|string $taxMinor = 0;
+    private int $taxMinor = 0;
 
-    private int|string $surchargeMinor = 0;
+    private int $surchargeMinor = 0;
 
     private ?int $withholdingRateE4 = null;
 
-    private int|string $withholdingMinor = 0;
+    private int $withholdingMinor = 0;
 
-    private int|string $totalMinor = 0;
+    private int $totalMinor = 0;
 
-    private int|string|null $ratePerEurE6 = null;
+    private ?int $ratePerEurE6 = null;
 
     private ?DateTimeImmutable $rateDate = null;
 
     private ?string $rateSource = null;
 
-    private int|string|null $netEurMinor = null;
+    private ?int $netEurMinor = null;
 
-    private int|string|null $taxEurMinor = null;
+    private ?int $taxEurMinor = null;
 
-    private int|string|null $surchargeEurMinor = null;
+    private ?int $surchargeEurMinor = null;
 
-    private int|string|null $totalEurMinor = null;
+    private ?int $totalEurMinor = null;
 
     private string $deliveryStatus = 'not_sent';
 
@@ -138,11 +138,11 @@ class Invoice
 
     private string $paymentStatus = 'unpaid';
 
-    private int|string $paidMinor = 0;
+    private int $paidMinor = 0;
 
-    private int|string $outstandingMinor = 0;
+    private int $outstandingMinor = 0;
 
-    private int|string $rectifiedTotalMinor = 0;
+    private int $rectifiedTotalMinor = 0;
 
     private string $pdfStatus = 'none';
 
@@ -532,7 +532,7 @@ class Invoice
     /** The counter value (null while draft). */
     public function getSequenceValue(): ?int
     {
-        return $this->sequenceValue === null ? null : (int) $this->sequenceValue;
+        return $this->sequenceValue;
     }
 
     /** The issue date in the tenant's zone. */
@@ -682,19 +682,19 @@ class Invoice
     /** Σ line bases. */
     public function getNetMinor(): int
     {
-        return (int) $this->netMinor;
+        return $this->netMinor;
     }
 
     /** Σ group taxes. */
     public function getTaxMinor(): int
     {
-        return (int) $this->taxMinor;
+        return $this->taxMinor;
     }
 
     /** Σ group recargo. */
     public function getSurchargeMinor(): int
     {
-        return (int) $this->surchargeMinor;
+        return $this->surchargeMinor;
     }
 
     /** The withholding rate (e4). */
@@ -706,31 +706,31 @@ class Invoice
     /** The withholding. */
     public function getWithholdingMinor(): int
     {
-        return (int) $this->withholdingMinor;
+        return $this->withholdingMinor;
     }
 
     /** The total. */
     public function getTotalMinor(): int
     {
-        return (int) $this->totalMinor;
+        return $this->totalMinor;
     }
 
     /** The exchange rate (null for euro invoices or when none is set). */
     public function getRate(): ?ExchangeRate
     {
-        return $this->ratePerEurE6 === null || !$this->rateDate instanceof DateTimeImmutable ? null : new ExchangeRate(Currency::of($this->currency), (int) $this->ratePerEurE6, new DateImmutable($this->rateDate->format('Y-m-d')), $this->rateSource ?? 'manual');
+        return $this->ratePerEurE6 === null || !$this->rateDate instanceof DateTimeImmutable ? null : new ExchangeRate(Currency::of($this->currency), $this->ratePerEurE6, new DateImmutable($this->rateDate->format('Y-m-d')), $this->rateSource ?? 'manual');
     }
 
     /** The tax in EUR (non-euro invoices). */
     public function getTaxEurMinor(): ?int
     {
-        return $this->taxEurMinor === null ? null : (int) $this->taxEurMinor;
+        return $this->taxEurMinor;
     }
 
     /** The total in EUR (non-euro invoices). */
     public function getTotalEurMinor(): ?int
     {
-        return $this->totalEurMinor === null ? null : (int) $this->totalEurMinor;
+        return $this->totalEurMinor;
     }
 
     /** The delivery status. */
@@ -760,7 +760,7 @@ class Invoice
     /** The outstanding amount. */
     public function getOutstandingMinor(): int
     {
-        return (int) $this->outstandingMinor;
+        return $this->outstandingMinor;
     }
 
     /** The document status. */
@@ -814,25 +814,25 @@ class Invoice
     /** The cumulative total of issued rectifying invoices (block B; 0). */
     public function getRectifiedTotalMinor(): int
     {
-        return (int) $this->rectifiedTotalMinor;
+        return $this->rectifiedTotalMinor;
     }
 
     /** The paid amount (block D; 0). */
     public function getPaidMinor(): int
     {
-        return (int) $this->paidMinor;
+        return $this->paidMinor;
     }
 
     /** The recargo in EUR (non-euro invoices). */
     public function getSurchargeEurMinor(): ?int
     {
-        return $this->surchargeEurMinor === null ? null : (int) $this->surchargeEurMinor;
+        return $this->surchargeEurMinor;
     }
 
     /** The net in EUR (non-euro invoices). */
     public function getNetEurMinor(): ?int
     {
-        return $this->netEurMinor === null ? null : (int) $this->netEurMinor;
+        return $this->netEurMinor;
     }
 
     private function date(?DateTimeImmutable $value): ?DateImmutable

@@ -65,7 +65,7 @@ Schedule `bin/console nowo:invoice-kit:documents:render` every few minutes (fail
 
 ## Override templates
 
-The pages and the PDF are Twig templates in the `@NowoInvoiceKit` namespace (REQ-TWIG-001). Override one by copying it
+The pages and the PDF are Twig templates in the `@NowoInvoiceKitBundle` namespace (REQ-TWIG-001). Override one by copying it
 to the same path under `templates/bundles/NowoInvoiceKitBundle/` in your application:
 
 | Template | Used by |

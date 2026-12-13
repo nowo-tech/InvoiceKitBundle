@@ -15,11 +15,6 @@ parameters:
             - vendor/*
     reportUnmatchedIgnoredErrors: false
     treatPhpDocTypesAsCertain: false
-    ignoreErrors:
-        # Doctrine hydrates BIGINT columns as strings on DBAL 3 and ints on DBAL 4: the mapped properties keep both.
-        -
-            message: '#is never assigned (string|DateTimeImmutable) so it can be removed from the property type#'
-            path: src/Domain/Model/*
 
 includes:
   - vendor/nowo-tech/phpstan-frankenphp/ruleset-classic.neon

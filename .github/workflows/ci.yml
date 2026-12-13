@@ -388,6 +388,7 @@ jobs:
   # can run `composer update nowo-tech/invoice-kit-bundle` without updating them), and each demo lock must install what
   # the bundle requires (a demo installs from its lock, so a requirement added later would never be installed).
   deps-floor:
+    # Name kept stable: it is a required status check on main (the job also lowers doctrine/* since 0.2.0).
     name: Dependency floor (nowo-tech/transaction-* lowest, demo lock)
     runs-on: ubuntu-latest
     # Light mode: skipped (a skipped non-matrix job reports its own name as skipped, accepted by branch protection).
@@ -425,10 +426,10 @@ jobs:
           composer config platform.php 8.4.1
           composer update --prefer-dist --no-progress --no-interaction
 
-      - name: Downgrade nowo-tech/transaction-* to the lowest allowed versions
+      - name: Downgrade nowo-tech/transaction-* and doctrine/* to the lowest allowed versions (DBAL 4.0 floor)
         run: |
-          composer update 'nowo-tech/transaction-*' --prefer-lowest --prefer-dist --no-progress --no-interaction
-          composer show 'nowo-tech/transaction-*'
+          composer update 'nowo-tech/transaction-*' 'doctrine/*' --prefer-lowest --prefer-dist --no-progress --no-interaction
+          composer show 'nowo-tech/transaction-*' 'doctrine/*'
 
       - name: PHPStan at the floor
         run: composer phpstan

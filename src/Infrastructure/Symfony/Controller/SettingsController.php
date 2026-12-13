@@ -88,7 +88,7 @@ final readonly class SettingsController
         ];
         $page = new ShowPage(new PageHeader(UiSupport::label('settings.title'), UiSupport::label($view->issuerEditable ? 'settings.intro' : 'settings.intro_provider')), [new DetailSection(UiSupport::label('settings.issuer_section'), $items, 'invoice-issuer-summary')], bundle: UiSupport::DOMAIN, layout: $this->ui->layout(), attributes: ['data-testid' => 'invoice-settings']);
 
-        return $this->ui->render('@NowoInvoiceKit/settings.html.twig', ['page' => $page, 'issuer_form' => $issuer?->createView(), 'settings_form' => $settings->createView()], $status);
+        return $this->ui->render('@NowoInvoiceKitBundle/settings.html.twig', ['page' => $page, 'issuer_form' => $issuer?->createView(), 'settings_form' => $settings->createView()], $status);
     }
 
     /**

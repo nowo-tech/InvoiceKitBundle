@@ -3,6 +3,17 @@
 The full tree with defaults is in [CONTRACT.md §17](CONTRACT.md#17-configuration); unknown keys are refused. This page
 explains the keys a host usually sets.
 
+## Table of contents
+
+- [Minimal setup](#minimal-setup)
+- [Host ports](#host-ports)
+- [Series](#series)
+- [Secrets](#secrets)
+- [Documents and sending](#documents-and-sending)
+- [Exchange rates](#exchange-rates)
+- [Rate limits](#rate-limits)
+- [API](#api)
+
 ## Minimal setup
 
 ```yaml
