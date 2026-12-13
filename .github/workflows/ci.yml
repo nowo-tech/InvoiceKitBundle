@@ -427,7 +427,7 @@ jobs:
 
       - name: Downgrade nowo-tech/transaction-* and doctrine/* to the lowest allowed versions (DBAL 4.0 floor)
         run: |
-          composer update 'nowo-tech/transaction-*' 'doctrine/*' --prefer-lowest --with-all-dependencies --prefer-dist --no-progress --no-interaction
+          composer update 'nowo-tech/transaction-*' 'doctrine/*' --prefer-lowest --prefer-dist --no-progress --no-interaction
           composer show 'nowo-tech/transaction-*' 'doctrine/*'
 
       - name: PHPStan at the floor
