@@ -70,7 +70,7 @@ final class UtcDateTimeType extends DateTimeImmutableType
     }
 
     /**
-     * The type name (DBAL 3).
+     * The type name.
      */
     public function getName(): string
     {

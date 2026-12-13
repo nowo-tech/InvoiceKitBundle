@@ -17,7 +17,7 @@ use function str_replace;
  * Registers the `@NowoInvoiceKitBundle` Twig namespace (REQ-TWIG-002, 0.2.0+) with exactly the paths Symfony gave the
  * deprecated `@NowoInvoiceKit` namespace: host `twig.paths` entries for `NowoInvoiceKit`, the override
  * directory `<twig.default_path>/bundles/NowoInvoiceKitBundle/`, the bundle views, and the `!` variants.
- * So every host override keeps applying under the new names. `@NowoInvoiceKit` keeps working and goes in the next major.
+ * So every host override keeps applying under the new names. `@NowoInvoiceKit` keeps working and is removed in 0.3.0.
  * When Symfony registered nothing for the old namespace, the bundle views (behind
  * `%kernel.project_dir%/templates/bundles/NowoInvoiceKitBundle/` when it exists) are registered instead.
  *
@@ -28,7 +28,7 @@ final class TwigNamespacePass implements CompilerPassInterface
     /** The Twig namespace of the bundle templates (= bundle class name and translation domain). */
     public const TWIG_NAMESPACE = 'NowoInvoiceKitBundle';
 
-    /** The deprecated namespace Symfony derives from the bundle name; removed in the next major. */
+    /** The deprecated namespace Symfony derives from the bundle name; removed in 0.3.0. */
     public const LEGACY_NAMESPACE = 'NowoInvoiceKit';
 
     /**

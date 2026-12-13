@@ -11,8 +11,8 @@
 
 ## To 0.2.0
 
-No schema change. The Twig namespace of the bundle templates is now `@NowoInvoiceKitBundle` (REQ-TWIG-002), registered
-by the bundle next to the Symfony default `@NowoInvoiceKit`, which stays as a **deprecated alias for one minor** and is
+No schema change. **Doctrine DBAL 4 is now the floor** (`doctrine/dbal` `^4.0`, `doctrine/doctrine-bundle` `^2.13 || ^3.0`): the BIGINT properties of `Invoice` and `InvoiceTaxGroup` are typed `int`, which only holds when DBAL returns integers for BIGINT (DBAL 4). On DBAL 3 it returns strings, the ORM would see every loaded issued invoice as changed and `ImmutabilityGuard` would refuse its flush. A host still on DBAL 3 must upgrade DBAL before this version. The Twig namespace of the bundle templates is now `@NowoInvoiceKitBundle` (REQ-TWIG-002), registered
+by the bundle next to the Symfony default `@NowoInvoiceKit`, which stays as a **deprecated alias** that is
 removed in 0.3.0. Both names resolve to the same files and to the same host overrides: `twig.paths` entries for
 `NowoInvoiceKit`, and `templates/bundles/NowoInvoiceKitBundle/` (also under a custom `twig.default_path`); `@!` reaches
 the original through either name. What to do:
