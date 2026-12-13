@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[0.2.0] - 2026-12-14](#020---2026-12-14)
 - [[0.1.4] - 2026-11-30](#014---2026-11-30)
 - [[0.1.3] - 2026-11-30](#013---2026-11-30)
 - [[0.1.2] - 2026-11-30](#012---2026-11-30)
@@ -10,6 +11,8 @@
 - [[0.1.0] - 2026-11-29](#010---2026-11-29)
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-14
 
 ### Deprecated
 
@@ -23,7 +26,6 @@
 - Demo: Symfony 8.2.
 - Docs: table of contents in CONFIGURATION, SECURITY, UPGRADING and API (REQ-DOCS-005); SECURITY has the "Release security checklist (12.4.1)" (REQ-SEC-002); code inventory and README coverage figures refreshed.
 - PHPStan: `ignoreErrors` is empty (REQ-CS-006); the Doctrine-hydrated BIGINT/date properties are typed to what the code assigns (the typing relies on DBAL 4 returning `int` for BIGINT).
-
 
 ## [0.1.4] - 2026-11-30
 
