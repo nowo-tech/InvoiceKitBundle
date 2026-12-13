@@ -3,7 +3,7 @@
 **Baseline spec**: [`spec.md`](spec.md)  
 **Contract**: [`docs/CONTRACT.md`](../../docs/CONTRACT.md) (section numbers `§n` below)  
 **Package**: `nowo-tech/invoice-kit-bundle`  
-**Last audited**: 2026-11-29 (0.1.0, block A)  
+**Last audited**: 2026-12-13 (0.2.0 in progress, after 0.1.4)  
 **Status**: Implemented
 
 Every production file under `src/` is listed once. The responsibility column is the file's own class summary,
@@ -301,6 +301,7 @@ reviewed against the contract; a new file in `src/` must be added here in the sa
 | `Infrastructure/Symfony/Controller/UiSupport.php` | Shared helpers of the kit's pages: rendering, forms, URLs, translated flashes, the action CSRF token and the mapping of domain refusals onto forms. | §14, §15, §16, §17 | Mapped |
 | `Infrastructure/Symfony/DependencyInjection/ApiServiceDefinitions.php` | The services of the API (`api.enabled`): the operations layer (public, for the host's agent tools) and, with `api.http.enabled`, the authenticator, the JSON controller… | §14, §15, §16, §17 | Mapped |
 | `Infrastructure/Symfony/DependencyInjection/Compiler/InvoiceKitPass.php` | Build-time checks of an enabled kit: DoctrineBundle and NowoTransactionDoctrineBundle are registered (the write unit and the commit ledger behind `CONFLICT_002`), the … | §14, §15, §16, §17 | Mapped |
+| `Infrastructure/Symfony/DependencyInjection/Compiler/TwigNamespacePass.php` | Registers the `@NowoInvoiceKitBundle` Twig namespace (REQ-TWIG-002, 0.2.0) with exactly the paths Symfony gave the deprecated `@NowoInvoiceKit` namespace, host overrides included. | §7, §16, REQ-TWIG-002 | Mapped |
 | `Infrastructure/Symfony/DependencyInjection/ConfigurationTree.php` | The strict configuration tree of `nowo_invoice_kit` (REQ-SF-006, contract §18): unknown keys fail, every key has its documented default, number formats are validated a… | §14, §15, §16, §17 | Mapped |
 | `Infrastructure/Symfony/DependencyInjection/ParameterFlattener.php` | Flattens the validated configuration into `nowo_invoice_kit.<path>` container parameters (lists and leaves kept as values; the secret keys are never published). | §14, §15, §16, §17 | Mapped |
 | `Infrastructure/Symfony/DependencyInjection/ServiceDefinitions.php` | The kit's services (only with `enabled: true`): default port adapters, persistence, the application services and their interfaces (public), the commands and the HTTP l… | §14, §15, §16, §17 | Mapped |
@@ -374,8 +375,8 @@ reviewed against the contract; a new file in `src/` must be added here in the sa
 | API operations | 13 | 13 |
 | Bridges | 2 | 2 |
 | Infrastructure — Doctrine and crypto | 8 | 8 |
-| Infrastructure — Symfony edge (controllers, forms, routing, API, commands, DI, ports) | 41 | 41 |
+| Infrastructure — Symfony edge (controllers, forms, routing, API, commands, DI, ports) | 42 | 42 |
 | Resources — mapping, views, translations | 20 | 20 |
-| **Total production sources** | **247** | **247** |
+| **Total production sources** | **248** | **248** |
 
-Audit command (production count): `git ls-files src | wc -l` → **247** (2026-11-29).
+Audit command (production count): `git ls-files src | wc -l` → **248** (2026-12-13).

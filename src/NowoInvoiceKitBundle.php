@@ -7,6 +7,7 @@ namespace Nowo\InvoiceKitBundle;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
 use Nowo\InvoiceKitBundle\Infrastructure\Doctrine\Type\UtcDateTimeType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler\InvoiceKitPass;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\DependencyInjection\Compiler\TwigNamespacePass;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\DependencyInjection\ConfigurationTree;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\DependencyInjection\ParameterFlattener;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\DependencyInjection\ServiceDefinitions;
@@ -32,7 +33,7 @@ final class NowoInvoiceKitBundle extends AbstractBundle
     /** Configuration root and container parameter prefix. */
     public const ALIAS = 'nowo_invoice_kit';
 
-    /** Translation domain and Twig namespace. */
+    /** Translation domain and Twig namespace (REQ-TWIG-002). */
     public const TRANSLATION_DOMAIN = 'NowoInvoiceKitBundle';
 
     /** FormKit profile of the bundle's forms. */
@@ -59,6 +60,7 @@ final class NowoInvoiceKitBundle extends AbstractBundle
         parent::build($container);
         $container->registerForAutoconfiguration(InvoiceSourceProviderInterface::class)->addTag(InvoiceSourceProviderInterface::TAG);
         $container->addCompilerPass(new InvoiceKitPass());
+        $container->addCompilerPass(new TwigNamespacePass());
     }
 
     /**

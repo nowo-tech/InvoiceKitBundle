@@ -24,17 +24,17 @@ class InvoiceTaxGroup
 
     private string $qualification;
 
-    private int|string $baseMinor;
+    private int $baseMinor;
 
-    private int|string $taxMinor;
+    private int $taxMinor;
 
-    private int|string $surchargeMinor;
+    private int $surchargeMinor;
 
-    private int|string|null $baseEurMinor;
+    private ?int $baseEurMinor;
 
-    private int|string|null $taxEurMinor;
+    private ?int $taxEurMinor;
 
-    private int|string|null $surchargeEurMinor;
+    private ?int $surchargeEurMinor;
 
     /**
      * The group of a calculator result.
@@ -65,12 +65,12 @@ class InvoiceTaxGroup
             $this->taxRateE4,
             $this->surchargeRateE4,
             $this->exemptionCode === null ? null : ExemptionCode::from($this->exemptionCode),
-            (int) $this->baseMinor,
-            (int) $this->taxMinor,
-            (int) $this->surchargeMinor,
-            $this->baseEurMinor === null ? null : (int) $this->baseEurMinor,
-            $this->taxEurMinor === null ? null : (int) $this->taxEurMinor,
-            $this->surchargeEurMinor === null ? null : (int) $this->surchargeEurMinor,
+            $this->baseMinor,
+            $this->taxMinor,
+            $this->surchargeMinor,
+            $this->baseEurMinor,
+            $this->taxEurMinor,
+            $this->surchargeEurMinor,
         );
     }
 

@@ -14,14 +14,14 @@ use Nowo\ReportKitBundle\Contract\PdfOptions;
 
 /**
  * {@see InvoiceDocumentRendererInterface} on ReportKit's closed PDF runner (`documents.report_kit: true`, ReportKit >=
- * 0.3 installed): the kit's template `@NowoInvoiceKit/pdf/invoice.html.twig` (overridable) through
+ * 0.3 installed): the kit's template `@NowoInvoiceKitBundle/pdf/invoice.html.twig` (overridable) through
  * `PdfDocumentRendererInterface::render()` (no remote resource, no JavaScript; the logo travels as a `data:` URI), A4
  * portrait, page numbers at the bottom right; a draft carries a DRAFT watermark. Stateless.
  */
 final readonly class ReportKitInvoiceRenderer implements InvoiceDocumentRendererInterface
 {
     /** The template of an invoice. */
-    public const TEMPLATE = '@NowoInvoiceKit/pdf/invoice.html.twig';
+    public const TEMPLATE = '@NowoInvoiceKitBundle/pdf/invoice.html.twig';
 
     /**
      * Wires ReportKit's renderer.

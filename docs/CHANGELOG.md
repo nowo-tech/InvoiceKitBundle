@@ -13,7 +13,10 @@
 
 ### Changed
 
+- Twig namespace is now `@NowoInvoiceKitBundle` (REQ-TWIG-002), registered by `TwigNamespacePass`; `@NowoInvoiceKit` stays as a deprecated alias for one minor (see UPGRADING "To 0.2.0").
 - Demo: Symfony 8.2.
+- Docs: table of contents in CONFIGURATION, SECURITY, UPGRADING and API (REQ-DOCS-005); SECURITY has the "Release security checklist (12.4.1)" (REQ-SEC-002); code inventory and README coverage figures refreshed.
+- PHPStan: `ignoreErrors` is empty (REQ-CS-006); the Doctrine-hydrated BIGINT/date properties are typed to what the code assigns.
 
 
 ## [0.1.4] - 2026-11-30

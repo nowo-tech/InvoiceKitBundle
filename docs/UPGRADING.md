@@ -1,5 +1,27 @@
 # Upgrading
 
+## Table of contents
+
+- [To 0.2.0](#to-020)
+- [To 0.1.4](#to-014)
+- [To 0.1.3](#to-013)
+- [To 0.1.2](#to-012)
+- [To 0.1.1](#to-011)
+- [To 0.1.0 (first release)](#to-010-first-release)
+
+## To 0.2.0
+
+No schema change. The Twig namespace of the bundle templates is now `@NowoInvoiceKitBundle` (REQ-TWIG-002), registered
+by the bundle next to the Symfony default `@NowoInvoiceKit`, which stays as a **deprecated alias for one minor** and is
+removed in 0.3.0. Both names resolve to the same files and to the same host overrides: `twig.paths` entries for
+`NowoInvoiceKit`, and `templates/bundles/NowoInvoiceKitBundle/` (also under a custom `twig.default_path`); `@!` reaches
+the original through either name. What to do:
+
+- Extend or include the kit's templates as `@NowoInvoiceKitBundle/...` (for example `invoice/show.html.twig`,
+  `pdf/invoice.html.twig`); change `@NowoInvoiceKit/...` references and `@!NowoInvoiceKit/...` in your overrides.
+- The ReportKit bridge now renders `@NowoInvoiceKitBundle/pdf/invoice.html.twig`; a host that overrides the PDF through
+  either name keeps working.
+
 ## To 0.1.4
 
 No schema change and no configuration change. The duplicate-key detection (see "To 0.1.3") now reads a MySQL / MariaDB

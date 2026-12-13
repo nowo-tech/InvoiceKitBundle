@@ -240,7 +240,7 @@ final readonly class InvoiceController
             attributes: ['data-testid' => 'invoice-show'],
         );
 
-        return $this->ui->render('@NowoInvoiceKit/invoice/show.html.twig', ['page' => $page, 'detail' => $detail, 'lines' => $this->lineRows($detail), 'groups' => $this->groupRows($detail), 'notes' => $notes]);
+        return $this->ui->render('@NowoInvoiceKitBundle/invoice/show.html.twig', ['page' => $page, 'detail' => $detail, 'lines' => $this->lineRows($detail), 'groups' => $this->groupRows($detail), 'notes' => $notes]);
     }
 
     /**
@@ -586,7 +586,7 @@ final readonly class InvoiceController
     {
         $page = new FormPage(new PageHeader(UiSupport::label($title), UiSupport::label($intro)), $form->createView(), UiSupport::label($submit), $cancel, UiSupport::label('form.cancel'), bundle: UiSupport::DOMAIN, layout: $this->ui->layout(), attributes: ['data-testid' => $testid]);
 
-        return $this->ui->render('@NowoInvoiceKit/form.html.twig', ['page' => $page], $form->isSubmitted() ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
+        return $this->ui->render('@NowoInvoiceKitBundle/form.html.twig', ['page' => $page], $form->isSubmitted() ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
     }
 
     /**

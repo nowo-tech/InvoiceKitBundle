@@ -3,6 +3,17 @@
 How InvoiceKit protects invoices, money and personal data. Reporting a vulnerability: see
 [`.github/SECURITY.md`](../.github/SECURITY.md).
 
+## Table of contents
+
+- [Access](#access)
+- [Integrity of issued invoices](#integrity-of-issued-invoices)
+- [Secrets](#secrets)
+- [Inputs and outputs](#inputs-and-outputs)
+- [Abuse limits](#abuse-limits)
+- [API](#api)
+- [Audit and privacy](#audit-and-privacy)
+- [Release security checklist (12.4.1)](#release-security-checklist-1241)
+
 ## Access
 
 - Off by default (`enabled`, then the tenant's feature gate). Every service resolves tenant → gate → actor →
@@ -56,3 +67,18 @@ Audit entries carry ids, numbers, codes, counts and field names only: never line
 data. GDPR: issued invoices are kept for the legal retention period (art. 17.3.b); erasure deletes drafts, forgets the
 customer reference and redacts delivery recipients; actor ids can be pseudonymised. The retention redaction command
 ships in a later release (no 0.1.0 invoice reaches the end of its retention before then).
+
+## Release security checklist (12.4.1)
+
+Before each 0.x tag and 1.0.0 (REQ-SEC-004):
+
+1. An independent AI security audit of the phase is recorded with a passing grade; every blocking finding is fixed and
+   checked again. Permissions, GDPR erasure, the issue unit and the stored-PDF integrity check (data-loss and
+   tampering paths) are audited before the tag.
+2. Permission tests cover every route x profile (no tenant, feature off, no actor, view, issue, manage, another
+   tenant's id) with the expected 404 / 403 / 200 / 303 (contract).
+3. The GDPR tests pass: erasure deletes drafts, forgets the customer reference and redacts delivery recipients, and
+   issued invoices stay for the legal retention period.
+4. Collation tests on MySQL 8.4 and MariaDB 11.4 show that `bob` vs `Bob`, `bob ` and NBSP / ZWSP look-alikes never
+   match for tenant, number and key columns.
+5. Igor and the phpstan-frankenphp rules pass; the worker-mode test is green.
