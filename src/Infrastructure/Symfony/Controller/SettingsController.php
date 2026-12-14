@@ -68,7 +68,7 @@ final readonly class SettingsController
         if ($issuer instanceof FormInterface) {
             $issuer->handleRequest($request);
             if ($issuer->isSubmitted()) {
-                if ($issuer->isValid() && $this->saveIssuer($issuer)) {
+                if ($issuer->isValid() && $this->saveIssuer($issuer, $view->issuer)) {
                     $this->ui->flash($request, 'success', 'flash.saved');
 
                     return $this->ui->redirect('nowo_invoice_kit_settings');
@@ -113,9 +113,11 @@ final readonly class SettingsController
     /**
      * Saves the issuer form; whether it was saved.
      *
+     * The form has no field for the default withholding and the logo: the stored ones are carried over.
+     *
      * @param FormInterface<mixed> $form
      */
-    private function saveIssuer(FormInterface $form): bool
+    private function saveIssuer(FormInterface $form, ?IssuerProfile $stored): bool
     {
         $data = $this->data($form);
         try {
@@ -136,6 +138,8 @@ final readonly class SettingsController
                 is_int($data['payment_terms_days'] ?? null) ? $data['payment_terms_days'] : 30,
                 $this->text($data, 'default_notes'),
                 $this->text($data, 'legal_footer'),
+                $stored?->defaultWithholding,
+                $stored?->logoDataUri,
             );
         } catch (InvalidArgumentException) {
             $this->ui->errors($form, InvalidInputException::field('_', 'error.issuer'));

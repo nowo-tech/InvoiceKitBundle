@@ -27,6 +27,12 @@ How InvoiceKit protects invoices, money and personal data. Reporting a vulnerabi
   number and hash columns use a binary NO PAD collation on MySQL / MariaDB.
 - `security.allow_unauthenticated` is for demos only and fails the container build in `prod`.
 
+- `manage` controls where customers pay and what they read: the issuer IBAN (and BIC, account holder) printed on
+  every new invoice, and the mail texts, default notes and legal footer sent or printed with it. A person with `manage`
+  can therefore redirect payments, so map `manage` only to trusted staff. Hosts should alert on the audit entry
+  `invoice.issuer.changed` when its `fields` contain `iban` (the audit lists field names only, never the value).
+- `InvoiceSettingsService::get()` never returns the full issuer IBAN: the view carries the masked one only.
+
 ## Integrity of issued invoices
 
 - Gapless numbers: drawn under the sequence row lock inside the issue unit; unique keys on `(tenant, number)` and

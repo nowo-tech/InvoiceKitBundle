@@ -7,6 +7,7 @@ explains the keys a host usually sets.
 
 - [Minimal setup](#minimal-setup)
 - [Host ports](#host-ports)
+- [Retention](#retention)
 - [Series](#series)
 - [Secrets](#secrets)
 - [Documents and sending](#documents-and-sending)
@@ -62,6 +63,21 @@ Permissions: `security.access_roles` (view), `issue_roles`, `manage_roles` and `
 `security.access_checker`. Every invoice read and write also needs `amounts_view`; since 0.3.0 the settings page and
 `InvoiceSettingsServiceInterface` need `manage` alone (they show no amount), so map `manage` only to the people who
 may change the issuer, retention and e-mail texts.
+
+## Retention
+
+```yaml
+nowo_invoice_kit:
+    retention:
+        default_years: 6   # what a tenant without a saved setting gets
+        min_years: 4       # the lowest value a tenant may save (the floor)
+```
+
+The default of 6 years follows Código de Comercio art. 30 (books and supporting documents are kept 6 years from the
+last entry). The floor of 4 is the lowest value the kit accepts for a tenant (`min_years` and `default_years` both
+accept 4 to 30): 4 years is the general prescription period of the Spanish tax obligations (Ley General Tributaria
+art. 66), which is shorter than the commercial duty. A host that must keep the commercial 6 years should set
+`min_years: 6`, so that no tenant can save a lower value.
 
 ## Series
 

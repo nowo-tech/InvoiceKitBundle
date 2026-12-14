@@ -11,6 +11,7 @@ use Nowo\InvoiceKitBundle\Application\InvoiceSettingsServiceInterface;
 use Nowo\InvoiceKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 use Nowo\InvoiceKitBundle\Domain\Value\Money;
+use Nowo\InvoiceKitBundle\Domain\Value\Percent;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\KitIssuerProvider;
@@ -63,6 +64,24 @@ final class SettingsPageTest extends UiTestCase
         $this->expectStatus(422);
         $b->submit($crawler->filter('form[name="invoice_settings"]')->form(['invoice_settings[retention_years]' => 'x']));
         $this->expectStatus(422);
+    }
+
+    public function testIssuerSaveKeepsTheLogoAndTheWithholdingSetThroughTheService(): void
+    {
+        $b        = $this->ui();
+        $logo     = 'data:image/png;base64,iVBORw0KGgo=';
+        $settings = $this->service($this->c, InvoiceSettingsServiceInterface::class);
+        $settings->updateIssuer(new IssuerInput(new IssuerProfile('Seller SL', new TaxId('A58818501', 'ES'), new PostalAddress('ES', 'Gran Via 1', null, '28013', 'Madrid'), defaultWithholding: new Percent(150_000), logoDataUri: $logo), false), 0);
+
+        $crawler = $b->request('GET', '/settings/invoicing');
+        $this->expectStatus(200);
+        $b->submit($crawler->filter('form[name="invoice_issuer"]')->form(['invoice_issuer[legal_name]' => 'Seller Two SL']));
+        $this->expectStatus(303);
+
+        $issuer = $settings->get()->issuer;
+        self::assertSame('Seller Two SL', $issuer?->legalName);
+        self::assertSame(150_000, $issuer->defaultWithholding?->e4);
+        self::assertSame($logo, $issuer->logoDataUri);
     }
 
     public function testManageAloneReadsAndSavesTheSettingsWithoutAnyAmount(): void
