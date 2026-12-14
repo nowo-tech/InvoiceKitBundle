@@ -46,7 +46,7 @@ It works without any CRM: a customer typed on the draft and blank invoices are e
 | Composer | `nowo-tech/invoice-kit-bundle` (MIT) |
 | Namespace / bundle | `Nowo\InvoiceKitBundle` / `NowoInvoiceKitBundle` |
 | Configuration root | `nowo_invoice_kit` |
-| Twig namespace / translation domain | `@NowoInvoiceKitBundle` (`@NowoInvoiceKit` deprecated alias) / `NowoInvoiceKitBundle` (en, es, it, fr, pt, de, nl) |
+| Twig namespace / translation domain | `@NowoInvoiceKitBundle` (the `@NowoInvoiceKit` alias was removed in 0.3.0) / `NowoInvoiceKitBundle` (en, es, it, fr, pt, de, nl) |
 | FormKit profile | `invoice_kit` |
 | Routes | `nowo_invoice_kit_*`; loaders `nowo_invoice_kit_ui` (invoices), `nowo_invoice_kit_settings_ui` (settings) and `nowo_invoice_kit_api` |
 | Tables | `<prefix>invoice*` (prefix `doctrine.table_prefix`, default `nowo_`) |
@@ -159,7 +159,7 @@ permissions itself, per call (404 on any refusal by default).
 | `InvoiceReaderInterface` | `list(InvoiceListQuery)`, `get(id)`, `pdf(id)` (rate-limited), `sourceLedger(SourceRef)`, `series(DocumentType)`, `seriesInUse(DocumentType): list<SeriesUsage>` (every key with documents, archived ones included) | view + amounts_view |
 | `InvoiceReaderInterface::counts(CustomerRef): CustomerInvoiceSummary` | counts per lifecycle / payment, unsent, overdue (360° panel); `amounts` per currency only with amounts_view | view |
 | `InvoiceTotalsBySeriesInterface` | `totals(InvoiceFilter): list<InvoiceSeriesTotals>` (D-20261129-24, §15a) | view + amounts_view |
-| `InvoiceSettingsServiceInterface` | `get()`, `update(SettingsInput, expectedVersion)`, `updateIssuer(IssuerInput, expectedVersion)` | manage + amounts_view |
+| `InvoiceSettingsServiceInterface` | `get()`, `update(SettingsInput, expectedVersion)`, `updateIssuer(IssuerInput, expectedVersion)` | manage (0.3.0+; no amount on the settings) |
 | `InvoicePersonalDataInterface` | `export(TenantRef, ?CustomerRef, emails, taxIds)`, `onErasure(TenantRef, ?CustomerRef, emails, taxIds)`, `exportActor(TenantRef, actorId)`, `onActorErasure(TenantRef, actorId, pseudonym)` | none (the host's GDPR flow) |
 
 `InvoiceListQuery` = the shared `InvoiceFilter` (types[], lifecycles, deliveries, payments, overdue, customer,
@@ -326,7 +326,9 @@ template with a DRAFT watermark and no number, never stored. Template: `@NowoInv
   `security.access_checker` (a host `InvoiceAccessCheckerInterface`), `security.allow_unauthenticated` (dev / demo
   only, refused in prod), `security.deny_status` (404 by default, Q-IK-20).
 - **Every** read, page, PDF and API call needs `view` **and** `amounts_view`; writes need `issue` + `amounts_view`;
-  settings need `manage` + `amounts_view`. A missing tenant, a gate off, no actor, a missing or other tenant's invoice:
+  settings need `manage` alone (0.3.0+; before: `manage` + `amounts_view`), because nothing on the settings page,
+  its forms, its flashes or `InvoiceSettingsView` is an amount (issuer, masked IBAN, payment-terms days, retention,
+  mail texts with tokens such as `{total}` only). A missing tenant, a gate off, no actor, a missing or other tenant's invoice:
   404. A missing permission: `deny_status`.
 - The host maps its keys in its checker, for example `crm.invoices.view` / `.issue` / `.manage` and
   `crm.amounts.view`.

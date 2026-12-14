@@ -3,6 +3,9 @@
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[0.3.1] - 2026-12-14](#031---2026-12-14)
+- [[0.3.0] - 2026-12-14](#030---2026-12-14)
+- [[0.2.0] - 2026-12-14](#020---2026-12-14)
 - [[0.1.4] - 2026-11-30](#014---2026-11-30)
 - [[0.1.3] - 2026-11-30](#013---2026-11-30)
 - [[0.1.2] - 2026-11-30](#012---2026-11-30)
@@ -10,6 +13,41 @@
 - [[0.1.0] - 2026-11-29](#010---2026-11-29)
 
 ## [Unreleased]
+
+## [0.3.1] - 2026-12-14
+
+### Fixed
+
+- The issuer form of the settings page no longer clears the default withholding and the logo the host set through
+  `InvoiceSettingsServiceInterface::updateIssuer()`: the stored values are carried over (the form has no field for them).
+
+### Security
+
+- `InvoiceSettingsView` (returned by `InvoiceSettingsServiceInterface::get()`) no longer carries the full issuer IBAN: the
+  issuer profile in the view has `iban` null and `ibanMasked` stays. A caller with only `manage` could read it through
+  the view (ZJL-1).
+- Docs: `manage` decides where customers pay and what they read; alert on `invoice.issuer.changed` with `iban` in
+  `fields` (SECURITY, UPGRADING "To 0.3.1"). CONFIGURATION explains the retention floor of 4 against the default of 6.
+
+## [0.3.0] - 2026-12-14
+
+### Changed
+
+- Settings: `InvoiceSettingsServiceInterface` (`get`, `update`, `updateIssuer`) and the settings page need
+  `InvoicePermission::Manage` alone instead of `manage` + `amounts_view` (CONTRACT §14; requested by Beacon so that
+  people such as accounting can keep the issuer, retention and e-mail texts without seeing amounts). Nothing on the
+  settings surface is an amount (issuer summary, masked IBAN, payment-terms days, retention, mail texts with tokens
+  only); a test renders and saves it with a checker that refuses `amounts_view`. Deny by default stays: without
+  `manage` the answer is still `security.deny_status` (404 by default). See UPGRADING "To 0.3.0".
+
+### Removed
+
+- The deprecated Twig namespace `@NowoInvoiceKit` (announced in 0.2.0): use `@NowoInvoiceKitBundle` and
+  `@!NowoInvoiceKitBundle`. `TwigNamespacePass` now moves the paths Symfony registers for the derived name (bundle
+  views, `templates/bundles/NowoInvoiceKitBundle/`, host `twig.paths` entries for `NowoInvoiceKit`) to
+  `@NowoInvoiceKitBundle` in place and in order, so host overrides keep applying.
+
+## [0.2.0] - 2026-12-14
 
 ### Deprecated
 
@@ -24,7 +62,6 @@
 - Docs: table of contents in CONFIGURATION, SECURITY, UPGRADING and API (REQ-DOCS-005); SECURITY has the "Release security checklist (12.4.1)" (REQ-SEC-002); code inventory and README coverage figures refreshed.
 - PHPStan: `ignoreErrors` is empty (REQ-CS-006); the Doctrine-hydrated BIGINT/date properties are typed to what the code assigns (the typing relies on DBAL 4 returning `int` for BIGINT).
 - Dependencies (2026-12): igor-php 0.12, UiKit 2.83, PHPStan 2.4 (with phpstan-phpunit and extension-installer), Deptrac 4.7.3, Rector 2.9.5 (2.9.2 fails on PHPStan 2.4). ReportKit 0.4 is supported next to 0.3: the dev constraint and the `suggest` entry are `^0.3 || ^0.4`, the bridge needs no change (0.4 only renames its Twig namespace and makes temp directories fail closed); the demos require `^0.4`. No runtime floor changes.
-
 
 ## [0.1.4] - 2026-11-30
 

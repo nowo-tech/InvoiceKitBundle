@@ -104,7 +104,8 @@ pseudonym.
 ### Access, audit, GDPR
 
 - **FR-014** Every call resolves tenant → gate → actor → permissions (`view`, `issue`, `manage`, `amounts_view`);
-  denial answers `deny_status` (404 by default).
+  denial answers `deny_status` (404 by default). Reads and writes of invoices need `amounts_view`; the settings need
+  `manage` alone (0.3.0, Beacon request 2026-11-30: the settings surface carries no amount).
 - **FR-015** Audit entries for draft created / updated / deleted, issued, sent, settings changes.
 - **FR-016** GDPR export / erasure and the retention setting (US-08).
 
@@ -143,4 +144,5 @@ make release-check
 | --- | --- |
 | 0.1.0 | Block A: issuer, series, drafts, issue, PDF, send |
 | 0.1.x / 0.2 | MailKit, CRM and SearchKit bridges; retention redaction command |
+| 0.3.0 | Settings on `manage` alone; the deprecated `@NowoInvoiceKit` Twig alias removed |
 | later | Blocks B – E; 1.0.0 after E with a full REQ audit |

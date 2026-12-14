@@ -146,7 +146,7 @@ final class ConfigurationTree
         $api->integerNode('idempotency_hours')->defaultValue(24)->min(1)->max(168)->end();
         $api->end()->end();
         $security = $c->arrayNode('security')->addDefaultsIfNotSet()->children();
-        foreach (['access_roles' => 'view: lists, pages, PDFs', 'issue_roles' => 'issue: drafts, issue, send', 'manage_roles' => 'manage: issuer and settings', 'amounts_roles' => 'amounts_view: needed with every other permission (an invoice is all amounts)'] as $key => $info) {
+        foreach (['access_roles' => 'view: lists, pages, PDFs', 'issue_roles' => 'issue: drafts, issue, send', 'manage_roles' => 'manage: issuer and settings (alone, no amounts there)', 'amounts_roles' => 'amounts_view: needed with view and issue (an invoice is all amounts)'] as $key => $info) {
             $security->arrayNode($key)->info($info . '. At least one role.')->scalarPrototype()->cannotBeEmpty()->end()->defaultValue(['ROLE_ADMIN'])->requiresAtLeastOneElement()->end();
         }
         $security->scalarNode('actor_resolver')->defaultNull()->info('Service id of an InvoiceActorResolverInterface; null = the signed-in user identifier.')->end();

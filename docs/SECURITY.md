@@ -18,11 +18,20 @@ How InvoiceKit protects invoices, money and personal data. Reporting a vulnerabi
 
 - Off by default (`enabled`, then the tenant's feature gate). Every service resolves tenant → gate → actor →
   permissions on every call; nothing is cached across requests (FrankenPHP worker mode).
-- Deny by default: `view`, `issue`, `manage` each need `amounts_view` too (an invoice is all amounts). A missing
+- Deny by default: `view` and `issue` each need `amounts_view` too (an invoice is all amounts). Since 0.3.0 the
+  settings need `manage` alone: they show and return no amount (issuer, masked IBAN, payment-terms days, retention,
+  mail texts), which a test asserts with a checker that refuses `amounts_view`. A host that wants the settings only
+  for finance staff maps `manage` to such staff. A missing
   permission answers `security.deny_status` (404 by default), so the existence of an invoice is never revealed.
 - Tenant isolation: every query names the tenant; every row read back is re-checked byte for byte (`===`); id, key,
   number and hash columns use a binary NO PAD collation on MySQL / MariaDB.
 - `security.allow_unauthenticated` is for demos only and fails the container build in `prod`.
+
+- `manage` controls where customers pay and what they read: the issuer IBAN (and BIC, account holder) printed on
+  every new invoice, and the mail texts, default notes and legal footer sent or printed with it. A person with `manage`
+  can therefore redirect payments, so map `manage` only to trusted staff. Hosts should alert on the audit entry
+  `invoice.issuer.changed` when its `fields` contain `iban` (the audit lists field names only, never the value).
+- `InvoiceSettingsService::get()` never returns the full issuer IBAN: the view carries the masked one only.
 
 ## Integrity of issued invoices
 
