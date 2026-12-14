@@ -61,6 +61,7 @@
 - Demo: Symfony 8.2.
 - Docs: table of contents in CONFIGURATION, SECURITY, UPGRADING and API (REQ-DOCS-005); SECURITY has the "Release security checklist (12.4.1)" (REQ-SEC-002); code inventory and README coverage figures refreshed.
 - PHPStan: `ignoreErrors` is empty (REQ-CS-006); the Doctrine-hydrated BIGINT/date properties are typed to what the code assigns (the typing relies on DBAL 4 returning `int` for BIGINT).
+- Dependencies (2026-12): igor-php 0.12, UiKit 2.83, PHPStan 2.4 (with phpstan-phpunit and extension-installer), Deptrac 4.7.3, Rector 2.9.5 (2.9.2 fails on PHPStan 2.4). ReportKit 0.4 is supported next to 0.3: the dev constraint and the `suggest` entry are `^0.3 || ^0.4`, the bridge needs no change (0.4 only renames its Twig namespace and makes temp directories fail closed); the demos require `^0.4`. No runtime floor changes.
 
 ## [0.1.4] - 2026-11-30
 

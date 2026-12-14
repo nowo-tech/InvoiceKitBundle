@@ -52,9 +52,9 @@
     "require-dev": {
         "deptrac/deptrac": "^4.7.2",
         "friendsofphp/php-cs-fixer": "^3.0",
-        "igor-php/igor-php": "^0.10.1 || ^0.11.0",
+        "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0",
         "nowo-tech/phpstan-frankenphp": "^1.3",
-        "nowo-tech/report-kit-bundle": "^0.3",
+        "nowo-tech/report-kit-bundle": "^0.3 || ^0.4",
         "phpstan/extension-installer": "^1.4",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-phpunit": "^2.0",
@@ -72,7 +72,7 @@
         "symfony/yaml": "^7.4 || ^8.0"
     },
     "suggest": {
-        "nowo-tech/report-kit-bundle": "^0.3: invoice PDFs through ReportKit's closed PDF runner (documents.report_kit: true)",
+        "nowo-tech/report-kit-bundle": "^0.3 || ^0.4: invoice PDFs through ReportKit's closed PDF runner (documents.report_kit: true)",
         "symfony/mailer": "Send invoices through the Symfony Mailer adapter (mail.symfony_mailer.enabled)",
         "symfony/security-bundle": "Default role-map access checker and actor resolver",
         "nowo-tech/doctrine-encrypt-bundle": "Seal the issuer IBAN with DoctrineEncrypt (secrets.box: Nowo\\InvoiceKitBundle\\Bridge\\DoctrineEncrypt\\DoctrineEncryptInvoiceSecretBox)"

@@ -12,7 +12,7 @@
         "dompdf/dompdf": "^3.1",
         "nowo-tech/form-kit-bundle": "^2.25.1",
         "nowo-tech/invoice-kit-bundle": "@dev",
-        "nowo-tech/report-kit-bundle": "^0.3",
+        "nowo-tech/report-kit-bundle": "^0.4",
         "nowo-tech/transaction-doctrine": "^1.10.1",
         "nowo-tech/ui-kit-bundle": "^2.74",
         "symfony/asset": "8.2.*",
