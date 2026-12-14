@@ -96,6 +96,18 @@ final class SettingsGdprTest extends InvoiceTestCase
         self::assertContains('tax_id', $this->settings()->get()->missing);
     }
 
+    public function testTheViewNeverCarriesTheFullIban(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $view = $this->settings()->get();
+        self::assertNull($view->issuer?->iban);
+        self::assertSame('ES** **** **** **** **05 1332', $view->ibanMasked);
+        self::assertSame('Seller SL', $view->issuer?->legalName);
+        self::assertStringNotContainsString('ES9121000418450200051332', json_encode($view, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('2100 0418 4502 0005 1332', json_encode($view, JSON_THROW_ON_ERROR));
+    }
+
     public function testProviderModeRefusesIssuerUpdates(): void
     {
         $this->kit(['issuer' => ['storage' => 'provider', 'provider' => TestIssuerProvider::class]]);

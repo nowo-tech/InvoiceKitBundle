@@ -80,7 +80,7 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
             $settings?->getMailSubject(),
             $settings?->getMailBody(),
             $settings?->getVersion() ?? 0,
-            $issuer,
+            $issuer instanceof IssuerProfile ? $this->withoutIban($issuer) : null,
             $issuer?->iban?->masked(),
             $record?->getVersion() ?? 0,
             $this->issuerEditable,
@@ -185,6 +185,30 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
 
             return $row->getVersion();
         }, $context);
+    }
+
+    /**
+     * The profile the view carries: the full IBAN never leaves the service (the view holds the masked one), so a
+     * dump, a log or a template of the view cannot disclose it.
+     */
+    private function withoutIban(IssuerProfile $issuer): IssuerProfile
+    {
+        return new IssuerProfile(
+            $issuer->legalName,
+            $issuer->taxId,
+            $issuer->address,
+            $issuer->tradeName,
+            $issuer->email,
+            $issuer->phone,
+            null,
+            $issuer->bic,
+            $issuer->accountHolder,
+            $issuer->paymentTermsDays,
+            $issuer->defaultNotes,
+            $issuer->legalFooter,
+            $issuer->defaultWithholding,
+            $issuer->logoDataUri,
+        );
     }
 
     /**

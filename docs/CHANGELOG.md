@@ -13,6 +13,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The issuer form of the settings page no longer clears the default withholding and the logo the host set through
+  `InvoiceSettingsServiceInterface::updateIssuer()`: the stored values are carried over (the form has no field for them).
+
+### Security
+
+- `InvoiceSettingsView` (returned by `InvoiceSettingsServiceInterface::get()`) no longer carries the full issuer IBAN: the
+  issuer profile in the view has `iban` null and `ibanMasked` stays. A caller with only `manage` could read it through
+  the view (ZJL-1).
+- Docs: `manage` decides where customers pay and what they read; alert on `invoice.issuer.changed` with `iban` in
+  `fields` (SECURITY, UPGRADING "To 0.3.1"). CONFIGURATION explains the retention floor of 4 against the default of 6.
+
 ## [0.3.0] - 2026-12-14
 
 ### Changed

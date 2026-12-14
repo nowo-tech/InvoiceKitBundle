@@ -2,6 +2,7 @@
 
 ## Table of contents
 
+- [To 0.3.1](#to-031)
 - [To 0.3.0](#to-030)
 - [To 0.2.0](#to-020)
 - [To 0.1.4](#to-014)
@@ -9,6 +10,17 @@
 - [To 0.1.2](#to-012)
 - [To 0.1.1](#to-011)
 - [To 0.1.0 (first release)](#to-010-first-release)
+
+## To 0.3.1
+
+No schema change and no configuration key change.
+
+- **`InvoiceSettingsView::$issuer` carries no IBAN any more** (`iban` is `null`; use `ibanMasked`). The full IBAN only
+  lives sealed in storage and in the issue snapshot. A host that read the full IBAN from the view must read it from its
+  own issuer provider instead.
+- **Alert on IBAN changes.** `manage` decides where customers pay: alert on the audit entry `invoice.issuer.changed`
+  when its `fields` contain `iban` (see SECURITY).
+- Saving the issuer form no longer clears the default withholding and the logo set through the service.
 
 ## To 0.3.0
 
