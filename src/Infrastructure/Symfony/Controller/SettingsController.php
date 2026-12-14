@@ -34,7 +34,7 @@ use function strtoupper;
 use function trim;
 
 /**
- * The settings page (contract §16; manage + amounts): the issuer of the kit's storage (the IBAN never prefilled, an
+ * The settings page (contract §16; `manage` alone since 0.3.0, it shows no amount): the issuer of the kit's storage (the IBAN never prefilled, an
  * empty field keeps the stored one; read-only when a host provider gives the issuer), the retention years and the
  * e-mail template. Versions guard against lost updates. Stateless.
  */

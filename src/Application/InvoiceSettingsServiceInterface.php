@@ -13,7 +13,7 @@ use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceSettingsView;
 
 /**
- * The tenant's settings and the kit-stored issuer (`manage` + `amounts_view`).
+ * The tenant's settings and the kit-stored issuer (`manage` alone since 0.3.0: the settings carry no amount).
  */
 interface InvoiceSettingsServiceInterface
 {

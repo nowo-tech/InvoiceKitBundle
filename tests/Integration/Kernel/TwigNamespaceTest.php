@@ -12,14 +12,14 @@ use function dirname;
 use function realpath;
 
 /**
- * REQ-TWIG-002 (0.2.0): `@NowoInvoiceKitBundle` is the namespace; the deprecated `@NowoInvoiceKit` resolves to the same
- * files, and `@!` reaches the original through either name.
+ * REQ-TWIG-002: `@NowoInvoiceKitBundle` is the namespace and `@!` reaches the original; the `@NowoInvoiceKit` alias
+ * deprecated in 0.2.0 is gone in 0.3.0.
  */
 final class TwigNamespaceTest extends KernelTestCase
 {
     private const TEMPLATE = 'pdf/invoice.html.twig';
 
-    public function testBothNamespacesResolveToTheBundleViews(): void
+    public function testTheBundleNamespaceResolvesAndTheOldAliasIsGone(): void
     {
         $container = $this->boot(schema: false);
         $tests     = $container->get('test.service_container');
@@ -28,8 +28,11 @@ final class TwigNamespaceTest extends KernelTestCase
         self::assertInstanceOf(Environment::class, $twig);
         $original = realpath(dirname(__DIR__, 3) . '/src/Resources/views/' . self::TEMPLATE);
 
-        foreach (['@' . TwigNamespacePass::TWIG_NAMESPACE . '/', '@' . TwigNamespacePass::LEGACY_NAMESPACE . '/', '@!NowoInvoiceKitBundle/', '@!NowoInvoiceKit/'] as $prefix) {
+        foreach (['@' . TwigNamespacePass::TWIG_NAMESPACE . '/', '@!NowoInvoiceKitBundle/'] as $prefix) {
             self::assertSame($original, realpath($twig->getLoader()->getSourceContext($prefix . self::TEMPLATE)->getPath()), $prefix);
+        }
+        foreach (['@' . TwigNamespacePass::LEGACY_NAMESPACE . '/', '@!NowoInvoiceKit/'] as $prefix) {
+            self::assertFalse($twig->getLoader()->exists($prefix . self::TEMPLATE), $prefix);
         }
     }
 }

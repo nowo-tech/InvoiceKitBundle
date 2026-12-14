@@ -33,7 +33,7 @@ use function array_unique;
 use function array_values;
 
 /**
- * The tenant's settings and the kit-stored issuer (contract §6; `manage` + `amounts_view`): upserts under the row lock
+ * The tenant's settings and the kit-stored issuer (contract §6; `manage` alone, 0.3.0+: nothing here is an amount): upserts under the row lock
  * with the version compared (409 `INV_012`); the issuer's tax id checked by the validator port; the IBAN sealed (kept
  * when the form leaves it empty). Audits list changed field names only. Stateless.
  */
@@ -69,7 +69,7 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
      */
     public function get(): InvoiceSettingsView
     {
-        $context = $this->kit->access->context(InvoicePermission::Manage, InvoicePermission::AmountsView);
+        $context = $this->kit->access->context(InvoicePermission::Manage);
         /** @var array{0: ?InvoiceSettings, 1: ?IssuerRecord} $rows */
         $rows                = $this->kit->runner->read(fn (): array => [$this->kit->store->settings($context->tenant), $this->issuerEditable ? $this->kit->store->issuer($context->tenant) : null]);
         [$settings, $record] = $rows;
@@ -93,7 +93,7 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
      */
     public function update(SettingsInput $input, int $expectedVersion): int
     {
-        $context = $this->kit->access->context(InvoicePermission::Manage, InvoicePermission::AmountsView);
+        $context = $this->kit->access->context(InvoicePermission::Manage);
         $errors  = [];
         if ($input->retentionYears < $this->minRetention || $input->retentionYears > 30) {
             $errors['retention_years'] = 'error.retention_years';
@@ -137,7 +137,7 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
      */
     public function updateIssuer(IssuerInput $input, int $expectedVersion): int
     {
-        $context = $this->kit->access->context(InvoicePermission::Manage, InvoicePermission::AmountsView);
+        $context = $this->kit->access->context(InvoicePermission::Manage);
         if (!$this->issuerEditable) {
             throw new NotAvailableException();
         }

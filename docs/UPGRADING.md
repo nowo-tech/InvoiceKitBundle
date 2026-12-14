@@ -2,12 +2,29 @@
 
 ## Table of contents
 
+- [To 0.3.0](#to-030)
 - [To 0.2.0](#to-020)
 - [To 0.1.4](#to-014)
 - [To 0.1.3](#to-013)
 - [To 0.1.2](#to-012)
 - [To 0.1.1](#to-011)
 - [To 0.1.0 (first release)](#to-010-first-release)
+
+## To 0.3.0
+
+No schema change and no configuration key change.
+
+- **Settings need `manage` alone.** `InvoiceSettingsServiceInterface::get()`, `update()`, `updateIssuer()` and the
+  settings page (`nowo_invoice_kit_settings`) no longer ask for `amounts_view`. A host whose `manage` already implied
+  the amounts sees no change. A host that relied on the pair `manage` + `amounts_view` to hide the settings from
+  non-finance staff may now expose them to manage-only users: map `manage` (`security.manage_roles`, or the `manage`
+  answer of your `security.access_checker`) only to the people who may change the issuer, retention and e-mail
+  texts, and show your menu entry for the settings on `manage` alone. The settings surface carries no amount, and a
+  person without `manage` still gets `security.deny_status` (404 by default).
+- **The Twig alias `@NowoInvoiceKit` is removed** (deprecated in 0.2.0). Change every `@NowoInvoiceKit/...` and
+  `@!NowoInvoiceKit/...` reference to `@NowoInvoiceKitBundle/...` and `@!NowoInvoiceKitBundle/...`. Overrides in
+  `templates/bundles/NowoInvoiceKitBundle/` and `twig.paths` entries registered for `NowoInvoiceKit` keep applying:
+  they now serve `@NowoInvoiceKitBundle`.
 
 ## To 0.2.0
 

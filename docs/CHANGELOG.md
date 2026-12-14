@@ -12,6 +12,22 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Settings: `InvoiceSettingsServiceInterface` (`get`, `update`, `updateIssuer`) and the settings page need
+  `InvoicePermission::Manage` alone instead of `manage` + `amounts_view` (CONTRACT §14; requested by Beacon so that
+  people such as accounting can keep the issuer, retention and e-mail texts without seeing amounts). Nothing on the
+  settings surface is an amount (issuer summary, masked IBAN, payment-terms days, retention, mail texts with tokens
+  only); a test renders and saves it with a checker that refuses `amounts_view`. Deny by default stays: without
+  `manage` the answer is still `security.deny_status` (404 by default). See UPGRADING "To 0.3.0".
+
+### Removed
+
+- The deprecated Twig namespace `@NowoInvoiceKit` (announced in 0.2.0): use `@NowoInvoiceKitBundle` and
+  `@!NowoInvoiceKitBundle`. `TwigNamespacePass` now moves the paths Symfony registers for the derived name (bundle
+  views, `templates/bundles/NowoInvoiceKitBundle/`, host `twig.paths` entries for `NowoInvoiceKit`) to
+  `@NowoInvoiceKitBundle` in place and in order, so host overrides keep applying.
+
 ## [0.2.0] - 2026-12-14
 
 ### Deprecated

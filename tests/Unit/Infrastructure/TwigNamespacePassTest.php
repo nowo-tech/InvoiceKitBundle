@@ -14,7 +14,8 @@ use function dirname;
 use function sys_get_temp_dir;
 
 /**
- * the new namespace copies the old namespace's paths in order; the fallback when Symfony registered none.
+ * The derived namespace's paths move to the bundle namespace in place and in order (0.3.0: no alias left); the
+ * fallback when Symfony registered none.
  */
 final class TwigNamespacePassTest extends TestCase
 {
@@ -39,7 +40,7 @@ final class TwigNamespacePassTest extends TestCase
         self::assertFalse($container->hasDefinition('twig.loader.native_filesystem'));
     }
 
-    public function testTheOldNamespacePathsAreCopiedInOrder(): void
+    public function testTheOldNamespacePathsMoveInPlaceAndInOrder(): void
     {
         $container = new ContainerBuilder();
         $loader    = $container->register('twig.loader.native_filesystem', FilesystemLoader::class);
@@ -49,24 +50,19 @@ final class TwigNamespacePassTest extends TestCase
         $loader->addMethodCall('addPath', ['/bundle/views', 'NowoInvoiceKit']);
         $loader->addMethodCall('addPath', ['/bundle/views', '!NowoInvoiceKit']);
         $loader->addMethodCall('addPath', ['/other', 'OtherBundle']);
+        $loader->addMethodCall('setCache', [false]);
 
         (new TwigNamespacePass())->process($container);
 
-        $added = [];
-        /** @var list<array{string, list<mixed>}> $calls */
-        $calls = $loader->getMethodCalls();
-        foreach ($calls as $call) {
-            $arguments = $call[1];
-            if (($arguments[1] ?? null) === 'NowoInvoiceKitBundle' || ($arguments[1] ?? null) === '!NowoInvoiceKitBundle') {
-                $added[] = $arguments;
-            }
-        }
         self::assertSame([
-            ['/host/custom', 'NowoInvoiceKitBundle'],
-            ['/host/templates/bundles/NowoInvoiceKitBundle', 'NowoInvoiceKitBundle'],
-            ['/bundle/views', 'NowoInvoiceKitBundle'],
-            ['/bundle/views', '!NowoInvoiceKitBundle'],
-        ], $added);
+            ['addPath', ['/host/custom', 'NowoInvoiceKitBundle']],
+            ['addPath', ['/host/templates']],
+            ['addPath', ['/host/templates/bundles/NowoInvoiceKitBundle', 'NowoInvoiceKitBundle']],
+            ['addPath', ['/bundle/views', 'NowoInvoiceKitBundle']],
+            ['addPath', ['/bundle/views', '!NowoInvoiceKitBundle']],
+            ['addPath', ['/other', 'OtherBundle']],
+            ['setCache', [false]],
+        ], $loader->getMethodCalls());
     }
 
     public function testTheFallbackRegistersTheViewsBehindAnExistingOverrideAndEscapesPercent(): void

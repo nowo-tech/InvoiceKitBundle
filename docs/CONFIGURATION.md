@@ -58,6 +58,11 @@ Each port is a service id; `null` keeps the default (see [CONTRACT.md §5](CONTR
 `documents.store`, `brand.provider`, `mail.sender`, `secrets.box`. Source providers are autoconfigured by their
 interface (tag `nowo_invoice_kit.source`).
 
+Permissions: `security.access_roles` (view), `issue_roles`, `manage_roles` and `amounts_roles`, or the answers of
+`security.access_checker`. Every invoice read and write also needs `amounts_view`; since 0.3.0 the settings page and
+`InvoiceSettingsServiceInterface` need `manage` alone (they show no amount), so map `manage` only to the people who
+may change the issuer, retention and e-mail texts.
+
 ## Series
 
 ```yaml

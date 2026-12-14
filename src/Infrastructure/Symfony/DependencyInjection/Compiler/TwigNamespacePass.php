@@ -14,10 +14,11 @@ use function is_string;
 use function str_replace;
 
 /**
- * Registers the `@NowoInvoiceKitBundle` Twig namespace (REQ-TWIG-002, 0.2.0+) with exactly the paths Symfony gave the
- * deprecated `@NowoInvoiceKit` namespace: host `twig.paths` entries for `NowoInvoiceKit`, the override
- * directory `<twig.default_path>/bundles/NowoInvoiceKitBundle/`, the bundle views, and the `!` variants.
- * So every host override keeps applying under the new names. `@NowoInvoiceKit` keeps working and is removed in 0.3.0.
+ * Registers the `@NowoInvoiceKitBundle` Twig namespace (REQ-TWIG-002) with exactly the paths Symfony gives the namespace
+ * it derives from the bundle name (`NowoInvoiceKit`): host `twig.paths` entries for `NowoInvoiceKit`, the override
+ * directory `<twig.default_path>/bundles/NowoInvoiceKitBundle/`, the bundle views, and the `!` variants. Since 0.3.0
+ * those calls are moved, in place and in order, to the new name: the deprecated `@NowoInvoiceKit` alias of 0.2.0 is no
+ * longer registered, and every host override keeps applying under `@NowoInvoiceKitBundle`.
  * When Symfony registered nothing for the old namespace, the bundle views (behind
  * `%kernel.project_dir%/templates/bundles/NowoInvoiceKitBundle/` when it exists) are registered instead.
  *
@@ -28,11 +29,11 @@ final class TwigNamespacePass implements CompilerPassInterface
     /** The Twig namespace of the bundle templates (= bundle class name and translation domain). */
     public const TWIG_NAMESPACE = 'NowoInvoiceKitBundle';
 
-    /** The deprecated namespace Symfony derives from the bundle name; removed in 0.3.0. */
+    /** The namespace Symfony derives from the bundle name; moved to {@see self::TWIG_NAMESPACE} (alias removed in 0.3.0). */
     public const LEGACY_NAMESPACE = 'NowoInvoiceKit';
 
     /**
-     * Adds the namespace paths to Twig's filesystem loader when TwigBundle is installed.
+     * Moves the derived namespace paths to the bundle namespace (or adds the views) when TwigBundle is installed.
      */
     public function process(ContainerBuilder $container): void
     {
@@ -41,23 +42,24 @@ final class TwigNamespacePass implements CompilerPassInterface
         }
         $loader = $container->getDefinition('twig.loader.native_filesystem');
         $map    = [self::LEGACY_NAMESPACE => self::TWIG_NAMESPACE, '!' . self::LEGACY_NAMESPACE => '!' . self::TWIG_NAMESPACE];
-        $copies = [];
-        /** @var list<array{string, list<mixed>}> $calls */
+        $moved  = false;
+        $out    = [];
+        /** @var list<array{0: string, 1: list<mixed>, 2?: bool}> $calls */
         $calls = $loader->getMethodCalls();
         foreach ($calls as $call) {
-            $method    = $call[0];
-            $arguments = $call[1];
-            $path      = $arguments[0] ?? null;
-            $namespace = $arguments[1] ?? null;
-            if ($method === 'addPath' && is_string($path) && is_string($namespace) && isset($map[$namespace])) {
-                $copies[] = [$path, $map[$namespace]];
+            $path      = $call[1][0] ?? null;
+            $namespace = $call[1][1] ?? null;
+            if ($call[0] === 'addPath' && is_string($path) && is_string($namespace) && isset($map[$namespace])) {
+                $call[1][1] = $map[$namespace];
+                $moved      = true;
             }
+            $out[] = $call;
         }
-        if ($copies === []) {
-            $copies = $this->fallback($container);
-        }
-        foreach ($copies as $arguments) {
-            $loader->addMethodCall('addPath', $arguments);
+        $loader->setMethodCalls($out);
+        if (!$moved) {
+            foreach ($this->fallback($container) as $arguments) {
+                $loader->addMethodCall('addPath', $arguments);
+            }
         }
     }
 
