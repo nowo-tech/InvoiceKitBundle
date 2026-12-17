@@ -280,7 +280,11 @@ jobs:
     name: Database suite (SQLite, ${{ matrix.timezone }})
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.mode != 'light' }}
+    # Never skip a matrix job: a skipped one reports its un-expanded name and the required "Database suite (engine, zone)"
+    # contexts never appear. In light mode every cell passes in seconds (no step runs).
+    if: ${{ !cancelled() }}
+    env:
+      HEAVY: ${{ needs.changes.outputs.mode != 'light' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -288,10 +292,16 @@ jobs:
         timezone: [UTC, Europe/Madrid]
 
     steps:
+      - name: Light mode (deps/docs-only PR) - the database suite runs in full mode only
+        if: env.HEAVY != 'true'
+        run: echo "Light mode, this cell has nothing to do."
+
       - name: Checkout code
+        if: env.HEAVY == 'true'
         uses: actions/checkout@v7
 
       - name: Setup PHP
+        if: env.HEAVY == 'true'
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -299,9 +309,11 @@ jobs:
           tools: composer:v2
 
       - name: Install dependencies (locked)
+        if: env.HEAVY == 'true'
         run: composer install --prefer-dist --no-progress --no-interaction
 
       - name: Database suite on SQLite (identifier columns compare exactly, audit LQ)
+        if: env.HEAVY == 'true'
         env:
           TIMEZONE: ${{ matrix.timezone }}
         run: php -d "date.timezone=${TIMEZONE}" vendor/bin/phpunit --no-coverage --testsuite Database
@@ -310,7 +322,11 @@ jobs:
     name: Database suite (${{ matrix.engine }}, ${{ matrix.timezone }})
     runs-on: ubuntu-latest
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.mode != 'light' }}
+    # Never skip a matrix job: a skipped one reports its un-expanded name and the required "Database suite (engine, zone)"
+    # contexts never appear. In light mode every cell passes in seconds (no step runs).
+    if: ${{ !cancelled() }}
+    env:
+      HEAVY: ${{ needs.changes.outputs.mode != 'light' }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -349,10 +365,16 @@ jobs:
         options: ${{ matrix.options }}
 
     steps:
+      - name: Light mode (deps/docs-only PR) - the database suite runs in full mode only
+        if: env.HEAVY != 'true'
+        run: echo "Light mode, this cell has nothing to do."
+
       - name: Checkout code
+        if: env.HEAVY == 'true'
         uses: actions/checkout@v7
 
       - name: Setup PHP
+        if: env.HEAVY == 'true'
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -360,9 +382,11 @@ jobs:
           tools: composer:v2
 
       - name: Install dependencies (locked)
+        if: env.HEAVY == 'true'
         run: composer install --prefer-dist --no-progress --no-interaction
 
       - name: Database suite on ${{ matrix.engine }} (utf8mb4_bin on MySQL and MariaDB)
+        if: env.HEAVY == 'true'
         env:
           NOWO_TEST_DATABASE_URL: ${{ matrix.url }}
           TIMEZONE: ${{ matrix.timezone }}
