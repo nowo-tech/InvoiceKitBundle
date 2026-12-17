@@ -116,7 +116,7 @@ refresh `docs/images/demo/*.webp`; `make demo-smoke` boots each demo and expects
 ## Tests and coverage
 
 - Tests: PHPUnit unit and integration suites (`make test`), the Database suite on SQLite, MySQL 8.4, MariaDB 11.4 and PostgreSQL 16 in two time zones (`make test-with-db`), and Playwright e2e on `demo/symfony8` (`make test-e2e`).
-- PHP (Lines): **100%** of `src/` (4099/4099 lines, 707/707 methods, 179/179 classes; 411 tests in the default suite, 2026-12-13); `make test-coverage-100` and the CI Code Coverage job fail below 100% (REQ-TEST-003).
+- PHP (Lines): **100%** of `src/` (4118/4118 lines, 708/708 methods, 179/179 classes; 415 tests in the default suite, CI run 2026-12-14); `make test-coverage-100` and the CI Code Coverage job fail below 100% (REQ-TEST-003).
 - TS/JS: N/A (no shipped scripts; the Playwright specs test the demo)
 - Python: N/A
 

@@ -22,6 +22,7 @@ breaking it.
 - [13. PDF and hash](#13-pdf-and-hash)
 - [14. Access](#14-access)
 - [15. API operations and agent tools](#15-api-operations-and-agent-tools)
+  - [15a. Series grouping (D-20261129-24)](#15a-series-grouping-d-20261129-24)
 - [16. UI routes](#16-ui-routes)
 - [17. Configuration](#17-configuration)
 - [18. Events and audit](#18-events-and-audit)
