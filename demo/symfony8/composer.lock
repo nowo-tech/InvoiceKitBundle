@@ -1442,7 +1442,7 @@
             "dist": {
                 "type": "path",
                 "url": "/var/invoice-kit-bundle",
-                "reference": "52f3a6656e5966bf6aa87e82ebbe23be841937f3"
+                "reference": "66995d0384aceb9c0f2ce7a099e5c91418946d97"
             },
             "require": {
                 "doctrine/dbal": "^4.0",
@@ -1481,9 +1481,9 @@
             "require-dev": {
                 "deptrac/deptrac": "^4.7.2",
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0",
+                "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0 || ^0.13.0",
                 "nowo-tech/phpstan-frankenphp": "^1.3",
-                "nowo-tech/report-kit-bundle": "^0.3 || ^0.4",
+                "nowo-tech/report-kit-bundle": "^0.3 || ^0.4 || ^0.5",
                 "phpstan/extension-installer": "^1.4",
                 "phpstan/phpstan": "^2.0",
                 "phpstan/phpstan-phpunit": "^2.0",
@@ -1502,7 +1502,7 @@
             },
             "suggest": {
                 "nowo-tech/doctrine-encrypt-bundle": "Seal the issuer IBAN with DoctrineEncrypt (secrets.box: Nowo\\InvoiceKitBundle\\Bridge\\DoctrineEncrypt\\DoctrineEncryptInvoiceSecretBox)",
-                "nowo-tech/report-kit-bundle": "^0.3: invoice PDFs through ReportKit's closed PDF runner (documents.report_kit: true)",
+                "nowo-tech/report-kit-bundle": "^0.3 || ^0.4: invoice PDFs through ReportKit's closed PDF runner (documents.report_kit: true)",
                 "symfony/mailer": "Send invoices through the Symfony Mailer adapter (mail.symfony_mailer.enabled)",
                 "symfony/security-bundle": "Default role-map access checker and actor resolver"
             },
@@ -7276,16 +7276,16 @@
         },
         {
             "name": "twig/twig",
-            "version": "v3.31.1",
+            "version": "v3.32.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/twigphp/Twig.git",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132"
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/twigphp/Twig/zipball/6f6ec372231b53d1d564567a78beb8844cafa132",
-                "reference": "6f6ec372231b53d1d564567a78beb8844cafa132",
+                "url": "https://api.github.com/repos/twigphp/Twig/zipball/8e37d923b298a6a82023b741ec49db46bf443689",
+                "reference": "8e37d923b298a6a82023b741ec49db46bf443689",
                 "shasum": ""
             },
             "require": {
@@ -7340,7 +7340,7 @@
             ],
             "support": {
                 "issues": "https://github.com/twigphp/Twig/issues",
-                "source": "https://github.com/twigphp/Twig/tree/v3.31.1"
+                "source": "https://github.com/twigphp/Twig/tree/v3.32.1"
             },
             "funding": [
                 {
@@ -7352,8 +7352,8 @@
                     "type": "tidelift"
                 }
             ],
-            "time": "2026-11-24T12:48:40+00:00",
-            "published-time": "2026-11-24T12:48:53+00:00"
+            "time": "2026-12-21T07:59:46+00:00",
+            "published-time": "2026-12-21T08:00:16+00:00"
         }
     ],
     "packages-dev": [
