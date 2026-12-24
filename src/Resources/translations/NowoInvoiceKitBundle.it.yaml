@@ -76,6 +76,7 @@ error:
   payment_amount: "Inserisci un importo diverso da zero."
   payment_currency: "Il pagamento è nella valuta della fattura."
   payment_date: "La data del pagamento non può essere futura."
+  payment_date_before_issue: "La data del pagamento non può essere precedente alla data di emissione della fattura."
   payment_exceeds_outstanding: "Il pagamento supera l’importo da saldare."
   payment_gateway: "Il nome del gateway ha da 1 a 32 minuscole, cifre, «_» o «-»."
   payment_reference: "Il riferimento è una riga di massimo 140 caratteri."
@@ -92,7 +93,7 @@ error:
   refund_exceeds_paid: "Il rimborso supera quanto pagato."
   reminder_days_before: "Giorni prima della scadenza: da 0 a 60."
   reminder_every_days: "Intervallo dopo la scadenza: da 1 a 90 giorni."
-  reminder_max: "Promemoria dopo la scadenza: da 1 a 12."
+  reminder_max: "Promemoria in totale: da 1 a 12."
   retention_years: La conservazione è da 4 a 30 anni.
   sending_unavailable: L’invio non è disponibile al momento.
   series_unknown: Serie sconosciuta o non disponibile.
@@ -409,7 +410,7 @@ settings:
   reminder_days_before: "Promemoria prima della scadenza (giorni)"
   reminder_days_before_help: "0: nessun promemoria prima della scadenza."
   reminder_every_days: "Poi ogni (giorni) dopo la scadenza"
-  reminder_max: "Promemoria dopo la scadenza (massimo)"
+  reminder_max: "Promemoria in totale, compreso quello prima della scadenza (al massimo)"
   reminder_subject: "Oggetto del promemoria"
   reminder_tokens: "Segnaposto: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vuoto: il testo predefinito."
   reminders_enabled: "Invia promemoria di pagamento"

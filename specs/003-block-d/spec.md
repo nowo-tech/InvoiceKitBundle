@@ -51,21 +51,25 @@ A tenant enables reminders. **Acceptance**: off by default; one reminder N days 
 the day after it and every N days, at most M; a late sweep sends the latest step once, never a burst; only invoices that
 can be paid with something outstanding, a stored PDF and a due date, not redacted; sent to the recipients of the last
 send (none ⇒ skipped) with the stored PDF; each step at most once even with concurrent sweeps; the command prints counts
-only and exits 1 when one failed.
+only and exits 1 when one failed or reminders stay pending past the grace period; "at most M" counts the reminder
+before the due date; the due steps are filtered in the query (a tenant with thousands of invoices waiting for their
+next interval never starves the ones due).
 
 ### US-D4 — Pay link (P3)
 
 The host offers online payment. **Acceptance**: with `payments.link_provider`, the invoice page shows the link and the
 e-mails carry it (`{pay_link}`; appended when the template lacks it); a provider failure shows no link; the gateway
-webhook records the payment through `recordFromGateway()` (idempotent per event id, system actor, method `gateway`); the
-stored PDF never changes.
+webhook records the payment through `recordFromGateway()` and a refund through `refundFromGateway()` (idempotent per
+event id in the gateway's own key namespace, also when redelivered on a later day; the event's date; system actor,
+method `gateway`); every refusal has a documented host action; the stored PDF never changes.
 
 ## Requirements
 
 - **FR-040** Payments: `InvoicePaymentServiceInterface` (record, markPaid, void, list, payLink, recordFromGateway),
   `<p>invoice_payment` (unique `(tenant_id, idempotency_key)`), lock the invoice row and re-read it before recording,
   no shared or locking read before the insert, idempotency per key (replay returns the first result), derived payment
-  status, EUR counter-value per payment, no card data stored or audited.
+  status, EUR counter-value per payment at the invoice's frozen rate, keys unique per tenant and origin, dates not
+  before the issue date, best-effort card detection (no card data audited), the subject's payments in the export.
 - **FR-041** Reminders: `ReminderSettings` on `<p>invoice_settings`, `InvoiceReminderServiceInterface`,
   `<p>invoice_reminder` (unique `(tenant_id, invoice_id, step)`), claim → mail → record, the console sweep.
 - **FR-042** Pay link: `InvoicePaymentLinkProviderInterface`, page and e-mail tokens, never the PDF.
@@ -93,4 +97,5 @@ stored PDF never changes.
   follows).
 - Q-IK5-2 Payment references are not redacted by the customer erasure (an accounting record). Recommended: keep; the
   form says not to type personal or card data.
-- Q-IK5-3 API / MCP payment operations. Recommended: 0.5.1.
+- Q-IK5-3 API / MCP payment operations. Recommended: 0.5.1 (sharing the per-origin key namespace).
+- Audit ZPR (PR #31): ZPR-1 … ZPR-11 fixed (tasks T9).

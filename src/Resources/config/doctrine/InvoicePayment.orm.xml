@@ -4,7 +4,7 @@
                   xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
     <entity name="Nowo\InvoiceKitBundle\Domain\Model\InvoicePayment" table="invoice_payment">
         <unique-constraints>
-            <unique-constraint name="invoice_payment_key_uniq" columns="tenant_id,idempotency_key"/>
+            <unique-constraint name="invoice_payment_key_uniq" columns="tenant_id,origin,idempotency_key"/>
         </unique-constraints>
         <indexes>
             <index name="invoice_payment_idx" columns="tenant_id,invoice_id,created_at"/>

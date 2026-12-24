@@ -76,6 +76,7 @@ error:
   payment_amount: "Escribe un importe distinto de cero."
   payment_currency: "El cobro va en la moneda de la factura."
   payment_date: "La fecha del cobro no puede ser futura."
+  payment_date_before_issue: "La fecha del cobro no puede ser anterior a la fecha de emisión de la factura."
   payment_exceeds_outstanding: "El cobro supera el importe pendiente."
   payment_gateway: "El nombre de la pasarela tiene de 1 a 32 minúsculas, dígitos, «_» o «-»."
   payment_reference: "La referencia es una línea de hasta 140 caracteres."
@@ -92,7 +93,7 @@ error:
   refund_exceeds_paid: "La devolución supera lo cobrado."
   reminder_days_before: "Días antes del vencimiento: de 0 a 60."
   reminder_every_days: "Intervalo tras el vencimiento: de 1 a 90 días."
-  reminder_max: "Recordatorios tras el vencimiento: de 1 a 12."
+  reminder_max: "Recordatorios en total: de 1 a 12."
   retention_years: La conservación es de 4 a 30 años.
   sending_unavailable: El envío no está disponible ahora mismo.
   series_unknown: Serie desconocida o no disponible.
@@ -409,7 +410,7 @@ settings:
   reminder_days_before: "Recordatorio antes del vencimiento (días)"
   reminder_days_before_help: "0: sin recordatorio antes del vencimiento."
   reminder_every_days: "Después, cada (días) tras el vencimiento"
-  reminder_max: "Recordatorios tras el vencimiento (máximo)"
+  reminder_max: "Recordatorios en total, incluido el previo al vencimiento (máximo)"
   reminder_subject: "Asunto del recordatorio"
   reminder_tokens: "Marcadores: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vacío: el texto por defecto."
   reminders_enabled: "Enviar recordatorios de pago"

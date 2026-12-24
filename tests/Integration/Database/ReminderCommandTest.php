@@ -48,6 +48,14 @@ final class ReminderCommandTest extends InvoiceTestCase
         $em->getConnection()->executeStatement('UPDATE nowo_invoice_document SET content = ? WHERE invoice_id = ?', [$content, $broken]);
         self::assertSame(0, $command->execute(['--dry-run' => true]));
         self::assertStringContainsString('Due: 1.', $command->getDisplay());
+        // A claim whose process died (still pending after the grace period) is reported, never re-sent (ZPR-6).
+        $em->getConnection()->executeStatement("UPDATE nowo_invoice_reminder SET status = 'pending' WHERE invoice_id = ?", [$sent]);
+        $this->clock()->modify('+31 minutes');
+        self::assertSame(1, $command->execute(['--dry-run' => true, '--stuck-minutes' => 'x']));
+        self::assertStringContainsString('Stuck pending: 1 reminder(s)', $command->getDisplay());
+        self::assertSame(0, $command->execute(['--dry-run' => true, '--stuck-minutes' => '120']));
+        self::assertSame(1, $command->execute(['--stuck-minutes' => '1']));
+        self::assertStringContainsString('Stuck pending: 1', $command->getDisplay());
         $this->st()->gate = false;
         self::assertSame(1, $command->execute([]));
         self::assertStringContainsString('not available', $command->getDisplay());

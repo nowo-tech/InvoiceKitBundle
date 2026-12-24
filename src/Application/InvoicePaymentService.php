@@ -51,6 +51,11 @@ use function preg_match;
  *    above the outstanding amount ⇒ 422 `INV_017`, a refund beyond what was paid ⇒ 422 `INV_018`);
  * 4. the insert of the payment row, the invoice's paid / outstanding / status in the same transaction.
  *
+ * Idempotency keys are unique per tenant **and origin** (a manual key never meets a gateway event's). The request hash
+ * names the invoice, the amount, the method, the reference and the origin, and the date for manual payments only (a
+ * gateway redelivery on another day still replays). Each payment keeps its EUR counter-value at the invoice's frozen
+ * rate (the rate of the issue, as the invoice's own EUR amounts; never the rate of the payment day).
+ *
  * Two calls with one key that race past step 2 meet on the key's unique row: the loser's unit is rolled back and it
  * answers the winner's payment (or `IDEMP_002`). Audit `invoice.payment_recorded` / `invoice.payment_voided` (payment
  * id, method, origin, kind; never an amount, a reference or card data); events after the commit. Stateless.
@@ -98,21 +103,17 @@ final readonly class InvoicePaymentService implements InvoicePaymentServiceInter
     /**
      * {@inheritDoc}
      */
-    public function recordFromGateway(TenantRef $tenant, InvoiceId $invoice, Money $amount, string $gateway, string $reference, string $idempotencyKey): PaymentOutcome
+    public function recordFromGateway(TenantRef $tenant, InvoiceId $invoice, Money $amount, string $gateway, string $reference, string $idempotencyKey, ?DateImmutable $paidOn = null): PaymentOutcome
     {
-        if (preg_match(PaymentRules::GATEWAY, $gateway) !== 1) {
-            throw InvalidInputException::field('gateway', 'error.payment_gateway');
-        }
-        if (!PaymentRules::isReference($reference, 100)) {
-            throw InvalidInputException::field('reference', 'error.payment_reference');
-        }
-        $self    = $this->as(new SystemCaller($tenant, new ActorRef($this->systemActor)));
-        $context = $self->kit->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
-        if ($amount->minor <= 0) {
-            throw InvalidInputException::field('amount', 'error.payment_amount');
-        }
+        return $this->gateway($tenant, $invoice, $amount, false, $gateway, $reference, $idempotencyKey, $paidOn);
+    }
 
-        return $self->apply($context, $invoice->value, $amount, $context->today(), PaymentMethod::Gateway, $gateway . ':' . $reference, $idempotencyKey, PaymentOrigin::Gateway, null);
+    /**
+     * {@inheritDoc}
+     */
+    public function refundFromGateway(TenantRef $tenant, InvoiceId $invoice, Money $amount, string $gateway, string $reference, string $idempotencyKey, ?DateImmutable $refundedOn = null): PaymentOutcome
+    {
+        return $this->gateway($tenant, $invoice, $amount, true, $gateway, $reference, $idempotencyKey, $refundedOn);
     }
 
     /**
@@ -135,6 +136,7 @@ final readonly class InvoicePaymentService implements InvoicePaymentServiceInter
             if (!$payment->isLive()) {
                 throw new ConflictException(ConflictException::STATE);
             }
+            $before = $invoice->getPaymentStatus();
             try {
                 $invoice->reversePayment($payment->getAmountMinor(), $context->now);
                 $payment->void($context->actor->value, $context->now);
@@ -143,6 +145,10 @@ final readonly class InvoicePaymentService implements InvoicePaymentServiceInter
             }
             $this->kit->audit($effects, $context, 'invoice.payment_voided', $invoice->getId(), $invoice->getNumber(), ['payment' => $payment->getId(), 'method' => $payment->getMethod()->value, 'origin' => $payment->getOrigin()->value, 'kind' => $payment->getAmountMinor() < 0 ? 'refund' : 'payment']);
             $effects->event(new InvoicePaymentVoided($context->tenant, $context->actor, $context->now, $invoice->getId(), $payment->getId(), $invoice->getPaymentStatus()));
+            // Voiding a refund can bring the invoice back to paid.
+            if ($invoice->getPaymentStatus() === PaymentStatus::Paid && $before !== PaymentStatus::Paid) {
+                $effects->event(new InvoicePaid($context->tenant, $context->actor, $context->now, $invoice->getId()));
+            }
 
             return self::outcome($invoice, $payment, false);
         });
@@ -189,6 +195,28 @@ final readonly class InvoicePaymentService implements InvoicePaymentServiceInter
     }
 
     /**
+     * A gateway payment (`$refund` false) or refund of `$amount` (> 0), as the system actor of the explicit tenant.
+     *
+     * @throws ConflictException|InvalidInputException|NotAvailableException
+     */
+    private function gateway(TenantRef $tenant, InvoiceId $invoice, Money $amount, bool $refund, string $gateway, string $reference, string $key, ?DateImmutable $date): PaymentOutcome
+    {
+        if (preg_match(PaymentRules::GATEWAY, $gateway) !== 1) {
+            throw InvalidInputException::field('gateway', 'error.payment_gateway');
+        }
+        if (!PaymentRules::isReference($reference, 100)) {
+            throw InvalidInputException::field('reference', 'error.payment_reference');
+        }
+        $self    = $this->as(new SystemCaller($tenant, new ActorRef($this->systemActor)));
+        $context = $self->kit->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
+        if ($amount->minor <= 0) {
+            throw InvalidInputException::field('amount', 'error.payment_amount');
+        }
+
+        return $self->apply($context, $invoice->value, $refund ? new Money(-$amount->minor, $amount->currency) : $amount, $date ?? $context->today(), PaymentMethod::Gateway, $gateway . ':' . $reference, $key, PaymentOrigin::Gateway, null);
+    }
+
+    /**
      * One payment write (null `$amount`: the whole outstanding amount, *Mark as paid*; null `$expectedVersion`: the
      * gateway, no version).
      *
@@ -212,17 +240,22 @@ final readonly class InvoicePaymentService implements InvoicePaymentServiceInter
         if ($errors !== []) {
             throw new InvalidInputException($errors);
         }
-        $hash = PaymentRules::requestHash([$invoiceId, $amount instanceof Money ? $amount->minor . ' ' . $amount->currency->code : 'outstanding', $paidOn->value, $method->value, $reference ?? '', $origin->value]);
+        // A gateway's redelivery may come on another day: its date is not part of the request (the event's reference is).
+        $hash = PaymentRules::requestHash([$invoiceId, $amount instanceof Money ? $amount->minor . ' ' . $amount->currency->code : 'outstanding', $origin === PaymentOrigin::Gateway ? '' : $paidOn->value, $method->value, $reference ?? '', $origin->value]);
         try {
             return $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $amount, $paidOn, $method, $reference, $key, $origin, $expectedVersion, $hash): PaymentOutcome { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 // The existing invoice row first, locked and re-read; then the key by a plain read.
                 $invoice = $this->kit->invoice($context, $invoiceId, true);
-                $first   = $this->kit->store->paymentByKey($context->tenant, $key);
+                $first   = $this->kit->store->paymentByKey($context->tenant, $origin, $key);
                 if ($first instanceof InvoicePayment) {
                     return self::replay($invoice, $first, $hash);
                 }
                 if ($expectedVersion !== null && $invoice->getVersion() !== $expectedVersion) {
                     throw new ConflictException(ConflictException::STALE);
+                }
+                $issued = $invoice->getIssueDate();
+                if ($issued instanceof DateImmutable && $paidOn->compare($issued) < 0) {
+                    throw InvalidInputException::field('paid_on', 'error.payment_date_before_issue');
                 }
                 if ($amount instanceof Money && $amount->currency->code !== $invoice->getCurrency()) {
                     throw InvalidInputException::field('amount', 'error.payment_currency');
@@ -258,7 +291,7 @@ final readonly class InvoicePaymentService implements InvoicePaymentServiceInter
             // A call with the same key committed between this unit's read of the key and its insert: its payment is the
             // answer (or IDEMP_002 for another request).
             /** @var array{0: Invoice, 1: ?InvoicePayment} $read */
-            $read            = $this->kit->runner->read(fn (): array => [$this->kit->invoice($context, $invoiceId), $this->kit->store->paymentByKey($context->tenant, $key)]);
+            $read            = $this->kit->runner->read(fn (): array => [$this->kit->invoice($context, $invoiceId), $this->kit->store->paymentByKey($context->tenant, $origin, $key)]);
             [$invoice, $won] = $read;
 
             return $won instanceof InvoicePayment ? self::replay($invoice, $won, $hash) : throw $e;

@@ -110,7 +110,7 @@ All in `Nowo\InvoiceKitBundle\Domain\Value`, `final readonly`, validated in the 
 | `SourceDocument`, `SourceLine` | what a source provider gives (lines, currency, customer reference, total) |
 | `InvoiceOutgoingMail`, `InvoiceSentMailRef` | the e-mail handed to the host's sender and its answer |
 | `SecretContext` | tenant + purpose a sealed secret is bound to |
-| `ReminderSettings` (block D2) | enabled (default false), days before the due date (0 – 60, 0 none), every N days after it (1 – 90, default 7), at most M after it (1 – 12, default 3), subject (one line ≤ 200) and body (≤ 10 000) templates or null; `nextStep()`, `dueOn()` (§9c) |
+| `ReminderSettings` (block D2) | enabled (default false), days before the due date (0 – 60, 0 none), every N days after it (1 – 90, default 7), at most M reminders in total, the one before the due date included (1 – 12, default 3), subject (one line ≤ 200) and body (≤ 10 000) templates or null; `nextStep()`, `afterCount()`, `dueWindows()`, `dueOn()` (§9c) |
 | `PaymentView`, `PaymentOutcome`, `ReminderOutcome` (`Domain\Read`, block D) | a payment row (date, signed amount, EUR counter-value, method, reference, actor, origin, void); the invoice's status / paid / outstanding / version after a payment write and `replayed`; a reminder's step and state |
 
 Enums (`Domain\Enum`): `DocumentType { Invoice; Rectifying; Proforma }` (block B drafts and issues all three; a
@@ -174,8 +174,8 @@ permissions itself, per call (404 on any refusal by default).
 | `InvoiceReaderInterface::counts(CustomerRef): CustomerInvoiceSummary` | counts per lifecycle / payment, unsent, overdue (360° panel); `amounts` per currency only with amounts_view | view |
 | `InvoiceTotalsBySeriesInterface` | `totals(InvoiceFilter): list<InvoiceSeriesTotals>` (D-20261129-24, §15a) | view + amounts_view |
 | `InvoiceSettingsServiceInterface` | `get()`, `update(SettingsInput, expectedVersion)`, `updateIssuer(IssuerInput, expectedVersion)` | manage (0.3.0+; no amount on the settings) |
-| `InvoicePaymentServiceInterface` (block D) | `record(InvoiceId, PaymentInput, expectedVersion)`, `markPaid(InvoiceId, DateImmutable, PaymentMethod, expectedVersion, idempotencyKey, ?reference)`, `void(paymentId, expectedVersion)` → `PaymentOutcome`; `list(InvoiceId): list<PaymentView>`, `payLink(InvoiceId): ?string`; `recordFromGateway(TenantRef, InvoiceId, Money, gateway, reference, idempotencyKey)` (the host's webhook: explicit tenant, system actor) | writes issue + amounts_view; reads view + amounts_view |
-| `InvoiceReminderServiceInterface` (block D2) | `dueFor(TenantRef, DateImmutable $today, int $limit = 100): list<InvoiceId>`, `send(TenantRef, InvoiceId): ReminderOutcome` (explicit tenant, system actor, the gate applies) | none (the host's scheduler) |
+| `InvoicePaymentServiceInterface` (block D) | `record(InvoiceId, PaymentInput, expectedVersion)`, `markPaid(InvoiceId, DateImmutable, PaymentMethod, expectedVersion, idempotencyKey, ?reference)`, `void(paymentId, expectedVersion)` → `PaymentOutcome`; `list(InvoiceId): list<PaymentView>`, `payLink(InvoiceId): ?string`; `recordFromGateway(TenantRef, InvoiceId, Money, gateway, reference, idempotencyKey, ?DateImmutable $paidOn)`, `refundFromGateway(…, ?DateImmutable $refundedOn)` (the host's webhook: explicit tenant, system actor) | writes issue + amounts_view; reads view + amounts_view |
+| `InvoiceReminderServiceInterface` (block D2) | `dueFor(TenantRef, DateImmutable $today, int $limit = 100): list<InvoiceId>`, `send(TenantRef, InvoiceId): ReminderOutcome`, `stuckCount(TenantRef, int $minutes = 30): int` (explicit tenant, system actor, the gate applies) | none (the host's scheduler) |
 | `InvoicePersonalDataInterface` | `export(TenantRef, ?CustomerRef, emails, taxIds)`, `onErasure(TenantRef, ?CustomerRef, emails, taxIds)`, `exportActor(TenantRef, actorId)`, `onActorErasure(TenantRef, actorId, pseudonym)` | none (the host's GDPR flow) |
 
 `InvoiceListQuery` = the shared `InvoiceFilter` (types[], lifecycles, deliveries, payments, overdue, customer,
@@ -185,7 +185,8 @@ page, rows per page.
 ## 7. Tables
 
 Prefix `<p>` (default `nowo_`). Ids `CHAR(36)` UUIDv7; `tenant_id VARCHAR(128)` and every id / key / number / hash
-column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the metadata listener); instants
+column compared exactly, the actor columns `created_by` / `issued_by` / `updated_by` / `voided_by` included since 0.5.0
+(binary NO PAD collation on MySQL / MariaDB, set by the metadata listener); instants
 `DATETIME(6)` UTC; dates `DATE` in the tenant's zone; amounts `BIGINT` minor units; rates `INT` e4.
 
 | Table | Content |
@@ -201,7 +202,7 @@ column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the 
 | `<p>invoice_issuer` | the kit-stored issuer (fields JSON, `iban_sealed`, `iban_last4`, payment terms, version) |
 | `<p>invoice_idempotency` | API write outcomes per tenant + key + operation (`api.idempotency_hours`) |
 | `<p>invoice` (block D, 0.5.0) | `last_reminder_step` (null: no reminder yet); `paid_minor` / `outstanding_minor` / `payment_status` are written by the payments |
-| `<p>invoice_payment` (block D) | one payment (amount > 0) or refund (< 0): date (tenant's zone), signed `amount_minor` in the invoice's currency, `amount_eur_minor` at the invoice's frozen rate (null for euro / no rate), method, reference (≤ 140, never card data), actor, origin, `idempotency_key` + `request_hash`, `created_at`, `voided_at` / `voided_by`. Unique `(tenant_id, idempotency_key)`, index `(tenant_id, invoice_id, created_at)`. Never deleted or edited: voided |
+| `<p>invoice_payment` (block D) | one payment (amount > 0) or refund (< 0): date (tenant's zone), signed `amount_minor` in the invoice's currency, `amount_eur_minor` at the invoice's frozen rate (null for euro / no rate), method, reference (≤ 140, no detected card number), actor, origin, `idempotency_key` + `request_hash`, `created_at`, `voided_at` / `voided_by`. Unique `(tenant_id, origin, idempotency_key)`, index `(tenant_id, invoice_id, created_at)`. Never deleted or edited: voided (and its reference cleared by the retention redaction) |
 | `<p>invoice_reminder` (block D2) | one reminder step of an invoice: `step` (0 before the due date, 1… after it), `due_on`, `status`, `recipient_count`, `mail_ref`, `created_at`, `sent_at`. Unique `(tenant_id, invoice_id, step)`; no address, subject or body |
 | `<p>invoice_settings` (block D2) | `reminders_enabled` (default false), `reminder_days_before`, `reminder_every_days`, `reminder_max`, `reminder_subject`, `reminder_body` |
 
@@ -348,40 +349,65 @@ has nothing to collect, a voided invoice is annulled).
 
 **Payments** (D1, FR-040). `InvoicePaymentServiceInterface::record()` takes a payment (amount > 0) or a refund
 (amount < 0) of an invoice in its own currency (another currency is refused, never converted: 422 `INPUT_001`
-`error.payment_currency`), dated in the tenant's zone and not after today, with a method, an optional reference (one
-line ≤ 140; a run of 13 – 19 digits passing the Luhn check is refused as a card number, so no card data is ever stored)
-and an idempotency key (1 – 128 visible ASCII characters, unique per tenant). One write unit:
+`error.payment_currency`), dated in the tenant's zone, not after today and not before the invoice's issue date (422
+`INPUT_001` `paid_on` `error.payment_date_before_issue`: an advance belongs on a pro-forma), with a method, an optional
+reference (one line ≤ 140; **best-effort detection, do not enter card data**: digit runs broken only by one or two
+spaces, no-break spaces, dots, dashes, underscores or slashes are read as one, valid IBANs are left out, and any window
+of 13 – 19 digits with a known card prefix for its length that passes the Luhn check refuses the reference) and an
+idempotency key (1 – 128 visible ASCII characters), unique per tenant **and origin** (a manual key never meets a gateway
+event's; the payment pages only accept their own `ui-` + 32 hex digit keys). One write unit:
 
 ```
 1. SELECT invoice FOR UPDATE and its re-read under the lock (the existing row; no shared or range lock, no locking
    read before the insert).
-2. The payment of the key, by a plain read: the same request (SHA-256 of invoice, amount, date, method, reference,
-   origin) ⇒ the first payment answers (`replayed`, nothing written, no audit, no event); another ⇒ 422 IDEMP_002.
-3. The version (409 INV_001; the gateway door has none), the type and lifecycle (409 INV_002), the currency, then the
+2. The payment of the key in its origin, by a plain read: the same request (SHA-256 of invoice, amount, method,
+   reference, origin and, for manual payments only, the date: a gateway redelivery on another day still replays) ⇒
+   the first payment answers (`replayed`, nothing written, no audit, no event); another ⇒ 422 IDEMP_002.
+3. The version (409 INV_001; the gateway door has none), the issue date, the type and lifecycle (409 INV_002), the
+   currency, then the
    amount on the locked row: above the outstanding amount ⇒ 422 INV_017 (no customer credit in v1); a refund beyond
    what was paid ⇒ 422 INV_018.
 4. Insert the payment row; paid, outstanding and payment status move in the same transaction (§8).
 ```
 
-Two calls with one key that both pass step 2 meet on the unique `(tenant_id, idempotency_key)` row: the loser is rolled
+Two calls with one key that both pass step 2 meet on the unique `(tenant_id, origin, idempotency_key)` row: the loser is rolled
 back and answers the winner's payment (or `IDEMP_002`). `markPaid()` is one payment of the whole outstanding amount
 (nothing outstanding ⇒ 422 `INV_017` `error.nothing_outstanding`). `void()` (a mistake) locks the payment's invoice,
 re-reads the payment, marks it voided (`voided_at`, `voided_by`; the row stays) and moves the amounts back; a void that
 would leave less than nothing paid answers 422 `INV_018` (void the refunds first); an already voided payment 409
 `INV_002`. A pro-forma, a rectifying invoice and a draft take no payment (409 `INV_002`); a voided invoice takes refunds
 and voids only. `refundable` appears only when a rectifying invoice lowered an invoice below what was paid. Each payment
-keeps its EUR counter-value at the invoice's frozen rate (the issue's formula). The host's webhook calls
-`recordFromGateway()` (D3): explicit tenant, the system actor of `payments.system_actor`, method and origin `gateway`,
-dated today in the tenant's zone, reference `<gateway>:<reference>` (gateway `^[a-z][a-z0-9_-]{0,31}$`, reference one
-line ≤ 100, no card number); its idempotency key (for example the gateway's event id) makes a repeated webhook a no-op;
-a currency or tenant mismatch is refused; above the outstanding amount ⇒ `INV_017` (the host refunds through its
-gateway). Per-organisation gateway keys are the host's (Beacon's own block): the kit exposes the port and the door only.
+keeps its EUR counter-value at the invoice's frozen rate (the rate of the issue, with the issue's formula
+`mulDiv(minor, 10^(8 − exponent), per_eur_e6)`; never the rate of the payment day), so the payments of an invoice add up
+to its own EUR amounts. `InvoicePaid` fires on every move into `paid` (a payment, or the void of a refund).
 
-**Reminders** (D2, FR-041). Off until the tenant enables them in the settings (`manage`). Step 0 is one reminder
-`days_before` days before the due date (0: none, and never once overdue); steps 1 … `max` follow the day after the due
-date and every `every_days` days after that; a late sweep sends the latest step reached once, never a burst.
-`dueFor(tenant, today, limit)` lists the invoices with a step due (issued or partially rectified invoices, something
-outstanding, a due date, a stored PDF, not redacted), by due date, scanning at most 10 pages of 200 candidates.
+**The gateway webhook** (D3). The host's webhook calls `recordFromGateway()` for a collected payment and
+`refundFromGateway()` for a refund it made (amount > 0, stored negative, at most what was paid: `INV_018`): explicit
+tenant, the system actor of `payments.system_actor`, method and origin `gateway`, dated by the event (`$paidOn` /
+`$refundedOn`, the tenant's date; null: today), reference `<gateway>:<reference>` (gateway `^[a-z][a-z0-9_-]{0,31}$`,
+reference one line ≤ 100, no card number). The idempotency key is the gateway's event id, in the gateway's own
+namespace: a redelivery (also on a later day) answers the first payment. When the kit refuses a payment the money has
+already been captured, so the webhook must act on each refusal (nothing is recorded):
+
+| Refusal | Cause | What the host does |
+|---|---|---|
+| 422 `INV_017` | less or nothing outstanding (a double payment, a Pay link from an old e-mail, a manual payment recorded meanwhile) | refund the difference at the gateway, or alert finance |
+| 409 `INV_002` | the invoice takes no payment (voided, rectified in full, a pro-forma) | refund at the gateway |
+| 422 `INPUT_001` `amount` `error.payment_currency` | another currency than the invoice's | refund at the gateway |
+| 422 `IDEMP_002` | the event id was used for another request | a bug on the host (two events under one id): alert |
+| 404 | gate off, or no such invoice in the tenant | alert; never retry blindly |
+
+The host's pay page must re-read the outstanding amount (`InvoiceReaderInterface::get()`) before it charges, since a
+Pay link in an e-mail outlives the amount it was made for. Per-organisation gateway keys are the host's (Beacon's own
+block): the kit exposes the port and the doors only.
+
+**Reminders** (D2, FR-041). Off until the tenant enables them in the settings (`manage`). At most `max` reminders in
+total: step 0 is one reminder `days_before` days before the due date (0: none, and never once overdue) and counts
+towards `max`; steps 1 … `max` (or `max − 1` with step 0) follow the day after the due date and every `every_days` days
+after that; a late sweep sends the latest step reached once, never a burst. `dueFor(tenant, today, limit)` lists the
+invoices with a step due (issued or partially rectified invoices, something outstanding, a due date, a stored PDF, not
+redacted), by due date: the step windows are filtered in the query (`ReminderSettings::dueWindows()`, one due-date
+range per last recorded step), so invoices waiting for their next interval never fill the page of the ones due.
 `send(tenant, invoice)` runs as the system actor:
 
 ```
@@ -397,8 +423,10 @@ outstanding, a due date, a stored PDF, not redacted), by due date, scanning at m
    conflict here answers CONFLICT_002 (the mail already left).
 ```
 
-The console command `nowo:invoice-kit:reminders:send --tenant=<id> [--limit=100] [--dry-run]` sweeps one tenant
-(schedule it daily per tenant); it prints counts only and exits 1 when a reminder failed. Tokens of the reminder
+A process that dies between the claim and the record unit leaves the reminder `pending`: it is never re-sent (at most
+once per step) and `stuckCount()` reports those older than a grace period. The console command
+`nowo:invoice-kit:reminders:send --tenant=<id> [--limit=100] [--dry-run] [--stuck-minutes=30]` sweeps one tenant
+(schedule it daily per tenant); it prints counts only and exits 1 when a reminder failed or reminders are stuck pending. Tokens of the reminder
 templates: those of the send e-mail plus `{outstanding}` and `{pay_link}`.
 
 **Pay link** (D3, FR-042). With `payments.link_provider`, the invoice page shows the host's link for an invoice that can
@@ -451,7 +479,8 @@ api 600 / minute.
    flush that sets `redacted_at`) and `Invoice::markDocumentRemoved()` (stored → removed, the stored row deleted in the
    same flush); both belong to the retention redaction of a later release. Block D: an issued invoice's `paid_minor`,
    `outstanding_minor`, `payment_status` and `last_reminder_step` are writable; an `invoice_payment` row is never
-   deleted and changes only by its void (`voided_at` / `voided_by`, once).
+   deleted and changes only by its void (`voided_at` / `voided_by`, once) or by the retention redaction of its
+   reference (to null, alone).
 3. **PDF**: every download re-hashes the stored bytes; a mismatch answers 500, logs critically, audits
    `invoice.document_tampered` and never serves the bytes.
 4. No route or service re-renders an issued invoice.
@@ -637,7 +666,7 @@ After the commit, ids and value objects only: `InvoiceDraftCreated`, `InvoiceDra
 type, source and customer references), `InvoiceRectified` (block B: rectifying id and number, original id and number,
 kind, cause, the original's new lifecycle), `InvoiceDocumentStored` (hash), `InvoiceSent` (recipient count); block D:
 `InvoicePaymentRecorded` (payment id, signed amount, method, origin, new payment status), `InvoicePaid` (the status
-became `paid` by a payment), `InvoicePaymentVoided` (payment id, new status), `InvoiceReminderSent` (step, recipient
+became `paid`: a payment, or the void of a refund), `InvoicePaymentVoided` (payment id, new status), `InvoiceReminderSent` (step, recipient
 count); a replayed payment dispatches nothing. Audit keys:
 `invoice.draft.created|updated|deleted`, `invoice.notes.updated`, `invoice.issued`, `invoice.over_invoicing_confirmed`,
 `invoice.document.stored|failed`, `invoice.document_tampered`, `invoice.number_taken`, `invoice.rate.set` (source),
@@ -658,7 +687,10 @@ through the `customer_email_key` / `recipients_key` columns: NFC, then lower cas
 e-mails (only the subject's own addresses, plus the count of other recipients); `onErasure()` (same matchers) deletes its drafts (typed customers included), forgets
 the customer reference on its issued invoices (the snapshot stays) and redacts its e-mails from the delivery recipients
 (`redacted_at`). `exportActor()` / `onActorErasure()` cover the host's people in `created_by`, `issued_by` and the
-deliveries' `actor_id`, and since block D the payments' `actor_id` / `voided_by` (replaced by a pseudonym). Retention: per tenant
+deliveries' `actor_id`, and since block D the payments' `actor_id` / `voided_by` (replaced by a pseudonym). Since block
+D `export()` lists each invoice's payments with their references (a transfer's wording often names the payer);
+`onErasure()` keeps them (an accounting record) and the retention redaction clears them with the customer snapshot
+(`InvoicePayment::redactReference()`). Retention: per tenant
 (`invoice_settings.retention_years`, default `retention.default_years` 6, minimum 4) after the end of the year of issue;
 the nightly redaction command of natural-person customers (`redactCustomer()`, `markDocumentRemoved()`,
 `InvoiceDocumentStoreInterface::remove()`, delivery redaction) ships in a later 0.1.x / 0.2 release: no invoice issued

@@ -35,6 +35,7 @@ use function bin2hex;
 use function is_array;
 use function is_numeric;
 use function is_string;
+use function preg_match;
 use function random_bytes;
 use function trim;
 
@@ -73,7 +74,7 @@ final readonly class PaymentController
                 $minor = 0;
             }
             try {
-                $outcome = $this->payments->record(new InvoiceId($id), new PaymentInput(new Money($refund ? -$minor : $minor, Currency::of($view->currency)), $this->date($data), $this->method($data), $this->text($data, 'idempotency_key') ?? '', $this->text($data, 'reference')), $this->version($data));
+                $outcome = $this->payments->record(new InvoiceId($id), new PaymentInput(new Money($refund ? -$minor : $minor, Currency::of($view->currency)), $this->date($data), $this->method($data), $this->postedKey($data), $this->text($data, 'reference')), $this->version($data));
 
                 return $this->done($request, $id, $outcome, $refund ? 'flash.refund_recorded' : 'flash.payment_recorded');
             } catch (InvalidInputException|ConflictException $e) {
@@ -100,7 +101,7 @@ final readonly class PaymentController
         if ($form->isSubmitted() && $form->isValid()) {
             $data = $this->data($form);
             try {
-                $outcome = $this->payments->markPaid(new InvoiceId($id), $this->date($data), $this->method($data), $this->version($data), $this->text($data, 'idempotency_key') ?? '', $this->text($data, 'reference'));
+                $outcome = $this->payments->markPaid(new InvoiceId($id), $this->date($data), $this->method($data), $this->version($data), $this->postedKey($data), $this->text($data, 'reference'));
 
                 return $this->done($request, $id, $outcome, 'flash.marked_paid');
             } catch (InvalidInputException|ConflictException $e) {
@@ -189,6 +190,19 @@ final readonly class PaymentController
         $this->ui->flash($request, 'success', $outcome->replayed ? 'flash.payment_replayed' : $key, ['%outstanding%' => $outcome->outstanding->decimal() . ' ' . $outcome->outstanding->currency->code]);
 
         return $this->ui->redirect('nowo_invoice_kit_show', ['id' => $id]);
+    }
+
+    /**
+     * The form's idempotency key when it is one this page made (`ui-` + 32 hex digits), else an empty key the service
+     * refuses: a typed key could otherwise collide with another payment's.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function postedKey(array $data): string
+    {
+        $key = $this->text($data, 'idempotency_key') ?? '';
+
+        return preg_match('/\Aui-[0-9a-f]{32}\z/D', $key) === 1 ? $key : '';
     }
 
     /**

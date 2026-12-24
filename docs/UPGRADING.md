@@ -17,7 +17,7 @@
 
 Block D: payments (record, refund, mark as paid, void), payment reminders and the online *Pay* link port. **One schema
 change** (two new tables, one new nullable column on `<p>invoice`, six new columns with defaults on
-`<p>invoice_settings`; nothing to backfill) and **one new configuration node** (`payments`, defaults
+`<p>invoice_settings`, the actor columns compared exactly on MySQL / MariaDB; nothing to backfill) and **one new configuration node** (`payments`, defaults
 `link_provider: null`, `system_actor: system`).
 
 1. **Schema.** Write it in a migration (`doctrine:migrations:diff --em=nowo_invoice_kit` generates it from the mapping),
@@ -35,9 +35,10 @@ CREATE TABLE nowo_invoice_payment (
   actor_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin, origin VARCHAR(8) NOT NULL,
   idempotency_key VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
   request_hash VARCHAR(64) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
-  created_at DATETIME(6) NOT NULL, voided_at DATETIME(6) DEFAULT NULL, voided_by VARCHAR(128) DEFAULT NULL,
+  created_at DATETIME(6) NOT NULL, voided_at DATETIME(6) DEFAULT NULL,
+  voided_by VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE utf8mb4_0900_bin,
   INDEX nowo_invoice_payment_idx (tenant_id, invoice_id, created_at),
-  UNIQUE INDEX nowo_invoice_payment_key_uniq (tenant_id, idempotency_key), PRIMARY KEY (id)
+  UNIQUE INDEX nowo_invoice_payment_key_uniq (tenant_id, origin, idempotency_key), PRIMARY KEY (id)
 ) DEFAULT CHARACTER SET utf8mb4;
 CREATE TABLE nowo_invoice_reminder (
   id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
@@ -47,12 +48,16 @@ CREATE TABLE nowo_invoice_reminder (
   mail_ref VARCHAR(128) DEFAULT NULL, created_at DATETIME(6) NOT NULL, sent_at DATETIME(6) DEFAULT NULL,
   UNIQUE INDEX nowo_invoice_reminder_step_uniq (tenant_id, invoice_id, step), PRIMARY KEY (id)
 ) DEFAULT CHARACTER SET utf8mb4;
-ALTER TABLE nowo_invoice ADD last_reminder_step SMALLINT DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD last_reminder_step SMALLINT DEFAULT NULL,
+  MODIFY created_by VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  MODIFY issued_by VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE utf8mb4_0900_bin;
+ALTER TABLE nowo_invoice_issuer MODIFY updated_by VARCHAR(128) CHARACTER SET utf8mb4 DEFAULT NULL COLLATE utf8mb4_0900_bin;
 ALTER TABLE nowo_invoice_settings
   ADD reminders_enabled TINYINT DEFAULT 0 NOT NULL, ADD reminder_days_before SMALLINT DEFAULT 0 NOT NULL,
   ADD reminder_every_days SMALLINT DEFAULT 7 NOT NULL, ADD reminder_max SMALLINT DEFAULT 3 NOT NULL,
   ADD reminder_subject VARCHAR(200) DEFAULT NULL, ADD reminder_body LONGTEXT DEFAULT NULL;
 -- MariaDB 11.4: the same with COLLATE utf8mb4_nopad_bin
+-- PostgreSQL 16 and SQLite compare text exactly already (no collation change)
 -- PostgreSQL 16
 CREATE TABLE nowo_invoice_payment (
   id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, paid_on DATE NOT NULL,
@@ -63,7 +68,7 @@ CREATE TABLE nowo_invoice_payment (
   voided_by VARCHAR(128) DEFAULT NULL, PRIMARY KEY (id)
 );
 CREATE INDEX nowo_invoice_payment_idx ON nowo_invoice_payment (tenant_id, invoice_id, created_at);
-CREATE UNIQUE INDEX nowo_invoice_payment_key_uniq ON nowo_invoice_payment (tenant_id, idempotency_key);
+CREATE UNIQUE INDEX nowo_invoice_payment_key_uniq ON nowo_invoice_payment (tenant_id, origin, idempotency_key);
 CREATE TABLE nowo_invoice_reminder (
   id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, step SMALLINT NOT NULL,
   due_on DATE NOT NULL, status VARCHAR(8) NOT NULL, recipient_count SMALLINT NOT NULL,
@@ -85,7 +90,7 @@ CREATE TABLE nowo_invoice_payment (
   created_at DATETIME NOT NULL, voided_at DATETIME DEFAULT NULL, voided_by VARCHAR(128) DEFAULT NULL, PRIMARY KEY (id)
 );
 CREATE INDEX nowo_invoice_payment_idx ON nowo_invoice_payment (tenant_id, invoice_id, created_at);
-CREATE UNIQUE INDEX nowo_invoice_payment_key_uniq ON nowo_invoice_payment (tenant_id, idempotency_key);
+CREATE UNIQUE INDEX nowo_invoice_payment_key_uniq ON nowo_invoice_payment (tenant_id, origin, idempotency_key);
 CREATE TABLE nowo_invoice_reminder (
   id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, step SMALLINT NOT NULL,
   due_on DATE NOT NULL, status VARCHAR(8) NOT NULL, recipient_count SMALLINT NOT NULL,
@@ -103,24 +108,34 @@ ALTER TABLE nowo_invoice_settings ADD COLUMN reminder_body CLOB DEFAULT NULL;
 
 2. **Payments.** `InvoicePaymentServiceInterface` records payments and refunds (`issue` + `amounts_view`). Each write
    needs an idempotency key (a replay answers the first payment). A payment above the outstanding amount answers 422
-   `INV_017` (no customer credit in v1); a refund beyond what was paid 422 `INV_018`. With `ui.enabled` the routes
+   `INV_017` (no customer credit in v1); a refund beyond what was paid 422 `INV_018`; a date before the invoice's
+   issue date 422 `INPUT_001` `paid_on`. Keys are unique per tenant and origin (manual, gateway); the payment pages
+   only accept the keys they made. With `ui.enabled` the routes
    `nowo_invoice_kit_payment_new`, `nowo_invoice_kit_mark_paid` and `nowo_invoice_kit_payment_void` join the
    `nowo_invoice_kit_ui` loader (nothing to mount; give them the access rules of the other invoice pages). Invoices
    issued before 0.5.0 start with nothing paid (`unpaid`), as 0.4.x showed them.
 3. **Online payments (optional).** Implement `InvoicePaymentLinkProviderInterface` (your pay page; your gateway and
    its keys stay on the host) and set `payments.link_provider`. Your gateway webhook calls
-   `InvoicePaymentServiceInterface::recordFromGateway()` with the tenant, the amount, the gateway name, its reference
-   and an idempotency key (its event id); it runs as `payments.system_actor`.
+   `InvoicePaymentServiceInterface::recordFromGateway()` with the tenant, the amount, the gateway name, its reference,
+   the event id as idempotency key and the event's date; a gateway refund goes through `refundFromGateway()`. Both run
+   as `payments.system_actor`. Handle every refusal (CONTRACT §9c, "The gateway webhook"): the money is already at the
+   gateway, so `INV_017`, `INV_002` and a currency mismatch mean a refund there (or an alert). Your pay page must
+   re-read the outstanding amount before it charges.
 4. **Reminders (optional).** Enable them per tenant on the settings page (off by default) and schedule
    `bin/console nowo:invoice-kit:reminders:send --tenant=<id>` daily for each tenant (it exits 1 when a reminder
-   failed). Reminders need a mail sender (`mail.sender` or `mail.symfony_mailer`) and go to the recipients of the
+   failed or reminders stay `pending` longer than `--stuck-minutes`, default 30). "At most M" counts the reminder
+   before the due date. Reminders need a mail sender (`mail.sender` or `mail.symfony_mailer`) and go to the recipients of the
    invoice's last send.
 5. **Constructors.** `InvoiceController` and `DeliveryService` (final, wired by the bundle) take a new trailing
    optional argument (the payment service, the Pay link helper); `SettingsInput` a trailing `reminders` (null keeps the
    stored rules) and `InvoiceSettingsView` a trailing `reminders` (default: reminders off). `InvoiceStoreInterface` (an application port the kit implements) has new
    methods; a host that decorates it must add them. `InvoicePersonalDataInterface::exportActor()` lists the person's
-   payments and `onActorErasure()` pseudonymises their `actor_id` / `voided_by`.
-6. **Not in the API yet.** The `invoicing/v1` operations do not record or void payments.
+   payments and `onActorErasure()` pseudonymises their `actor_id` / `voided_by`; `export()` lists the subject's
+   payments with their references (kept on erasure, cleared by the retention redaction).
+6. **Exact actor columns.** `created_by`, `issued_by` (`<p>invoice`), `updated_by` (`<p>invoice_issuer`) and
+   `voided_by` compare exactly now (binary collation on MySQL / MariaDB; the `MODIFY` lines above), so an actor
+   erasure never matches another actor id that differs in case or accents.
+7. **Not in the API yet.** The `invoicing/v1` operations do not record or void payments.
 
 ## To 0.4.0
 

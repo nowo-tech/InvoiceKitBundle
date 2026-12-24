@@ -68,6 +68,15 @@ class InvoicePayment
         $this->voidedBy = $actorId;
     }
 
+    /**
+     * Clears the free-text reference (the retention redaction, together with the invoice's customer snapshot: a
+     * transfer's wording often names the payer). Erasure keeps it (an accounting record). Idempotent.
+     */
+    public function redactReference(): void
+    {
+        $this->reference = null;
+    }
+
     /** Whether the row still counts (not voided). */
     public function isLive(): bool
     {

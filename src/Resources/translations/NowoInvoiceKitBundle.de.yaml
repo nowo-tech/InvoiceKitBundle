@@ -76,6 +76,7 @@ error:
   payment_amount: "Geben Sie einen Betrag ungleich null ein."
   payment_currency: "Eine Zahlung erfolgt in der Währung der Rechnung."
   payment_date: "Das Zahlungsdatum darf nicht in der Zukunft liegen."
+  payment_date_before_issue: "Das Zahlungsdatum darf nicht vor dem Ausstellungsdatum der Rechnung liegen."
   payment_exceeds_outstanding: "Die Zahlung übersteigt den offenen Betrag."
   payment_gateway: "Der Gateway-Name hat 1 bis 32 Kleinbuchstaben, Ziffern, „_“ oder „-“."
   payment_reference: "Die Referenz ist eine Zeile mit höchstens 140 Zeichen."
@@ -92,7 +93,7 @@ error:
   refund_exceeds_paid: "Die Erstattung übersteigt den gezahlten Betrag."
   reminder_days_before: "Tage vor Fälligkeit: 0 bis 60."
   reminder_every_days: "Abstand nach Fälligkeit: 1 bis 90 Tage."
-  reminder_max: "Erinnerungen nach Fälligkeit: 1 bis 12."
+  reminder_max: "Erinnerungen insgesamt: 1 bis 12."
   retention_years: Die Aufbewahrung beträgt 4 bis 30 Jahre.
   sending_unavailable: Der Versand ist derzeit nicht verfügbar.
   series_unknown: Unbekannte oder nicht verfügbare Serie.
@@ -409,7 +410,7 @@ settings:
   reminder_days_before: "Erinnerung vor Fälligkeit (Tage)"
   reminder_days_before_help: "0: keine Erinnerung vor Fälligkeit."
   reminder_every_days: "Danach alle (Tage) nach Fälligkeit"
-  reminder_max: "Erinnerungen nach Fälligkeit (höchstens)"
+  reminder_max: "Erinnerungen insgesamt, einschließlich der vor Fälligkeit (höchstens)"
   reminder_subject: "Betreff der Erinnerung"
   reminder_tokens: "Platzhalter: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Leer: der Standardtext."
   reminders_enabled: "Zahlungserinnerungen senden"

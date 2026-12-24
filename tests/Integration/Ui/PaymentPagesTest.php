@@ -53,6 +53,9 @@ final class PaymentPagesTest extends UiTestCase
         $b->submit($crawler->filter('form[name="invoice_payment"]')->form(['invoice_payment[amount]' => '10', 'invoice_payment[reference]' => '4111 1111 1111 1111']));
         $this->assertStatus(422);
         self::assertStringContainsString('Never type a card number', (string) $b->getResponse()->getContent());
+        // A key this page did not make is refused (keys of other origins or payments are never reachable from the form).
+        $b->submit($crawler->filter('form[name="invoice_payment"]')->form(['invoice_payment[amount]' => '10', 'invoice_payment[idempotency_key]' => 'evt_1']));
+        $this->assertStatus(422);
         $ok = $crawler->filter('form[name="invoice_payment"]')->form(['invoice_payment[amount]' => '10.00', 'invoice_payment[reference]' => 'TRF <42>']);
         $b->submit($ok);
         $this->assertStatus(303);
@@ -156,7 +159,7 @@ final class PaymentPagesTest extends UiTestCase
         $this->assertStatus(200);
         $b->submit($crawler->filter('form[name="invoice_settings"]')->form(['invoice_settings[reminder_max]' => '13']));
         $this->assertStatus(422);
-        self::assertStringContainsString('Reminders after the due date: 1 to 12.', (string) $b->getResponse()->getContent());
+        self::assertStringContainsString('Reminders in total: 1 to 12.', (string) $b->getResponse()->getContent());
         $b->submit($crawler->filter('form[name="invoice_settings"]')->form(['invoice_settings[reminders_enabled]' => '1', 'invoice_settings[reminder_days_before]' => '2', 'invoice_settings[reminder_every_days]' => '5', 'invoice_settings[reminder_max]' => '4', 'invoice_settings[reminder_subject]' => 'Owed {number}', 'invoice_settings[reminder_body]' => 'Pay {pay_link}']));
         $this->assertStatus(303);
         $rules = $this->service($this->c, InvoiceSettingsServiceInterface::class)->get()->reminders;

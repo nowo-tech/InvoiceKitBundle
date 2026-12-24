@@ -14,3 +14,9 @@
 - [x] T7 Tests: unit (model, rules, race branches), Database flows (payments, reminders, command), `PaymentRaceTest`,
       UI pages.
 - [x] T8 Docs: CONTRACT §9c and tables, CONCURRENCY, UPGRADING "To 0.5.0" (DDL per platform), CHANGELOG.
+- [x] T9 Audit ZPR (PR #31 @ 5f80947): gateway redelivery on another day replays (date out of the gateway hash, event
+      date parameter); keys unique per tenant and origin, UI keys `ui-` + 32 hex; best-effort card detection
+      (separators, windows, prefixes, IBANs left out); `refundFromGateway()` and the webhook refusal table; reminder
+      windows filtered in SQL; stuck pending reminders reported; payments in the customer export and the reference
+      redaction; exact actor columns; no payment before the issue date; `InvoicePaid` on the void of a refund and the EUR
+      basis documented; step 0 counted in M.

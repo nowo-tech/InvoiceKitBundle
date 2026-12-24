@@ -18,8 +18,10 @@ use Nowo\InvoiceKitBundle\Application\Port\InvoiceStoreInterface;
 use Nowo\InvoiceKitBundle\Domain\Enum\DeliveryStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
+use Nowo\InvoiceKitBundle\Domain\Enum\PaymentOrigin;
 use Nowo\InvoiceKitBundle\Domain\Enum\PaymentStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\ReminderStatus;
 use Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
@@ -42,6 +44,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\Text;
 use function array_filter;
 use function array_map;
 use function array_values;
+use function count;
 use function implode;
 use function in_array;
 use function is_array;
@@ -593,11 +596,19 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function paymentByKey(TenantRef $tenant, string $key): ?InvoicePayment
+    public function paymentByKey(TenantRef $tenant, PaymentOrigin $origin, string $key): ?InvoicePayment
     {
-        $row = $this->onePayment($tenant, 'p.idempotencyKey = :value', $key);
+        $rows = $this->em()->createQueryBuilder()->select('p')->from(InvoicePayment::class, 'p')->where('p.tenantId = :tenant')
+            ->andWhere('p.origin = :origin')->andWhere('p.idempotencyKey = :key')
+            ->setParameter('tenant', $tenant->value)->setParameter('origin', $origin->value)->setParameter('key', $key)
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+        foreach ($this->exact($rows, InvoicePayment::class, $tenant) as $row) {
+            if ($row->getIdempotencyKey() === $key && $row->getOrigin() === $origin) {
+                return $row;
+            }
+        }
 
-        return $row?->getIdempotencyKey() === $key ? $row : null;
+        return null;
     }
 
     /**
@@ -622,19 +633,48 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function reminderCandidates(TenantRef $tenant, DateImmutable $horizon, int $maxStep, int $offset, int $limit): array
+    public function reminderCandidates(TenantRef $tenant, array $windows, int $limit): array
     {
-        $rows = $this->em()->createQueryBuilder()->select('i')->from(Invoice::class, 'i')
+        if ($windows === []) {
+            return [];
+        }
+        $query = $this->em()->createQueryBuilder()->select('i')->from(Invoice::class, 'i')
             ->where('i.tenantId = :tenant')->andWhere('i.documentType = :type')->andWhere('i.lifecycle IN (:open)')
-            ->andWhere('i.outstandingMinor > 0')->andWhere('i.dueDate IS NOT NULL')->andWhere('i.dueDate <= :horizon')
+            ->andWhere('i.outstandingMinor > 0')->andWhere('i.dueDate IS NOT NULL')
             ->andWhere('i.pdfStatus = :stored')->andWhere('i.redactedAt IS NULL')
-            ->andWhere('i.lastReminderStep IS NULL OR i.lastReminderStep < :max')
             ->setParameter('tenant', $tenant->value)->setParameter('type', DocumentType::Invoice->value)->setParameter('open', [Lifecycle::Issued->value, Lifecycle::RectifiedPartially->value])
-            ->setParameter('horizon', $horizon->toDateTime(), 'date_immutable')->setParameter('stored', PdfStatus::Stored->value)->setParameter('max', $maxStep)
-            ->orderBy('i.dueDate')->addOrderBy('i.id')->setFirstResult($offset)->setMaxResults($limit)
+            ->setParameter('stored', PdfStatus::Stored->value);
+        $any = $query->expr()->orX();
+        foreach ($windows as $n => [$last, $from, $to]) {
+            $one = $query->expr()->andX($last === null ? 'i.lastReminderStep IS NULL' : 'i.lastReminderStep = :last' . $n, 'i.dueDate <= :to' . $n);
+            if ($last !== null) {
+                $query->setParameter('last' . $n, $last);
+            }
+            if ($from instanceof DateImmutable) {
+                $one->add('i.dueDate >= :from' . $n);
+                $query->setParameter('from' . $n, $from->toDateTime(), 'date_immutable');
+            }
+            $query->setParameter('to' . $n, $to->toDateTime(), 'date_immutable');
+            $any->add($one);
+        }
+        $rows = $query->andWhere($any)->orderBy('i.dueDate')->addOrderBy('i.id')->setMaxResults($limit)
             ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
 
         return $this->exact($rows, Invoice::class, $tenant);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function stuckReminders(TenantRef $tenant, DateTimeImmutable $before): int
+    {
+        $rows = $this->em()->createQueryBuilder()->select('r')->from(InvoiceReminder::class, 'r')
+            ->where('r.tenantId = :tenant')->andWhere('r.status = :pending')->andWhere('r.createdAt < :before')
+            ->setParameter('tenant', $tenant->value)->setParameter('pending', ReminderStatus::Pending->value)
+            ->setParameter('before', $before, Type\UtcDateTimeType::NAME)->setMaxResults(10_000)
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+
+        return count($this->exact($rows, InvoiceReminder::class, $tenant));
     }
 
     /**

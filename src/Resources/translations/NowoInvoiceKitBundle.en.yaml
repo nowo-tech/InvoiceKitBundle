@@ -76,6 +76,7 @@ error:
   payment_amount: "Type an amount other than zero."
   payment_currency: "A payment is in the invoice’s currency."
   payment_date: "The payment date cannot be in the future."
+  payment_date_before_issue: "The payment date cannot be before the invoice's issue date."
   payment_exceeds_outstanding: "The payment is more than the amount outstanding."
   payment_gateway: "The gateway name is 1 to 32 lower-case letters, digits, “_” or “-”."
   payment_reference: "The reference is one line of up to 140 characters."
@@ -92,7 +93,7 @@ error:
   refund_exceeds_paid: "The refund is more than what was paid."
   reminder_days_before: "Days before the due date: 0 to 60."
   reminder_every_days: "Interval after the due date: 1 to 90 days."
-  reminder_max: "Reminders after the due date: 1 to 12."
+  reminder_max: "Reminders in total: 1 to 12."
   retention_years: Retention is 4 to 30 years.
   sending_unavailable: Sending is not available right now.
   series_unknown: Unknown or unavailable series.
@@ -409,7 +410,7 @@ settings:
   reminder_days_before: "Reminder before the due date (days)"
   reminder_days_before_help: "0: no reminder before the due date."
   reminder_every_days: "Then every (days) after the due date"
-  reminder_max: "Reminders after the due date (at most)"
+  reminder_max: "Reminders in total, the one before the due date included (at most)"
   reminder_subject: "Reminder subject"
   reminder_tokens: "Tokens: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Empty: the default text."
   reminders_enabled: "Send payment reminders"

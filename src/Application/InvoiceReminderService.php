@@ -57,12 +57,6 @@ use function preg_replace;
  */
 final readonly class InvoiceReminderService implements InvoiceReminderServiceInterface
 {
-    /** The page size of the candidate scan. */
-    private const PAGE = 200;
-
-    /** The most pages one `dueFor()` call scans. */
-    private const PAGES = 10;
-
     /**
      * Wires the collaborators (`$sender` null: reminders are unavailable; `$systemActor`: the actor of the sweep).
      */
@@ -90,19 +84,25 @@ final readonly class InvoiceReminderService implements InvoiceReminderServiceInt
             return [];
         }
         $due = [];
-        for ($page = 0; $page < self::PAGES && count($due) < $limit; ++$page) {
-            $rows = $kit->runner->read(static fn (): array => $kit->store->reminderCandidates($context->tenant, $today->plusDays($rules->daysBefore), $rules->maxCount, $page * self::PAGE, self::PAGE));
-            foreach ($rows as $invoice) {
-                if (count($due) < $limit && self::stepFor($rules, $invoice, $today) !== null) {
-                    $due[] = new InvoiceId($invoice->getId());
-                }
-            }
-            if (count($rows) < self::PAGE) {
-                break;
+        foreach ($kit->runner->read(static fn (): array => $kit->store->reminderCandidates($context->tenant, $rules->dueWindows($today), $limit)) as $invoice) {
+            if (self::stepFor($rules, $invoice, $today) !== null) {
+                $due[] = new InvoiceId($invoice->getId());
             }
         }
 
         return $due;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function stuckCount(TenantRef $tenant, int $minutes = 30): int
+    {
+        $kit     = $this->kit($tenant);
+        $context = $kit->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
+        $before  = $context->now->modify('-' . max(1, min(10_080, $minutes)) . ' minutes');
+
+        return $kit->runner->read(static fn (): int => $kit->store->stuckReminders($context->tenant, $before));
     }
 
     /**

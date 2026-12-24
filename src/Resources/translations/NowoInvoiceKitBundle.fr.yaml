@@ -76,6 +76,7 @@ error:
   payment_amount: "Saisissez un montant différent de zéro."
   payment_currency: "Le paiement est dans la devise de la facture."
   payment_date: "La date du paiement ne peut pas être future."
+  payment_date_before_issue: "La date du paiement ne peut pas être antérieure à la date d'émission de la facture."
   payment_exceeds_outstanding: "Le paiement dépasse le montant restant dû."
   payment_gateway: "Le nom de la passerelle compte 1 à 32 minuscules, chiffres, « _ » ou « - »."
   payment_reference: "La référence tient sur une ligne de 140 caractères au plus."
@@ -92,7 +93,7 @@ error:
   refund_exceeds_paid: "Le remboursement dépasse ce qui a été payé."
   reminder_days_before: "Jours avant l’échéance : de 0 à 60."
   reminder_every_days: "Intervalle après l’échéance : de 1 à 90 jours."
-  reminder_max: "Relances après l’échéance : de 1 à 12."
+  reminder_max: "Relances au total : de 1 à 12."
   retention_years: La conservation est de 4 à 30 ans.
   sending_unavailable: L’envoi n’est pas disponible pour le moment.
   series_unknown: Série inconnue ou indisponible.
@@ -409,7 +410,7 @@ settings:
   reminder_days_before: "Rappel avant l’échéance (jours)"
   reminder_days_before_help: "0 : pas de rappel avant l’échéance."
   reminder_every_days: "Puis tous les (jours) après l’échéance"
-  reminder_max: "Relances après l’échéance (au plus)"
+  reminder_max: "Relances au total, y compris celle avant l'échéance (au plus)"
   reminder_subject: "Objet de la relance"
   reminder_tokens: "Jetons : {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vide : le texte par défaut."
   reminders_enabled: "Envoyer des relances de paiement"

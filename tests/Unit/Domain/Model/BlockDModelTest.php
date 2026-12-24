@@ -261,7 +261,7 @@ final class BlockDModelTest extends TestCase
     public function testReminderSchedule(): void
     {
         $due   = new DateImmutable('2026-12-10');
-        $rules = new ReminderSettings(true, 3, 7, 3);
+        $rules = new ReminderSettings(true, 3, 7, 4);
         // Before the due date: step 0 within the lead, once.
         self::assertNull($rules->nextStep(null, $due, new DateImmutable('2026-12-06')));
         self::assertSame(0, $rules->nextStep(null, $due, new DateImmutable('2026-12-07')));
@@ -279,8 +279,18 @@ final class BlockDModelTest extends TestCase
         // Without a lead: nothing before the due date. Off: nothing at all.
         self::assertNull((new ReminderSettings(true))->nextStep(null, $due, $due));
         self::assertNull((new ReminderSettings())->nextStep(null, $due, new DateImmutable('2027-01-01')));
-        self::assertTrue($rules->equals(new ReminderSettings(true, 3, 7, 3)));
-        self::assertFalse($rules->equals(new ReminderSettings(true, 3, 7, 3, 'S')));
+        self::assertTrue($rules->equals(new ReminderSettings(true, 3, 7, 4)));
+        self::assertFalse($rules->equals(new ReminderSettings(true, 3, 7, 4, 'S')));
+        // At most M in total: the reminder before the due date counts (ZPR-11).
+        self::assertSame(3, $rules->afterCount());
+        self::assertSame(3, (new ReminderSettings(true, 0, 7, 3))->afterCount());
+        $only = new ReminderSettings(true, 3, 7, 1);
+        self::assertSame(0, $only->afterCount());
+        self::assertSame(0, $only->nextStep(null, $due, $due));
+        self::assertNull($only->nextStep(null, $due, new DateImmutable('2027-03-01')));
+        self::assertSame([], (new ReminderSettings())->dueWindows($due));
+        self::assertEquals([[null, $due, $due->plusDays(3)]], $only->dueWindows($due));
+        self::assertEquals([[null, null, $due->plusDays(-1)], [0, null, $due->plusDays(-1)], [1, null, $due->plusDays(-8)]], (new ReminderSettings(true, 0, 7, 2))->dueWindows($due));
         self::assertSame(-10, $due->daysTo(new DateImmutable('2026-11-30')));
         self::assertSame(21, $due->daysTo(new DateImmutable('2026-12-31')));
     }

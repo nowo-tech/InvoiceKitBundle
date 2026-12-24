@@ -76,6 +76,7 @@ error:
   payment_amount: "Vul een bedrag in dat niet nul is."
   payment_currency: "Een betaling is in de valuta van de factuur."
   payment_date: "De betaaldatum mag niet in de toekomst liggen."
+  payment_date_before_issue: "De betaaldatum kan niet vóór de factuurdatum liggen."
   payment_exceeds_outstanding: "De betaling is hoger dan het openstaande bedrag."
   payment_gateway: "De gatewaynaam heeft 1 tot 32 kleine letters, cijfers, ‘_’ of ‘-’."
   payment_reference: "De referentie is één regel van maximaal 140 tekens."
@@ -92,7 +93,7 @@ error:
   refund_exceeds_paid: "De terugbetaling is hoger dan wat betaald is."
   reminder_days_before: "Dagen vóór de vervaldatum: 0 tot 60."
   reminder_every_days: "Interval na de vervaldatum: 1 tot 90 dagen."
-  reminder_max: "Herinneringen na de vervaldatum: 1 tot 12."
+  reminder_max: "Herinneringen in totaal: 1 tot 12."
   retention_years: De bewaartermijn is 4 tot 30 jaar.
   sending_unavailable: Verzenden is momenteel niet beschikbaar.
   series_unknown: Onbekende of niet-beschikbare reeks.
@@ -409,7 +410,7 @@ settings:
   reminder_days_before: "Herinnering vóór de vervaldatum (dagen)"
   reminder_days_before_help: "0: geen herinnering vóór de vervaldatum."
   reminder_every_days: "Daarna elke (dagen) na de vervaldatum"
-  reminder_max: "Herinneringen na de vervaldatum (maximaal)"
+  reminder_max: "Herinneringen in totaal, inclusief die vóór de vervaldatum (maximaal)"
   reminder_subject: "Onderwerp van de herinnering"
   reminder_tokens: "Tokens: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Leeg: de standaardtekst."
   reminders_enabled: "Betalingsherinneringen versturen"

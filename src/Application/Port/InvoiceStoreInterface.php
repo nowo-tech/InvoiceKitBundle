@@ -6,6 +6,7 @@ namespace Nowo\InvoiceKitBundle\Application\Port;
 
 use DateTimeImmutable;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\PaymentOrigin;
 use Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
@@ -19,6 +20,7 @@ use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
+use Nowo\InvoiceKitBundle\Domain\Value\ReminderSettings;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
@@ -200,9 +202,10 @@ interface InvoiceStoreInterface
     public function payment(TenantRef $tenant, string $id): ?InvoicePayment;
 
     /**
-     * The tenant's payment with this idempotency key, re-read from the database (a plain read, never a lock; block D).
+     * The tenant's payment with this idempotency key in the origin's namespace (manual keys and gateway keys never
+     * meet), re-read from the database (a plain read, never a lock; block D).
      */
-    public function paymentByKey(TenantRef $tenant, string $key): ?InvoicePayment;
+    public function paymentByKey(TenantRef $tenant, PaymentOrigin $origin, string $key): ?InvoicePayment;
 
     /**
      * The payments and refunds of an invoice, oldest first (voided ones included; at most 500; block D).
@@ -212,13 +215,16 @@ interface InvoiceStoreInterface
     public function payments(TenantRef $tenant, string $invoiceId): array;
 
     /**
-     * The invoices a reminder may be due for (block D2; no lock), by due date then id: invoices issued or partially
-     * rectified, something outstanding, a due date on or before `$horizon`, a stored PDF, not redacted, and fewer than
-     * `$maxStep` reminders after the due date recorded.
+     * The invoices a reminder is due for (block D2; no lock), by due date then id, at most `$limit`: invoices issued or
+     * partially rectified, something outstanding, a stored PDF, not redacted, whose due date is inside the window of
+     * their last recorded step ({@see ReminderSettings::dueWindows()}; filtered
+     * in the query, so invoices waiting for their next interval never fill the page).
+     *
+     * @param list<array{0: ?int, 1: ?DateImmutable, 2: DateImmutable}> $windows
      *
      * @return list<Invoice>
      */
-    public function reminderCandidates(TenantRef $tenant, DateImmutable $horizon, int $maxStep, int $offset, int $limit): array;
+    public function reminderCandidates(TenantRef $tenant, array $windows, int $limit): array;
 
     /**
      * The reminder steps recorded for an invoice (block D2).
@@ -226,6 +232,11 @@ interface InvoiceStoreInterface
      * @return list<InvoiceReminder>
      */
     public function reminders(TenantRef $tenant, string $invoiceId): array;
+
+    /**
+     * The count of the tenant's reminders still `pending` that were claimed before `$before` (block D2; no lock).
+     */
+    public function stuckReminders(TenantRef $tenant, DateTimeImmutable $before): int;
 
     /**
      * A stored API outcome.

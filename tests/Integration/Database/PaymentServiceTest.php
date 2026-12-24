@@ -117,7 +117,7 @@ final class PaymentServiceTest extends InvoiceTestCase
         self::assertCount(4, $list);
         self::assertSame(['TRF 42', null, null, null], array_map(static fn (PaymentView $p): ?string => $p->reference, $list));
         self::assertSame(6_100, $this->reader()->get($id)->invoice->totalMinor - $this->reader()->get($id)->invoice->outstandingMinor);
-        self::assertSame([InvoicePaymentRecorded::class, InvoicePaymentRecorded::class, InvoicePaid::class, InvoicePaymentRecorded::class, InvoicePaymentVoided::class, InvoicePaymentRecorded::class, InvoicePaymentVoided::class], array_map(static fn (object $e): string => $e::class, $events));
+        self::assertSame([InvoicePaymentRecorded::class, InvoicePaymentRecorded::class, InvoicePaid::class, InvoicePaymentRecorded::class, InvoicePaymentVoided::class, InvoicePaid::class, InvoicePaymentRecorded::class, InvoicePaymentVoided::class], array_map(static fn (object $e): string => $e::class, $events));
         // The audit never carries an amount nor the reference.
         $audit = array_values(array_filter($this->st()->audit, static fn (AuditEntry $e): bool => str_starts_with($e->action, 'invoice.payment')));
         self::assertSame(['invoice.payment_recorded', 'invoice.payment_recorded', 'invoice.payment_recorded', 'invoice.payment_voided', 'invoice.payment_recorded', 'invoice.payment_voided'], array_map(static fn (AuditEntry $e): string => $e->action, $audit));
@@ -156,7 +156,7 @@ final class PaymentServiceTest extends InvoiceTestCase
         $this->st()->rates['USD'] = new ExchangeRate(Currency::of('USD'), 1_100_000, new DateImmutable('2026-11-29'));
         $usd                      = $this->draft(new DraftInput(customer: self::customer(), currency: 'USD', lines: [new DraftLineInput('Work', 10_000, 10_000, 210_000)]));
         $this->issue($usd);
-        $paid = $this->payments()->record(new InvoiceId($usd), new PaymentInput(new Money(12_100, Currency::of('USD')), new DateImmutable('2026-11-28'), PaymentMethod::Transfer, 'u-1'), $this->version($usd));
+        $paid = $this->payments()->record(new InvoiceId($usd), new PaymentInput(new Money(12_100, Currency::of('USD')), new DateImmutable('2026-11-29'), PaymentMethod::Transfer, 'u-1'), $this->version($usd));
         self::assertSame(11_000, $paid->payment->amountEur?->minor);
         self::assertSame('EUR', $paid->payment->amountEur->currency->code);
         self::assertSame(PaymentStatus::Paid, $paid->status);
@@ -228,7 +228,8 @@ final class PaymentServiceTest extends InvoiceTestCase
         $row   = $store->payment(TenantRef::default(), $p->payment->id);
         self::assertInstanceOf(InvoicePayment::class, $row);
         self::assertNull($store->payment(new TenantRef('other'), $p->payment->id));
-        self::assertNull($store->paymentByKey(TenantRef::default(), 'G-1'));
+        self::assertNull($store->paymentByKey(TenantRef::default(), PaymentOrigin::Manual, 'G-1'));
+        self::assertNull($store->paymentByKey(TenantRef::default(), PaymentOrigin::Gateway, 'g-1'));
         $em->remove($row);
         try {
             $em->flush();
@@ -254,6 +255,57 @@ final class PaymentServiceTest extends InvoiceTestCase
         } catch (InvoiceLockedException) {
         }
         $em->clear();
+    }
+
+    public function testGatewayRedeliveryNamespacesRefundsAndDates(): void
+    {
+        $id     = $this->issuedInvoice();
+        $tenant = TenantRef::default();
+        $events = [];
+        $this->inner(EventDispatcherInterface::class)->addListener(InvoicePaid::class, static function (InvoicePaid $e) use (&$events): void {
+            $events[] = $e;
+        });
+        // A manual payment whose key is a gateway event id never blocks the gateway's own event (ZPR-2).
+        $this->payments()->record(new InvoiceId($id), $this->input(1_000, 'evt_1'), $this->version($id));
+        // The event's own date; before the issue date it is refused (ZPR-9).
+        $this->refused(fn (): PaymentOutcome => $this->payments()->recordFromGateway($tenant, new InvoiceId($id), new Money(2_000, Currency::of('EUR')), 'stripe', 'pi_1', 'evt_1', new DateImmutable('2026-11-28')), InvalidInputException::INPUT, ['paid_on' => 'error.payment_date_before_issue']);
+        $paid = $this->payments()->recordFromGateway($tenant, new InvoiceId($id), new Money(2_000, Currency::of('EUR')), 'stripe', 'pi_1', 'evt_1', new DateImmutable('2026-11-29'));
+        self::assertFalse($paid->replayed);
+        self::assertSame(3_000, $paid->paid->minor);
+        // The gateway redelivers the event the next day (its response was lost): the first payment answers (ZPR-1).
+        $this->clock()->modify('+1 day');
+        $again = $this->payments()->recordFromGateway($tenant, new InvoiceId($id), new Money(2_000, Currency::of('EUR')), 'stripe', 'pi_1', 'evt_1');
+        self::assertTrue($again->replayed);
+        self::assertSame($paid->payment->id, $again->payment->id);
+        self::assertSame('2026-11-29', $again->payment->paidOn->value);
+        // A gateway refund (ZPR-4): idempotent, limited to what was paid, stored negative.
+        $refund = $this->payments()->refundFromGateway($tenant, new InvoiceId($id), new Money(500, Currency::of('EUR')), 'stripe', 're_1', 'evt_r1');
+        self::assertSame(-500, $refund->payment->amount->minor);
+        self::assertSame('2026-11-30', $refund->payment->paidOn->value);
+        self::assertTrue($this->payments()->refundFromGateway($tenant, new InvoiceId($id), new Money(500, Currency::of('EUR')), 'stripe', 're_1', 'evt_r1')->replayed);
+        $this->refused(fn (): PaymentOutcome => $this->payments()->refundFromGateway($tenant, new InvoiceId($id), new Money(9_000, Currency::of('EUR')), 'stripe', 're_2', 'evt_r2'), InvalidInputException::REFUND_LIMIT, ['amount' => 'error.refund_exceeds_paid']);
+        $this->refused(fn (): PaymentOutcome => $this->payments()->refundFromGateway($tenant, new InvoiceId($id), new Money(0, Currency::of('EUR')), 'stripe', 're_3', 'evt_r3'), InvalidInputException::INPUT, ['amount' => 'error.payment_amount']);
+        // Paid in full, then the refund is voided: back to paid, InvoicePaid again (ZPR-10).
+        $this->payments()->markPaid(new InvoiceId($id), new DateImmutable('2026-11-30'), PaymentMethod::Transfer, $this->version($id), 'k-full');
+        self::assertCount(1, $events);
+        $back = $this->payments()->refundFromGateway($tenant, new InvoiceId($id), new Money(100, Currency::of('EUR')), 'stripe', 're_4', 'evt_r4');
+        self::assertSame(PaymentStatus::PartiallyPaid, $back->status);
+        $void = $this->payments()->void($back->payment->id, $this->version($id));
+        self::assertSame(PaymentStatus::Paid, $void->status);
+        self::assertCount(2, $events);
+        // The customer's export lists the payments with their references (ZPR-7).
+        $export   = $this->gdpr()->export($tenant, null, ['buyer@example.com']);
+        $payments = $export[0]['payments'] ?? null;
+        self::assertIsArray($payments);
+        self::assertContains(['id' => $paid->payment->id, 'paid_on' => '2026-11-29', 'amount' => 2_000, 'currency' => 'EUR', 'method' => 'gateway', 'reference' => 'stripe:pi_1', 'voided' => null], $payments);
+        // The retention redaction clears a reference (the guard allows nothing else but the void).
+        $store = $this->inner(InvoiceStoreInterface::class);
+        $row   = $store->payment($tenant, $paid->payment->id);
+        self::assertInstanceOf(InvoicePayment::class, $row);
+        $row->redactReference();
+        $this->em()->flush();
+        $this->em()->clear();
+        self::assertNull($store->payment($tenant, $paid->payment->id)?->getReference());
     }
 
     private function issuedInvoice(): string

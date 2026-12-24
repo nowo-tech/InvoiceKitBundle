@@ -12,12 +12,14 @@ use Nowo\InvoiceKitBundle\Application\Input\SettingsInput;
 use Nowo\InvoiceKitBundle\Application\InvoicePaymentServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceReminderServiceInterface;
 use Nowo\InvoiceKitBundle\Application\Port\InvoiceStoreInterface;
+use Nowo\InvoiceKitBundle\Application\Port\TransactionRunnerInterface;
 use Nowo\InvoiceKitBundle\Domain\Enum\PaymentMethod;
 use Nowo\InvoiceKitBundle\Domain\Enum\ReminderStatus;
 use Nowo\InvoiceKitBundle\Domain\Event\InvoiceReminderSent;
 use Nowo\InvoiceKitBundle\Domain\Exception\DocumentTamperedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\InvoiceKitBundle\Domain\Exception\UnavailableException;
+use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Read\DeliveryView;
 use Nowo\InvoiceKitBundle\Domain\Read\ReminderOutcome;
 use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
@@ -72,7 +74,7 @@ final class ReminderServiceTest extends InvoiceTestCase
         $noDue  = $this->invoiceDue(null);
         $draft  = $this->draft(new DraftInput(customer: self::customer(), dueDate: new DateImmutable('2026-11-01'), lines: [new DraftLineInput('Work', 10_000, 10_000, 210_000)]));
         $this->service($this->c, InvoicePaymentServiceInterface::class)->markPaid(new InvoiceId($paid), new DateImmutable('2026-11-29'), PaymentMethod::Transfer, $this->version($paid), 'paid-1');
-        $this->enable(new ReminderSettings(true, 3, 7, 3));
+        $this->enable(new ReminderSettings(true, 3, 7, 4));
         /** @var list<InvoiceReminderSent> $events */
         $events = [];
         $this->inner(EventDispatcherInterface::class)->addListener(InvoiceReminderSent::class, static function (InvoiceReminderSent $e) use (&$events): void {
@@ -173,6 +175,63 @@ final class ReminderServiceTest extends InvoiceTestCase
     /**
      * An issued invoice due on `$due`, sent to its customer unless `$send` is false.
      */
+    public function testCandidatesAreFilteredInTheQuery(): void
+    {
+        // ZPR-5: the store answers exactly the invoices with a step due (by due date), so invoices waiting for their
+        // next interval never fill the page; the windows agree with nextStep() for every last step.
+        $this->kit();
+        $this->issuer();
+        $today = new DateImmutable('2026-11-29');
+        $em    = $this->c->get('nowo_invoice_kit.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        $rows = [];
+        foreach ([-25, -16, -10, -8, -7, -4, -2, -1, 0, 1, 2, 3, 5] as $n => $offset) {
+            $due  = $today->plusDays($offset);
+            $last = [null, 0, 1, 2, 3][$n % 5];
+            $id   = $this->invoiceDue($due->value, false);
+            $em->getConnection()->executeStatement('UPDATE nowo_invoice SET last_reminder_step = ? WHERE id = ?', [$last, $id]);
+            $rows[$id] = [$last, $due];
+        }
+        $em->clear();
+        $store = $this->inner(InvoiceStoreInterface::class);
+        foreach ([new ReminderSettings(true, 2, 3, 4), new ReminderSettings(true, 0, 7, 3), new ReminderSettings(true, 3, 2, 1), new ReminderSettings(true, 0, 1, 12)] as $rules) {
+            $expected = [];
+            foreach ($rows as $id => [$last, $due]) {
+                if ($rules->nextStep($last, $due, $today) !== null) {
+                    $expected[] = $id;
+                }
+            }
+            $found = array_map(static fn (Invoice $i): string => $i->getId(), $this->inner(TransactionRunnerInterface::class)->read(static fn (): array => $store->reminderCandidates(TenantRef::default(), $rules->dueWindows($today), 500)));
+            self::assertSame($expected, $found);
+            if ($expected !== []) {
+                self::assertSame([$expected[0]], array_map(static fn (Invoice $i): string => $i->getId(), $store->reminderCandidates(TenantRef::default(), $rules->dueWindows($today), 1)));
+            }
+        }
+        self::assertSame([], $store->reminderCandidates(TenantRef::default(), [], 10));
+    }
+
+    public function testStuckPendingReminders(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $id = $this->invoiceDue('2026-11-20');
+        $this->enable(new ReminderSettings(true));
+        $em = $this->c->get('nowo_invoice_kit.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        self::assertSame(0, $this->reminders()->stuckCount(TenantRef::default()));
+        // The process died after the claim: the row stays pending and is reported after the grace period, never re-sent.
+        $this->st()->failMail = true;
+        $this->reminders()->send(TenantRef::default(), new InvoiceId($id));
+        $this->st()->failMail = false;
+        $em->getConnection()->executeStatement("UPDATE nowo_invoice_reminder SET status = 'pending' WHERE invoice_id = ?", [$id]);
+        self::assertSame(0, $this->reminders()->stuckCount(TenantRef::default()));
+        $this->clock()->modify('+31 minutes');
+        self::assertSame(1, $this->reminders()->stuckCount(TenantRef::default()));
+        self::assertSame(0, $this->reminders()->stuckCount(TenantRef::default(), 60));
+        self::assertSame(0, $this->reminders()->stuckCount(new TenantRef('other')));
+        self::assertNull($this->reminders()->send(TenantRef::default(), new InvoiceId($id))->step);
+    }
+
     private function invoiceDue(?string $due, bool $send = true): string
     {
         $id = $this->draft(new DraftInput(customer: self::customer(), dueDate: $due === null ? null : new DateImmutable($due), lines: [new DraftLineInput('Work', 10_000, 10_000, 210_000)]));

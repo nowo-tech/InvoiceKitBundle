@@ -87,12 +87,17 @@ final readonly class ImmutabilityGuard
     }
 
     /**
-     * A payment row changes only by its void: `voidedAt` and `voidedBy`, from nothing (block D).
+     * A payment row changes only by its void (`voidedAt` and `voidedBy`, from nothing) or by the retention redaction of
+     * its reference (to null, alone; block D).
      *
      * @param array<string, array{mixed, mixed}|mixed> $changes
      */
     private function refusePaymentChange(array $changes): void
     {
+        $reference = $changes['reference'] ?? null;
+        if (array_keys($changes) === ['reference'] && is_array($reference) && $reference[1] === null) {
+            return;
+        }
         $voided = $changes['voidedAt'] ?? null;
         if (array_diff(array_keys($changes), ['voidedAt', 'voidedBy']) !== [] || !is_array($voided) || $voided[0] !== null) {
             throw new InvoiceLockedException();

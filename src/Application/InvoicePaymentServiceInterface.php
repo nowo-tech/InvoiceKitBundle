@@ -20,9 +20,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 /**
  * Payments and refunds of issued invoices (block D, FR-040; contract §9c). Every write locks the invoice's row and
  * re-reads it under the lock, then records the payment and moves the paid amount, the outstanding amount and the
- * payment status in the same transaction; each write carries an idempotency key (unique per tenant) and a replay of the
+ * payment status in the same transaction; each write carries an idempotency key (unique per tenant and origin) and a replay of the
  * same request answers the first payment without writing anything. Writes need `issue` + `amounts_view`, reads `view`
- * + `amounts_view`; `recordFromGateway()` is the host's webhook door (explicit tenant, system actor, no person).
+ * + `amounts_view`; `recordFromGateway()` / `refundFromGateway()` are the host's webhook doors (explicit tenant, system actor, no person).
  */
 interface InvoicePaymentServiceInterface
 {
@@ -71,13 +71,29 @@ interface InvoicePaymentServiceInterface
 
     /**
      * Records a payment the host's gateway collected (block D3, its webhook): explicit tenant, the system actor, method
-     * and origin `gateway`, dated today in the tenant's zone, the reference `<gateway>:<reference>`. The idempotency key
-     * (for example the gateway's event id) makes a repeated webhook a no-op; a currency or tenant mismatch is refused,
-     * never converted; a payment above the outstanding amount is refused (INV_017: refund it through the gateway).
+     * and origin `gateway`, dated `$paidOn` (the event's date in the tenant's zone; null: today), the reference
+     * `<gateway>:<reference>`. The idempotency key (the gateway's event id) is in the gateway's own namespace (never a
+     * manual key's) and makes a repeated webhook a no-op, also on another day (the date is not part of the request).
+     * Refusals the webhook must handle (the money stays at the gateway, nothing is recorded): 422 `INV_017` (less or
+     * nothing outstanding: a double payment, an old Pay link; refund it at the gateway), 409 `INV_002` (the invoice
+     * takes no payment: voided, a pro-forma; refund it at the gateway), 422 `INPUT_001` `amount`
+     * `error.payment_currency` (another currency; refund it), 404 (gate off, no such invoice in the tenant). The host's
+     * pay page must re-check the outstanding amount before it charges.
      *
      * @throws NotAvailableException gate off, or no such invoice in the tenant
      * @throws ConflictException INV_002 no payment in this state
      * @throws InvalidInputException INPUT_001, INV_017, IDEMP_002
      */
-    public function recordFromGateway(TenantRef $tenant, InvoiceId $invoice, Money $amount, string $gateway, string $reference, string $idempotencyKey): PaymentOutcome;
+    public function recordFromGateway(TenantRef $tenant, InvoiceId $invoice, Money $amount, string $gateway, string $reference, string $idempotencyKey, ?DateImmutable $paidOn = null): PaymentOutcome;
+
+    /**
+     * Records a refund the host's gateway made (block D3, its webhook) of `$amount` (> 0, the refunded amount; stored
+     * negative) with the rules of {@see self::recordFromGateway()}: idempotent per gateway event, at most what was paid
+     * (422 `INV_018`), also on a voided invoice.
+     *
+     * @throws NotAvailableException gate off, or no such invoice in the tenant
+     * @throws ConflictException INV_002 no refund in this state
+     * @throws InvalidInputException INPUT_001, INV_018, IDEMP_002
+     */
+    public function refundFromGateway(TenantRef $tenant, InvoiceId $invoice, Money $amount, string $gateway, string $reference, string $idempotencyKey, ?DateImmutable $refundedOn = null): PaymentOutcome;
 }

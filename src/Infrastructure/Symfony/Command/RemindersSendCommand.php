@@ -46,7 +46,8 @@ final class RemindersSendCommand extends Command
     {
         $this->addOption('tenant', null, InputOption::VALUE_REQUIRED, 'The tenant.', TenantRef::DEFAULT)
             ->addOption('limit', null, InputOption::VALUE_REQUIRED, 'At most this many invoices (1-500).', '100')
-            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'List the count of invoices due, send nothing.');
+            ->addOption('dry-run', null, InputOption::VALUE_NONE, 'List the count of invoices due, send nothing.')
+            ->addOption('stuck-minutes', null, InputOption::VALUE_REQUIRED, 'Report reminders pending longer than this (1-10080 minutes).', '30');
     }
 
     /**
@@ -71,10 +72,15 @@ final class RemindersSendCommand extends Command
 
             return Command::FAILURE;
         }
+        $stuckOption = $input->getOption('stuck-minutes');
+        $stuck       = $this->reminders->stuckCount($tenant, is_numeric($stuckOption) ? (int) $stuckOption : 30);
+        if ($stuck > 0) {
+            $output->writeln('<comment>Stuck pending: ' . $stuck . ' reminder(s) claimed but never recorded (not re-sent; check the mail log).</comment>');
+        }
         if ($input->getOption('dry-run') === true) {
             $output->writeln('Due: ' . count($due) . '.');
 
-            return Command::SUCCESS;
+            return $stuck > 0 ? Command::FAILURE : Command::SUCCESS;
         }
         $counts = ['sent' => 0, 'skipped' => 0, 'failed' => 0, 'none' => 0];
         foreach ($due as $invoice) {
@@ -93,6 +99,6 @@ final class RemindersSendCommand extends Command
         }
         $output->writeln('Sent ' . $counts['sent'] . ', skipped ' . $counts['skipped'] . ' (no recipient), failed ' . $counts['failed'] . ', nothing due ' . $counts['none'] . '.');
 
-        return $counts['failed'] > 0 ? Command::FAILURE : Command::SUCCESS;
+        return $counts['failed'] > 0 || $stuck > 0 ? Command::FAILURE : Command::SUCCESS;
     }
 }

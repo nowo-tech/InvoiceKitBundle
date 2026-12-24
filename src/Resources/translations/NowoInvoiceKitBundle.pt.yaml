@@ -76,6 +76,7 @@ error:
   payment_amount: "Escreva um montante diferente de zero."
   payment_currency: "O pagamento é na moeda da fatura."
   payment_date: "A data do pagamento não pode ser futura."
+  payment_date_before_issue: "A data do pagamento não pode ser anterior à data de emissão da fatura."
   payment_exceeds_outstanding: "O pagamento excede o montante em dívida."
   payment_gateway: "O nome do gateway tem 1 a 32 minúsculas, dígitos, «_» ou «-»."
   payment_reference: "A referência é uma linha de até 140 caracteres."
@@ -92,7 +93,7 @@ error:
   refund_exceeds_paid: "O reembolso excede o que foi pago."
   reminder_days_before: "Dias antes do vencimento: de 0 a 60."
   reminder_every_days: "Intervalo após o vencimento: de 1 a 90 dias."
-  reminder_max: "Lembretes após o vencimento: de 1 a 12."
+  reminder_max: "Lembretes no total: de 1 a 12."
   retention_years: A conservação é de 4 a 30 anos.
   sending_unavailable: O envio não está disponível neste momento.
   series_unknown: Série desconhecida ou indisponível.
@@ -409,7 +410,7 @@ settings:
   reminder_days_before: "Lembrete antes do vencimento (dias)"
   reminder_days_before_help: "0: sem lembrete antes do vencimento."
   reminder_every_days: "Depois, a cada (dias) após o vencimento"
-  reminder_max: "Lembretes após o vencimento (máximo)"
+  reminder_max: "Lembretes no total, incluindo o anterior ao vencimento (no máximo)"
   reminder_subject: "Assunto do lembrete"
   reminder_tokens: "Marcadores: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vazio: o texto predefinido."
   reminders_enabled: "Enviar lembretes de pagamento"
