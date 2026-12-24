@@ -6,10 +6,13 @@ namespace Nowo\InvoiceKitBundle\Application\Port;
 
 use DateTimeImmutable;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\PaymentOrigin;
 use Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceLine;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoicePayment;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoiceReminder;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceSettings;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceTaxGroup;
 use Nowo\InvoiceKitBundle\Domain\Model\IssuerRecord;
@@ -17,6 +20,7 @@ use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
+use Nowo\InvoiceKitBundle\Domain\Value\ReminderSettings;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
@@ -170,15 +174,15 @@ interface InvoiceStoreInterface
     public function deliveriesTo(TenantRef $tenant, array $emails): array;
 
     /**
-     * The invoices an actor created or issued, and the sends it made.
+     * The invoices an actor created or issued, the sends it made and the payments it recorded or voided (block D).
      *
-     * @return array{invoices: list<Invoice>, deliveries: list<InvoiceDelivery>}
+     * @return array{invoices: list<Invoice>, deliveries: list<InvoiceDelivery>, payments: list<InvoicePayment>}
      */
     public function byActor(TenantRef $tenant, string $actorId): array;
 
     /**
-     * Replaces an actor id by a pseudonym in `created_by`, `issued_by` and the deliveries' `actor_id` (SQL); rows
-     * changed.
+     * Replaces an actor id by a pseudonym in `created_by`, `issued_by`, the deliveries' `actor_id` and the payments'
+     * `actor_id` / `voided_by` (SQL); rows changed.
      */
     public function replaceActor(TenantRef $tenant, string $actorId, string $pseudonym): int;
 
@@ -191,6 +195,48 @@ interface InvoiceStoreInterface
      * @return list<Invoice>
      */
     public function forSubject(TenantRef $tenant, ?CustomerRef $customer, array $emails, array $taxIdKeys): array;
+
+    /**
+     * One payment of the tenant, re-read from the database (no lock); null when missing or another tenant's (block D).
+     */
+    public function payment(TenantRef $tenant, string $id): ?InvoicePayment;
+
+    /**
+     * The tenant's payment with this idempotency key in the origin's namespace (manual keys and gateway keys never
+     * meet), re-read from the database (a plain read, never a lock; block D).
+     */
+    public function paymentByKey(TenantRef $tenant, PaymentOrigin $origin, string $key): ?InvoicePayment;
+
+    /**
+     * The payments and refunds of an invoice, oldest first (voided ones included; at most 500; block D).
+     *
+     * @return list<InvoicePayment>
+     */
+    public function payments(TenantRef $tenant, string $invoiceId): array;
+
+    /**
+     * The invoices a reminder is due for (block D2; no lock), by due date then id, at most `$limit`: invoices issued or
+     * partially rectified, something outstanding, a stored PDF, not redacted, whose due date is inside the window of
+     * their last recorded step ({@see ReminderSettings::dueWindows()}; filtered
+     * in the query, so invoices waiting for their next interval never fill the page).
+     *
+     * @param list<array{0: ?int, 1: ?DateImmutable, 2: DateImmutable}> $windows
+     *
+     * @return list<Invoice>
+     */
+    public function reminderCandidates(TenantRef $tenant, array $windows, int $limit): array;
+
+    /**
+     * The reminder steps recorded for an invoice (block D2).
+     *
+     * @return list<InvoiceReminder>
+     */
+    public function reminders(TenantRef $tenant, string $invoiceId): array;
+
+    /**
+     * The count of the tenant's reminders still `pending` that were claimed in `[$from, $before)` (block D2; no lock).
+     */
+    public function stuckReminders(TenantRef $tenant, DateTimeImmutable $from, DateTimeImmutable $before): int;
 
     /**
      * A stored API outcome.

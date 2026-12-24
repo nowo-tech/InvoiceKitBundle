@@ -53,6 +53,8 @@ error:
   document_type: Ce type de document n’est pas encore disponible.
   exemption_code: Une ligne exonérée doit avoir son motif.
   exemption_reason: Une ligne exonérée doit avoir sa raison.
+  idempotency_key: "La clé de la requête manque ou est invalide : rechargez le formulaire."
+  idempotency_key_reused: "Cette clé a déjà servi pour un autre paiement : rechargez le formulaire."
   issuer: Vérifiez les données de l’émetteur (code pays, e-mail, IBAN, BIC).
   issuer_incomplete: 'Complétez d’abord les données de l’émetteur : %fields%.'
   json: Le corps n’est pas un JSON valide.
@@ -62,6 +64,7 @@ error:
   locale: Langue inconnue.
   negative_total: Le total ne peut pas être négatif.
   not_rectifiable: Une facture rectificative ou une facture pro forma ne peut pas être rectifiée.
+  nothing_outstanding: "Rien ne reste dû sur cette facture."
   number_format_chars: Le format contient d’autres caractères que lettres, chiffres, / . _ -.
   number_format_counter: Le format doit contenir exactement un {NUM}.
   number_format_month: '{MM} nécessite {YYYY} ou {YY}.'
@@ -70,6 +73,14 @@ error:
   number_format_too_long: Les numéros dépasseraient 60 caractères.
   on_line: 'Ligne %line% : %error%'
   over_invoicing: 'Cela facture plus que le document d’origine : confirmez pour continuer.'
+  payment_amount: "Saisissez un montant différent de zéro."
+  payment_currency: "Le paiement est dans la devise de la facture."
+  payment_date: "La date du paiement ne peut pas être future."
+  payment_date_before_issue: "La date du paiement ne peut pas être antérieure à la date d'émission de la facture."
+  payment_exceeds_outstanding: "Le paiement dépasse le montant restant dû."
+  payment_gateway: "Le nom de la passerelle compte 1 à 32 minuscules, chiffres, « _ » ou « - »."
+  payment_reference: "La référence tient sur une ligne de 140 caractères au plus."
+  payment_reference_card: "Ne saisissez jamais un numéro de carte dans la référence."
   quantity: La quantité doit être supérieure à 0.
   rate: Taux de change non valide.
   rate_currency: Le taux concerne une autre devise.
@@ -79,6 +90,10 @@ error:
   rectifying_fixed: Une facture rectificative garde le client, la devise, le taux et les choix fiscaux de l’originale.
   rectifying_full_lines: Une facture rectificative totale garde les lignes de l’originale.
   reference: Une référence est une ligne de texte.
+  refund_exceeds_paid: "Le remboursement dépasse ce qui a été payé."
+  reminder_days_before: "Jours avant l’échéance : de 0 à 60."
+  reminder_every_days: "Intervalle après l’échéance : de 1 à 90 jours."
+  reminder_max: "Relances au total : de 1 à 12."
   retention_years: La conservation est de 4 à 30 ans.
   sending_unavailable: L’envoi n’est pas disponible pour le moment.
   series_unknown: Série inconnue ou indisponible.
@@ -93,6 +108,8 @@ error:
   total_too_large: Les montants sont trop élevés.
   unit_price: Le prix unitaire est hors limites.
   vies_changed: 'La réponse VIES a changé depuis l’enregistrement du brouillon : vérifiez le traitement fiscal et confirmez.'
+  void_confirm: "Cochez la case pour confirmer."
+  void_exceeds_paid: "Annulez d’abord les remboursements : le payé deviendrait négatif."
   withholding_rate: Saisissez le taux de retenue en pourcentage (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
@@ -108,7 +125,12 @@ flash:
   invalid: Le formulaire n’a pas pu être enregistré.
   issued: Facture %number% émise.
   issued_pdf_pending: Facture %number% émise ; son PDF sera enregistré sous peu.
+  marked_paid: "Facture marquée comme payée."
+  payment_recorded: "Paiement enregistré. Restant dû : %outstanding%."
+  payment_replayed: "Ce paiement était déjà enregistré. Restant dû : %outstanding%."
+  payment_voided: "Paiement annulé."
   rectifying_created: Brouillon rectificatif créé.
+  refund_recorded: "Remboursement enregistré. Restant dû : %outstanding%."
   saved: Enregistré.
   sent: Facture %number% envoyée à %count% destinataire(s).
   vies_invalid: 'Émise avec la TVA nationale : le numéro de TVA n’est pas valide dans VIES.'
@@ -232,7 +254,14 @@ mail:
     Cordialement,
 
     {issuer}'
+  pay_link: "Payer en ligne : %link%"
+  reminder_body: "Bonjour {customer},\n\nNous vous rappelons que la facture {number}, échue le {due_date}, présente encore {outstanding} restant dû. Vous la trouverez en pièce jointe.\n\nSi vous avez déjà payé, ignorez ce message.\n\nCordialement,\n{issuer}"
+  reminder_subject: "Rappel : facture {number} de {issuer}"
   subject: Facture {number} de {issuer}
+mark_paid:
+  intro: "Enregistre un paiement de tout le restant dû."
+  submit: "Marquer comme payée"
+  title: "Marquer comme payée"
 mention:
   eu:
     exempt: "Opération exonérée de TVA."
@@ -264,6 +293,34 @@ payment:
   partially_paid: Partiellement payée
   refundable: À rembourser
   unpaid: Impayée
+payment_form:
+  amount: "Montant"
+  amount_help: "Dans la devise de la facture ; au plus le restant dû."
+  intro: "Un paiement reçu ou un remboursement effectué pour cette facture."
+  kind: "Type"
+  kind_payment: "Paiement"
+  kind_refund: "Remboursement"
+  method: "Moyen"
+  paid_on: "Date"
+  reference: "Référence"
+  reference_help: "Facultatif : référence du virement ou du reçu. Jamais un numéro de carte."
+  submit: "Enregistrer"
+  title: "Enregistrer un paiement"
+  void_confirm: "Oui, annuler ce paiement"
+payment_method:
+  card: "Carte"
+  cash: "Espèces"
+  direct_debit: "Prélèvement"
+  gateway: "Paiement en ligne"
+  other: "Autre"
+  transfer: "Virement"
+payment_origin:
+  gateway: "passerelle"
+  manual: "manuel"
+payment_void:
+  intro: "Le paiement de %amount% du %date% reste listé comme annulé et ne compte plus."
+  submit: "Annuler"
+  title: "Annuler un paiement"
 pdf:
   base: Base
   customer: Client
@@ -347,8 +404,17 @@ settings:
   issuer_tax_id: Numéro fiscal
   mail_body: Message de l’e-mail
   mail_subject: Objet de l’e-mail
-  mail_tokens: 'Jetons : {number}, {customer}, {total}, {due_date}, {issuer}.'
+  mail_tokens: 'Jetons : {number}, {customer}, {total}, {due_date}, {issuer}, {outstanding}, {pay_link}.'
   missing: Manquant pour émettre
+  reminder_body: "Message de la relance"
+  reminder_days_before: "Rappel avant l’échéance (jours)"
+  reminder_days_before_help: "0 : pas de rappel avant l’échéance."
+  reminder_every_days: "Puis tous les (jours) après l’échéance"
+  reminder_max: "Relances au total, y compris celle avant l'échéance (au plus)"
+  reminder_subject: "Objet de la relance"
+  reminder_tokens: "Jetons : {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vide : le texte par défaut."
+  reminders_enabled: "Envoyer des relances de paiement"
+  reminders_help: "Envoyées par la tâche planifiée aux destinataires du dernier envoi de la facture tant qu’il reste un montant dû."
   retention_years: Conservation (années)
   retention_years_help: Années conservées après la fin de l’année d’émission (au moins 4).
   title: Paramètres de facturation
@@ -358,10 +424,13 @@ show:
     delete: Supprimer
     edit: Modifier
     issue: Émettre
+    mark_paid: "Marquer comme payée"
     pdf: Télécharger le PDF
     preview: Aperçu PDF
+    record_payment: "Enregistrer un paiement"
     rectify: Rectifier
     send: Envoyer
+    void_payment: "Annuler"
     withdraw: Retirer
   converted_into: Convertie en
   customer: Nom
@@ -372,6 +441,7 @@ show:
   delete_confirm: Supprimer ce brouillon ? Il n’a pas de numéro, aucun trou n’est laissé.
   deliveries: Envois
   delivery: Envoi
+  delivery_reminder: "Rappel"
   details: Détails
   draft_title: Brouillon de facture
   due_date: Échéance
@@ -386,8 +456,16 @@ show:
   net: Total HT
   no_deliveries: Pas encore envoyée.
   no_lines: Aucune ligne.
+  no_payments: "Aucun paiement enregistré."
   number: Numéro
+  outstanding: "Restant dû"
+  paid: "Payé"
+  pay_link: "Lien de paiement"
   payment: Paiement
+  payment_live: "Enregistré"
+  payment_state: "État"
+  payment_voided: "Annulé"
+  payments: "Paiements"
   pdf: Document
   rate: Taux de change
   recargo: Surtaxe d’équivalence

@@ -7,6 +7,20 @@
         <field name="retentionYears" column="retention_years" type="smallint"/>
         <field name="mailSubject" column="mail_subject" type="string" length="200" nullable="true"/>
         <field name="mailBody" column="mail_body" type="text" nullable="true"/>
+        <field name="remindersEnabled" column="reminders_enabled" type="boolean">
+            <options><option name="default">0</option></options>
+        </field>
+        <field name="reminderDaysBefore" column="reminder_days_before" type="smallint">
+            <options><option name="default">0</option></options>
+        </field>
+        <field name="reminderEveryDays" column="reminder_every_days" type="smallint">
+            <options><option name="default">7</option></options>
+        </field>
+        <field name="reminderMax" column="reminder_max" type="smallint">
+            <options><option name="default">3</option></options>
+        </field>
+        <field name="reminderSubject" column="reminder_subject" type="string" length="200" nullable="true"/>
+        <field name="reminderBody" column="reminder_body" type="text" nullable="true"/>
         <field name="version" column="version" type="integer"/>
         <field name="updatedAt" column="updated_at" type="nowo_invoice_utc_datetime"/>
     </entity>

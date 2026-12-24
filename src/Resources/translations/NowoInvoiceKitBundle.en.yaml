@@ -53,6 +53,8 @@ error:
   document_type: This document type is not available yet.
   exemption_code: An exempt line needs its exemption cause.
   exemption_reason: An exempt line needs its reason.
+  idempotency_key: "The request key is missing or malformed: reload the form."
+  idempotency_key_reused: "This request key was already used for another payment: reload the form."
   issuer: Check the issuer data (country code, e-mail, IBAN, BIC).
   issuer_incomplete: 'Complete the issuer data first: %fields%.'
   json: The body is not valid JSON.
@@ -62,6 +64,7 @@ error:
   locale: Unknown language.
   negative_total: The total cannot be negative.
   not_rectifiable: A rectifying invoice or a pro-forma cannot be rectified.
+  nothing_outstanding: "Nothing is outstanding on this invoice."
   number_format_chars: The format has characters other than letters, digits, / . _ -.
   number_format_counter: The format needs exactly one {NUM}.
   number_format_month: '{MM} needs {YYYY} or {YY}.'
@@ -70,6 +73,14 @@ error:
   number_format_too_long: The numbers would be longer than 60 characters.
   on_line: 'Line %line%: %error%'
   over_invoicing: 'This invoices more than the source document: confirm to continue.'
+  payment_amount: "Type an amount other than zero."
+  payment_currency: "A payment is in the invoice’s currency."
+  payment_date: "The payment date cannot be in the future."
+  payment_date_before_issue: "The payment date cannot be before the invoice's issue date."
+  payment_exceeds_outstanding: "The payment is more than the amount outstanding."
+  payment_gateway: "The gateway name is 1 to 32 lower-case letters, digits, “_” or “-”."
+  payment_reference: "The reference is one line of up to 140 characters."
+  payment_reference_card: "Never type a card number in the reference."
   quantity: The quantity must be greater than 0.
   rate: Not a valid exchange rate.
   rate_currency: The rate is for another currency.
@@ -79,6 +90,10 @@ error:
   rectifying_fixed: A rectifying invoice keeps the original’s customer, currency, rate and tax choices.
   rectifying_full_lines: A full rectifying invoice keeps the original’s lines.
   reference: A reference is one line of text.
+  refund_exceeds_paid: "The refund is more than what was paid."
+  reminder_days_before: "Days before the due date: 0 to 60."
+  reminder_every_days: "Interval after the due date: 1 to 90 days."
+  reminder_max: "Reminders in total: 1 to 12."
   retention_years: Retention is 4 to 30 years.
   sending_unavailable: Sending is not available right now.
   series_unknown: Unknown or unavailable series.
@@ -93,6 +108,8 @@ error:
   total_too_large: The amounts are too large.
   unit_price: The unit price is out of range.
   vies_changed: 'The VIES answer changed since the draft was saved: review the tax treatment and confirm.'
+  void_confirm: "Tick the box to confirm."
+  void_exceeds_paid: "Void the refunds first: this would leave less than nothing paid."
   withholding_rate: Type the withholding rate in percent (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
@@ -108,7 +125,12 @@ flash:
   invalid: The form could not be saved.
   issued: Invoice %number% issued.
   issued_pdf_pending: Invoice %number% issued; its PDF will be stored shortly.
+  marked_paid: "Invoice marked as paid."
+  payment_recorded: "Payment recorded. Outstanding: %outstanding%."
+  payment_replayed: "This payment was already recorded. Outstanding: %outstanding%."
+  payment_voided: "Payment voided."
   rectifying_created: Rectifying draft created.
+  refund_recorded: "Refund recorded. Outstanding: %outstanding%."
   saved: Saved.
   sent: Invoice %number% sent to %count% recipient(s).
   vies_invalid: 'Issued with domestic VAT: the VAT number was not valid in VIES.'
@@ -232,7 +254,14 @@ mail:
     Kind regards,
 
     {issuer}'
+  pay_link: "Pay online: %link%"
+  reminder_body: "Hello {customer},\n\nThis is a reminder that invoice {number}, due on {due_date}, still has {outstanding} outstanding. Please find it attached.\n\nIf you have already paid, please ignore this message.\n\nKind regards,\n{issuer}"
+  reminder_subject: "Reminder: invoice {number} from {issuer}"
   subject: Invoice {number} from {issuer}
+mark_paid:
+  intro: "Records one payment of the whole amount outstanding."
+  submit: "Mark as paid"
+  title: "Mark as paid"
 mention:
   eu:
     exempt: "Operation exempt from VAT."
@@ -264,6 +293,34 @@ payment:
   partially_paid: Partially paid
   refundable: To refund
   unpaid: Unpaid
+payment_form:
+  amount: "Amount"
+  amount_help: "In the invoice’s currency; at most the amount outstanding."
+  intro: "A payment received or a refund made for this invoice."
+  kind: "Kind"
+  kind_payment: "Payment"
+  kind_refund: "Refund"
+  method: "Method"
+  paid_on: "Date"
+  reference: "Reference"
+  reference_help: "Optional: a transfer or receipt reference. Never a card number."
+  submit: "Record"
+  title: "Record a payment"
+  void_confirm: "Yes, void this payment"
+payment_method:
+  card: "Card"
+  cash: "Cash"
+  direct_debit: "Direct debit"
+  gateway: "Online payment"
+  other: "Other"
+  transfer: "Bank transfer"
+payment_origin:
+  gateway: "gateway"
+  manual: "manual"
+payment_void:
+  intro: "The payment of %amount% on %date% stays listed as voided and no longer counts."
+  submit: "Void"
+  title: "Void a payment"
 pdf:
   base: Base
   customer: Customer
@@ -347,8 +404,17 @@ settings:
   issuer_tax_id: Tax id
   mail_body: E-mail message
   mail_subject: E-mail subject
-  mail_tokens: 'Tokens: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  mail_tokens: 'Tokens: {number}, {customer}, {total}, {due_date}, {issuer}, {outstanding}, {pay_link}.'
   missing: Missing to issue
+  reminder_body: "Reminder message"
+  reminder_days_before: "Reminder before the due date (days)"
+  reminder_days_before_help: "0: no reminder before the due date."
+  reminder_every_days: "Then every (days) after the due date"
+  reminder_max: "Reminders in total, the one before the due date included (at most)"
+  reminder_subject: "Reminder subject"
+  reminder_tokens: "Tokens: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Empty: the default text."
+  reminders_enabled: "Send payment reminders"
+  reminders_help: "Sent by the scheduled reminder job to the recipients of the invoice’s last send, while something is outstanding."
   retention_years: Retention (years)
   retention_years_help: Years kept after the end of the year of issue (at least 4).
   title: Invoicing settings
@@ -358,10 +424,13 @@ show:
     delete: Delete
     edit: Edit
     issue: Issue
+    mark_paid: "Mark as paid"
     pdf: Download PDF
     preview: Preview PDF
+    record_payment: "Record payment"
     rectify: Rectify
     send: Send
+    void_payment: "Void"
     withdraw: Withdraw
   converted_into: Converted into
   customer: Name
@@ -372,6 +441,7 @@ show:
   delete_confirm: Delete this draft? It has no number, so no gap is left.
   deliveries: Sends
   delivery: Delivery
+  delivery_reminder: "Reminder"
   details: Details
   draft_title: Draft invoice
   due_date: Due date
@@ -386,8 +456,16 @@ show:
   net: Net
   no_deliveries: Not sent yet.
   no_lines: No lines yet.
+  no_payments: "No payments recorded."
   number: Number
+  outstanding: "Outstanding"
+  paid: "Paid"
+  pay_link: "Pay link"
   payment: Payment
+  payment_live: "Recorded"
+  payment_state: "State"
+  payment_voided: "Voided"
+  payments: "Payments"
   pdf: Document
   rate: Exchange rate
   recargo: Equivalence surcharge

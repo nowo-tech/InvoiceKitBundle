@@ -16,7 +16,8 @@ interface InvoicePersonalDataInterface
 {
     /**
      * The invoices of a subject (snapshot and the deliveries to its e-mails), JSON-ready. A delivery lists only the
-     * subject's own addresses (its e-mails and the invoice's snapshot e-mail) and the count of other recipients.
+     * subject's own addresses (its e-mails and the invoice's snapshot e-mail) and the count of other recipients; each
+     * invoice lists its payments with their references (block D).
      *
      * @param list<string> $emails
      * @param list<string> $taxIds

@@ -15,6 +15,44 @@
 
 ## [Unreleased]
 
+### Added
+
+- Block D (0.5.0). **Payments** (D1): `InvoicePaymentServiceInterface::record()` (payment or refund, in the invoice's
+  currency, dated in the tenant's zone, method, optional reference), `markPaid()`, `void()` and `list()`; every write
+  carries an idempotency key, unique per tenant and origin (a replay answers the first payment; another request with
+  the key 422 `IDEMP_002`; the pages accept only their own `ui-` keys), locks
+  the invoice row and re-reads it first; above the outstanding amount 422 `INV_017` (no customer credit), a refund or a
+  void beyond what was paid 422 `INV_018`, a date before the issue date 422 `INPUT_001`. Paid, outstanding and the payment status (`unpaid`, `partially_paid`,
+  `paid`, `refundable` after a rectifying invoice) move in the same transaction; each payment keeps its EUR
+  counter-value at the invoice's frozen rate. References refuse detected card numbers (best effort: a whole digit run
+  of 13 – 19 digits joined across separators, with a card prefix and the Luhn check; IBANs of listed countries left
+  out; longer runs, dates and invoice numbers never refused). Events `InvoicePaymentRecorded`, `InvoicePaid`
+  (on every move into paid),
+  `InvoicePaymentVoided`; audits `invoice.payment_recorded` / `invoice.payment_voided` (ids, method, origin, kind; no
+  amount, reference or card data). Table `<p>invoice_payment`.
+- **Reminders** (D2): per-tenant reminder rules on the settings page (off by default: one reminder N days before the
+  due date, then every N days after it, at most M in total), `InvoiceReminderServiceInterface::dueFor()` (the step
+  windows filtered in the query) / `send()` / `stuckCount()` and the console command
+  `nowo:invoice-kit:reminders:send --tenant=<id> [--limit] [--dry-run] [--stuck-minutes]` (reports reminders stuck
+  pending, for 7 days); each step is claimed under
+  the invoice lock before the mail (at most once), sent to the recipients of the last send with the stored PDF, and
+  recorded as a delivery of kind `reminder`; event `InvoiceReminderSent`, audit `invoice.reminder_sent`. Table
+  `<p>invoice_reminder`, column `<p>invoice.last_reminder_step`, reminder columns on `<p>invoice_settings`.
+- **Pay link** (D3): the port `InvoicePaymentLinkProviderInterface` (`payments.link_provider`) shows the host's online
+  payment link on the invoice page and in the send and reminder e-mails (`{pay_link}`, `{outstanding}` tokens; never on
+  the stored PDF); `recordFromGateway()` and `refundFromGateway()` for the host's webhook (system actor
+  `payments.system_actor`, the event's date, the event id as key: a redelivery on a later day replays), with the
+  refusals the webhook must handle documented (CONTRACT §9c). The kit stores no gateway secret.
+- UI: payments section on the invoice page (paid, outstanding, the payments with their void), record payment / refund,
+  mark as paid and void pages; texts in the 7 locales.
+
+### Changed
+
+- `InvoiceAction::Pay` / `Refund` in `Lifecycle::allowsFor()`; a rectification re-derives the payment status from the
+  payments. `InvoicePersonalDataInterface` covers the payments' actors, and `export()` the subject's payments with
+  their references (cleared by the retention redaction, kept on erasure). The actor columns (`created_by`,
+  `issued_by`, `updated_by`, `voided_by`) compare exactly on MySQL / MariaDB. Schema: UPGRADING "To 0.5.0".
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

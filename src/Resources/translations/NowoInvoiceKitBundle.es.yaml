@@ -53,6 +53,8 @@ error:
   document_type: Este tipo de documento aún no está disponible.
   exemption_code: Una línea exenta necesita su causa de exención.
   exemption_reason: Una línea exenta necesita el motivo.
+  idempotency_key: "Falta la clave de la petición o no es válida: recarga el formulario."
+  idempotency_key_reused: "Esta clave ya se usó para otro cobro: recarga el formulario."
   issuer: Revisa los datos del emisor (código de país, correo, IBAN, BIC).
   issuer_incomplete: 'Completa antes los datos del emisor: %fields%.'
   json: El cuerpo no es JSON válido.
@@ -62,6 +64,7 @@ error:
   locale: Idioma desconocido.
   negative_total: El total no puede ser negativo.
   not_rectifiable: Una factura rectificativa o una proforma no se puede rectificar.
+  nothing_outstanding: "No queda nada pendiente en esta factura."
   number_format_chars: El formato tiene caracteres distintos de letras, dígitos, / . _ -.
   number_format_counter: El formato necesita exactamente un {NUM}.
   number_format_month: '{MM} necesita {YYYY} o {YY}.'
@@ -70,6 +73,14 @@ error:
   number_format_too_long: Los números superarían los 60 caracteres.
   on_line: 'Línea %line%: %error%'
   over_invoicing: 'Esto factura más que el documento de origen: confirma para continuar.'
+  payment_amount: "Escribe un importe distinto de cero."
+  payment_currency: "El cobro va en la moneda de la factura."
+  payment_date: "La fecha del cobro no puede ser futura."
+  payment_date_before_issue: "La fecha del cobro no puede ser anterior a la fecha de emisión de la factura."
+  payment_exceeds_outstanding: "El cobro supera el importe pendiente."
+  payment_gateway: "El nombre de la pasarela tiene de 1 a 32 minúsculas, dígitos, «_» o «-»."
+  payment_reference: "La referencia es una línea de hasta 140 caracteres."
+  payment_reference_card: "No escribas nunca un número de tarjeta en la referencia."
   quantity: La cantidad debe ser mayor que 0.
   rate: Tipo de cambio no válido.
   rate_currency: El tipo de cambio es de otra moneda.
@@ -79,6 +90,10 @@ error:
   rectifying_fixed: Una rectificativa mantiene el cliente, la moneda, el tipo de cambio y las opciones fiscales de la original.
   rectifying_full_lines: Una rectificativa total mantiene las líneas de la original.
   reference: Una referencia es una línea de texto.
+  refund_exceeds_paid: "La devolución supera lo cobrado."
+  reminder_days_before: "Días antes del vencimiento: de 0 a 60."
+  reminder_every_days: "Intervalo tras el vencimiento: de 1 a 90 días."
+  reminder_max: "Recordatorios en total: de 1 a 12."
   retention_years: La conservación es de 4 a 30 años.
   sending_unavailable: El envío no está disponible ahora mismo.
   series_unknown: Serie desconocida o no disponible.
@@ -93,6 +108,8 @@ error:
   total_too_large: Los importes son demasiado grandes.
   unit_price: El precio unitario está fuera de rango.
   vies_changed: 'La respuesta de VIES ha cambiado desde que se guardó el borrador: revisa el tratamiento fiscal y confirma.'
+  void_confirm: "Marca la casilla para confirmar."
+  void_exceeds_paid: "Anula antes las devoluciones: quedaría menos de cero cobrado."
   withholding_rate: Escribe el porcentaje de retención (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
@@ -108,7 +125,12 @@ flash:
   invalid: No se pudo guardar el formulario.
   issued: Factura %number% emitida.
   issued_pdf_pending: Factura %number% emitida; su PDF se guardará en breve.
+  marked_paid: "Factura marcada como cobrada."
+  payment_recorded: "Cobro registrado. Pendiente: %outstanding%."
+  payment_replayed: "Este cobro ya estaba registrado. Pendiente: %outstanding%."
+  payment_voided: "Cobro anulado."
   rectifying_created: Borrador rectificativo creado.
+  refund_recorded: "Devolución registrada. Pendiente: %outstanding%."
   saved: Guardado.
   sent: Factura %number% enviada a %count% destinatario(s).
   vies_invalid: 'Emitida con IVA nacional: el NIF-IVA no es válido en VIES.'
@@ -232,7 +254,14 @@ mail:
     Un saludo,
 
     {issuer}'
+  pay_link: "Paga en línea: %link%"
+  reminder_body: "Hola {customer}:\n\nTe recordamos que la factura {number}, con vencimiento el {due_date}, tiene {outstanding} pendiente. La adjuntamos.\n\nSi ya la has pagado, ignora este mensaje.\n\nUn saludo,\n{issuer}"
+  reminder_subject: "Recordatorio: factura {number} de {issuer}"
   subject: Factura {number} de {issuer}
+mark_paid:
+  intro: "Registra un cobro de todo el importe pendiente."
+  submit: "Marcar como cobrada"
+  title: "Marcar como cobrada"
 mention:
   eu:
     exempt: "Operación exenta de IVA."
@@ -264,6 +293,34 @@ payment:
   partially_paid: Cobrada parcialmente
   refundable: A devolver
   unpaid: Pendiente
+payment_form:
+  amount: "Importe"
+  amount_help: "En la moneda de la factura; como máximo lo pendiente."
+  intro: "Un cobro recibido o una devolución hecha de esta factura."
+  kind: "Tipo"
+  kind_payment: "Cobro"
+  kind_refund: "Devolución"
+  method: "Medio"
+  paid_on: "Fecha"
+  reference: "Referencia"
+  reference_help: "Opcional: referencia de la transferencia o del recibo. Nunca un número de tarjeta."
+  submit: "Registrar"
+  title: "Registrar un cobro"
+  void_confirm: "Sí, anular este cobro"
+payment_method:
+  card: "Tarjeta"
+  cash: "Efectivo"
+  direct_debit: "Domiciliación"
+  gateway: "Pago en línea"
+  other: "Otro"
+  transfer: "Transferencia"
+payment_origin:
+  gateway: "pasarela"
+  manual: "manual"
+payment_void:
+  intro: "El cobro de %amount% del %date% queda listado como anulado y deja de contar."
+  submit: "Anular"
+  title: "Anular un cobro"
 pdf:
   base: Base
   customer: Cliente
@@ -347,8 +404,17 @@ settings:
   issuer_tax_id: NIF
   mail_body: Mensaje del correo
   mail_subject: Asunto del correo
-  mail_tokens: 'Marcadores: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  mail_tokens: 'Marcadores: {number}, {customer}, {total}, {due_date}, {issuer}, {outstanding}, {pay_link}.'
   missing: Falta para emitir
+  reminder_body: "Mensaje del recordatorio"
+  reminder_days_before: "Recordatorio antes del vencimiento (días)"
+  reminder_days_before_help: "0: sin recordatorio antes del vencimiento."
+  reminder_every_days: "Después, cada (días) tras el vencimiento"
+  reminder_max: "Recordatorios en total, incluido el previo al vencimiento (máximo)"
+  reminder_subject: "Asunto del recordatorio"
+  reminder_tokens: "Marcadores: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vacío: el texto por defecto."
+  reminders_enabled: "Enviar recordatorios de pago"
+  reminders_help: "Los envía la tarea programada a los destinatarios del último envío de la factura mientras quede algo pendiente."
   retention_years: Conservación (años)
   retention_years_help: Años conservados tras el fin del año de emisión (mínimo 4).
   title: Ajustes de facturación
@@ -358,10 +424,13 @@ show:
     delete: Eliminar
     edit: Editar
     issue: Emitir
+    mark_paid: "Marcar como cobrada"
     pdf: Descargar PDF
     preview: Vista previa PDF
+    record_payment: "Registrar cobro"
     rectify: Rectificar
     send: Enviar
+    void_payment: "Anular"
     withdraw: Retirar
   converted_into: Convertida en
   customer: Nombre
@@ -372,6 +441,7 @@ show:
   delete_confirm: ¿Eliminar este borrador? No tiene número, así que no deja hueco.
   deliveries: Envíos
   delivery: Envío
+  delivery_reminder: "Recordatorio"
   details: Detalles
   draft_title: Borrador de factura
   due_date: Vencimiento
@@ -386,8 +456,16 @@ show:
   net: Base imponible
   no_deliveries: Aún no se ha enviado.
   no_lines: Aún no hay conceptos.
+  no_payments: "Sin cobros registrados."
   number: Número
+  outstanding: "Pendiente"
+  paid: "Cobrado"
+  pay_link: "Enlace de pago"
   payment: Cobro
+  payment_live: "Registrado"
+  payment_state: "Estado"
+  payment_voided: "Anulado"
+  payments: "Cobros"
   pdf: Documento
   rate: Tipo de cambio
   recargo: Recargo de equivalencia

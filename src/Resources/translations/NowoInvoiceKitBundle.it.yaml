@@ -53,6 +53,8 @@ error:
   document_type: Questo tipo di documento non è ancora disponibile.
   exemption_code: Una riga esente richiede la causa di esenzione.
   exemption_reason: Una riga esente richiede il motivo.
+  idempotency_key: "La chiave della richiesta manca o non è valida: ricarica il modulo."
+  idempotency_key_reused: "Questa chiave è già stata usata per un altro pagamento: ricarica il modulo."
   issuer: Controlla i dati dell’emittente (codice paese, e-mail, IBAN, BIC).
   issuer_incomplete: 'Completa prima i dati dell’emittente: %fields%.'
   json: Il corpo non è JSON valido.
@@ -62,6 +64,7 @@ error:
   locale: Lingua sconosciuta.
   negative_total: Il totale non può essere negativo.
   not_rectifiable: Una fattura rettificativa o una proforma non si può rettificare.
+  nothing_outstanding: "Non resta nulla da saldare su questa fattura."
   number_format_chars: Il formato contiene caratteri diversi da lettere, cifre, / . _ -.
   number_format_counter: Il formato richiede esattamente un {NUM}.
   number_format_month: '{MM} richiede {YYYY} o {YY}.'
@@ -70,6 +73,14 @@ error:
   number_format_too_long: I numeri supererebbero i 60 caratteri.
   on_line: 'Riga %line%: %error%'
   over_invoicing: 'Si fattura più del documento di origine: conferma per continuare.'
+  payment_amount: "Inserisci un importo diverso da zero."
+  payment_currency: "Il pagamento è nella valuta della fattura."
+  payment_date: "La data del pagamento non può essere futura."
+  payment_date_before_issue: "La data del pagamento non può essere precedente alla data di emissione della fattura."
+  payment_exceeds_outstanding: "Il pagamento supera l’importo da saldare."
+  payment_gateway: "Il nome del gateway ha da 1 a 32 minuscole, cifre, «_» o «-»."
+  payment_reference: "Il riferimento è una riga di massimo 140 caratteri."
+  payment_reference_card: "Non inserire mai un numero di carta nel riferimento."
   quantity: La quantità deve essere maggiore di 0.
   rate: Tasso di cambio non valido.
   rate_currency: Il tasso è di un’altra valuta.
@@ -79,6 +90,10 @@ error:
   rectifying_fixed: Una fattura rettificativa mantiene cliente, valuta, cambio e scelte fiscali dell’originale.
   rectifying_full_lines: Una fattura rettificativa totale mantiene le righe dell’originale.
   reference: Un riferimento è una riga di testo.
+  refund_exceeds_paid: "Il rimborso supera quanto pagato."
+  reminder_days_before: "Giorni prima della scadenza: da 0 a 60."
+  reminder_every_days: "Intervallo dopo la scadenza: da 1 a 90 giorni."
+  reminder_max: "Promemoria in totale: da 1 a 12."
   retention_years: La conservazione è da 4 a 30 anni.
   sending_unavailable: L’invio non è disponibile al momento.
   series_unknown: Serie sconosciuta o non disponibile.
@@ -93,6 +108,8 @@ error:
   total_too_large: Gli importi sono troppo grandi.
   unit_price: Il prezzo unitario è fuori intervallo.
   vies_changed: 'La risposta VIES è cambiata da quando la bozza è stata salvata: controlla il trattamento fiscale e conferma.'
+  void_confirm: "Spunta la casella per confermare."
+  void_exceeds_paid: "Annulla prima i rimborsi: il pagato scenderebbe sotto zero."
   withholding_rate: Inserisci la percentuale di ritenuta (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
@@ -108,7 +125,12 @@ flash:
   invalid: Impossibile salvare il modulo.
   issued: Fattura %number% emessa.
   issued_pdf_pending: Fattura %number% emessa; il PDF sarà archiviato a breve.
+  marked_paid: "Fattura segnata come pagata."
+  payment_recorded: "Pagamento registrato. Da saldare: %outstanding%."
+  payment_replayed: "Questo pagamento era già registrato. Da saldare: %outstanding%."
+  payment_voided: "Pagamento annullato."
   rectifying_created: Bozza rettificativa creata.
+  refund_recorded: "Rimborso registrato. Da saldare: %outstanding%."
   saved: Salvato.
   sent: Fattura %number% inviata a %count% destinatario/i.
   vies_invalid: 'Emessa con IVA nazionale: la partita IVA non è valida in VIES.'
@@ -232,7 +254,14 @@ mail:
     Cordiali saluti,
 
     {issuer}'
+  pay_link: "Paga online: %link%"
+  reminder_body: "Gentile {customer},\n\nle ricordiamo che la fattura {number}, in scadenza il {due_date}, ha ancora {outstanding} da saldare. La trova in allegato.\n\nSe ha già pagato, ignori questo messaggio.\n\nCordiali saluti,\n{issuer}"
+  reminder_subject: "Promemoria: fattura {number} di {issuer}"
   subject: Fattura {number} di {issuer}
+mark_paid:
+  intro: "Registra un pagamento dell’intero importo da saldare."
+  submit: "Segna come pagata"
+  title: "Segna come pagata"
 mention:
   eu:
     exempt: "Operazione esente da IVA."
@@ -264,6 +293,34 @@ payment:
   partially_paid: Pagata parzialmente
   refundable: Da rimborsare
   unpaid: Non pagata
+payment_form:
+  amount: "Importo"
+  amount_help: "Nella valuta della fattura; al massimo l’importo da saldare."
+  intro: "Un pagamento ricevuto o un rimborso effettuato per questa fattura."
+  kind: "Tipo"
+  kind_payment: "Pagamento"
+  kind_refund: "Rimborso"
+  method: "Metodo"
+  paid_on: "Data"
+  reference: "Riferimento"
+  reference_help: "Facoltativo: riferimento del bonifico o della ricevuta. Mai un numero di carta."
+  submit: "Registra"
+  title: "Registra un pagamento"
+  void_confirm: "Sì, annulla questo pagamento"
+payment_method:
+  card: "Carta"
+  cash: "Contanti"
+  direct_debit: "Addebito diretto"
+  gateway: "Pagamento online"
+  other: "Altro"
+  transfer: "Bonifico"
+payment_origin:
+  gateway: "gateway"
+  manual: "manuale"
+payment_void:
+  intro: "Il pagamento di %amount% del %date% resta elencato come annullato e non conta più."
+  submit: "Annulla"
+  title: "Annulla un pagamento"
 pdf:
   base: Imponibile
   customer: Cliente
@@ -347,8 +404,17 @@ settings:
   issuer_tax_id: Partita IVA
   mail_body: Messaggio dell’e-mail
   mail_subject: Oggetto dell’e-mail
-  mail_tokens: 'Segnaposto: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  mail_tokens: 'Segnaposto: {number}, {customer}, {total}, {due_date}, {issuer}, {outstanding}, {pay_link}.'
   missing: Mancante per emettere
+  reminder_body: "Messaggio del promemoria"
+  reminder_days_before: "Promemoria prima della scadenza (giorni)"
+  reminder_days_before_help: "0: nessun promemoria prima della scadenza."
+  reminder_every_days: "Poi ogni (giorni) dopo la scadenza"
+  reminder_max: "Promemoria in totale, compreso quello prima della scadenza (al massimo)"
+  reminder_subject: "Oggetto del promemoria"
+  reminder_tokens: "Segnaposto: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vuoto: il testo predefinito."
+  reminders_enabled: "Invia promemoria di pagamento"
+  reminders_help: "Li invia l’attività pianificata ai destinatari dell’ultimo invio della fattura finché resta qualcosa da saldare."
   retention_years: Conservazione (anni)
   retention_years_help: Anni di conservazione dopo la fine dell’anno di emissione (almeno 4).
   title: Impostazioni di fatturazione
@@ -358,10 +424,13 @@ show:
     delete: Elimina
     edit: Modifica
     issue: Emetti
+    mark_paid: "Segna come pagata"
     pdf: Scarica PDF
     preview: Anteprima PDF
+    record_payment: "Registra pagamento"
     rectify: Rettifica
     send: Invia
+    void_payment: "Annulla"
     withdraw: Ritira
   converted_into: Convertita in
   customer: Nome
@@ -372,6 +441,7 @@ show:
   delete_confirm: Eliminare questa bozza? Non ha numero, quindi non lascia buchi.
   deliveries: Invii
   delivery: Invio
+  delivery_reminder: "Promemoria"
   details: Dettagli
   draft_title: Bozza di fattura
   due_date: Scadenza
@@ -386,8 +456,16 @@ show:
   net: Imponibile
   no_deliveries: Non ancora inviata.
   no_lines: Nessuna riga.
+  no_payments: "Nessun pagamento registrato."
   number: Numero
+  outstanding: "Da saldare"
+  paid: "Pagato"
+  pay_link: "Link di pagamento"
   payment: Pagamento
+  payment_live: "Registrato"
+  payment_state: "Stato"
+  payment_voided: "Annullato"
+  payments: "Pagamenti"
   pdf: Documento
   rate: Tasso di cambio
   recargo: Maggiorazione di equivalenza

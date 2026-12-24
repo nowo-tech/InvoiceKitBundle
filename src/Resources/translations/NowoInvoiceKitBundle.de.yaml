@@ -53,6 +53,8 @@ error:
   document_type: Diese Dokumentart ist noch nicht verfügbar.
   exemption_code: Eine steuerfreie Zeile braucht ihren Befreiungsgrund.
   exemption_reason: Eine steuerfreie Zeile braucht ihre Begründung.
+  idempotency_key: "Der Anfrageschlüssel fehlt oder ist ungültig: laden Sie das Formular neu."
+  idempotency_key_reused: "Dieser Schlüssel wurde schon für eine andere Zahlung verwendet: laden Sie das Formular neu."
   issuer: Prüfen Sie die Daten des Rechnungsstellers (Ländercode, E-Mail, IBAN, BIC).
   issuer_incomplete: 'Vervollständigen Sie zuerst die Daten des Rechnungsstellers: %fields%.'
   json: Der Inhalt ist kein gültiges JSON.
@@ -62,6 +64,7 @@ error:
   locale: Unbekannte Sprache.
   negative_total: Der Gesamtbetrag darf nicht negativ sein.
   not_rectifiable: Eine Korrekturrechnung oder eine Proformarechnung kann nicht korrigiert werden.
+  nothing_outstanding: "Auf dieser Rechnung ist nichts offen."
   number_format_chars: Das Format enthält andere Zeichen als Buchstaben, Ziffern, / . _ -.
   number_format_counter: Das Format braucht genau ein {NUM}.
   number_format_month: '{MM} braucht {YYYY} oder {YY}.'
@@ -70,6 +73,14 @@ error:
   number_format_too_long: Die Nummern wären länger als 60 Zeichen.
   on_line: 'Zeile %line%: %error%'
   over_invoicing: 'Damit wird mehr als das Ursprungsdokument berechnet: bestätigen Sie, um fortzufahren.'
+  payment_amount: "Geben Sie einen Betrag ungleich null ein."
+  payment_currency: "Eine Zahlung erfolgt in der Währung der Rechnung."
+  payment_date: "Das Zahlungsdatum darf nicht in der Zukunft liegen."
+  payment_date_before_issue: "Das Zahlungsdatum darf nicht vor dem Ausstellungsdatum der Rechnung liegen."
+  payment_exceeds_outstanding: "Die Zahlung übersteigt den offenen Betrag."
+  payment_gateway: "Der Gateway-Name hat 1 bis 32 Kleinbuchstaben, Ziffern, „_“ oder „-“."
+  payment_reference: "Die Referenz ist eine Zeile mit höchstens 140 Zeichen."
+  payment_reference_card: "Geben Sie nie eine Kartennummer in die Referenz ein."
   quantity: Die Menge muss größer als 0 sein.
   rate: Kein gültiger Wechselkurs.
   rate_currency: Der Kurs gilt für eine andere Währung.
@@ -79,6 +90,10 @@ error:
   rectifying_fixed: Eine Korrekturrechnung behält Kunde, Währung, Kurs und Steuerangaben der ursprünglichen Rechnung.
   rectifying_full_lines: Eine vollständige Korrekturrechnung behält die Positionen der ursprünglichen Rechnung.
   reference: Eine Referenz ist eine Textzeile.
+  refund_exceeds_paid: "Die Erstattung übersteigt den gezahlten Betrag."
+  reminder_days_before: "Tage vor Fälligkeit: 0 bis 60."
+  reminder_every_days: "Abstand nach Fälligkeit: 1 bis 90 Tage."
+  reminder_max: "Erinnerungen insgesamt: 1 bis 12."
   retention_years: Die Aufbewahrung beträgt 4 bis 30 Jahre.
   sending_unavailable: Der Versand ist derzeit nicht verfügbar.
   series_unknown: Unbekannte oder nicht verfügbare Serie.
@@ -93,6 +108,8 @@ error:
   total_too_large: Die Beträge sind zu groß.
   unit_price: Der Einzelpreis liegt außerhalb des zulässigen Bereichs.
   vies_changed: 'Die VIES-Antwort hat sich seit dem Speichern des Entwurfs geändert: Prüfen Sie die steuerliche Behandlung und bestätigen Sie.'
+  void_confirm: "Setzen Sie das Häkchen zur Bestätigung."
+  void_exceeds_paid: "Stornieren Sie zuerst die Erstattungen: sonst wäre weniger als nichts bezahlt."
   withholding_rate: Geben Sie den Einbehaltssatz in Prozent ein (0 – 100).
 exemption:
   E1: E1 · Art. 20 LIVA
@@ -108,7 +125,12 @@ flash:
   invalid: Das Formular konnte nicht gespeichert werden.
   issued: Rechnung %number% ausgestellt.
   issued_pdf_pending: Rechnung %number% ausgestellt; das PDF wird in Kürze gespeichert.
+  marked_paid: "Rechnung als bezahlt markiert."
+  payment_recorded: "Zahlung erfasst. Offen: %outstanding%."
+  payment_replayed: "Diese Zahlung war bereits erfasst. Offen: %outstanding%."
+  payment_voided: "Zahlung storniert."
   rectifying_created: Korrekturentwurf angelegt.
+  refund_recorded: "Erstattung erfasst. Offen: %outstanding%."
   saved: Gespeichert.
   sent: Rechnung %number% an %count% Empfänger gesendet.
   vies_invalid: 'Mit inländischer USt ausgestellt: Die USt-IdNr. ist in VIES nicht gültig.'
@@ -232,7 +254,14 @@ mail:
     Mit freundlichen Grüßen
 
     {issuer}'
+  pay_link: "Online bezahlen: %link%"
+  reminder_body: "Guten Tag {customer},\n\nwir erinnern Sie daran, dass auf der Rechnung {number}, fällig am {due_date}, noch {outstanding} offen sind. Sie finden sie im Anhang.\n\nFalls Sie bereits bezahlt haben, ignorieren Sie diese Nachricht bitte.\n\nMit freundlichen Grüßen\n{issuer}"
+  reminder_subject: "Erinnerung: Rechnung {number} von {issuer}"
   subject: Rechnung {number} von {issuer}
+mark_paid:
+  intro: "Erfasst eine Zahlung über den gesamten offenen Betrag."
+  submit: "Als bezahlt markieren"
+  title: "Als bezahlt markieren"
 mention:
   eu:
     exempt: "Umsatzsteuerfreier Umsatz."
@@ -264,6 +293,34 @@ payment:
   partially_paid: Teilweise bezahlt
   refundable: Zu erstatten
   unpaid: Offen
+payment_form:
+  amount: "Betrag"
+  amount_help: "In der Währung der Rechnung; höchstens der offene Betrag."
+  intro: "Eine erhaltene Zahlung oder eine geleistete Erstattung zu dieser Rechnung."
+  kind: "Art"
+  kind_payment: "Zahlung"
+  kind_refund: "Erstattung"
+  method: "Zahlungsart"
+  paid_on: "Datum"
+  reference: "Referenz"
+  reference_help: "Optional: Überweisungs- oder Belegreferenz. Nie eine Kartennummer."
+  submit: "Erfassen"
+  title: "Zahlung erfassen"
+  void_confirm: "Ja, diese Zahlung stornieren"
+payment_method:
+  card: "Karte"
+  cash: "Bar"
+  direct_debit: "Lastschrift"
+  gateway: "Online-Zahlung"
+  other: "Sonstige"
+  transfer: "Überweisung"
+payment_origin:
+  gateway: "Gateway"
+  manual: "manuell"
+payment_void:
+  intro: "Die Zahlung über %amount% vom %date% bleibt als storniert gelistet und zählt nicht mehr."
+  submit: "Stornieren"
+  title: "Zahlung stornieren"
 pdf:
   base: Netto
   customer: Kunde
@@ -347,8 +404,17 @@ settings:
   issuer_tax_id: Steuernummer
   mail_body: E-Mail-Text
   mail_subject: E-Mail-Betreff
-  mail_tokens: 'Platzhalter: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  mail_tokens: 'Platzhalter: {number}, {customer}, {total}, {due_date}, {issuer}, {outstanding}, {pay_link}.'
   missing: Fehlt zum Ausstellen
+  reminder_body: "Nachricht der Erinnerung"
+  reminder_days_before: "Erinnerung vor Fälligkeit (Tage)"
+  reminder_days_before_help: "0: keine Erinnerung vor Fälligkeit."
+  reminder_every_days: "Danach alle (Tage) nach Fälligkeit"
+  reminder_max: "Erinnerungen insgesamt, einschließlich der vor Fälligkeit (höchstens)"
+  reminder_subject: "Betreff der Erinnerung"
+  reminder_tokens: "Platzhalter: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Leer: der Standardtext."
+  reminders_enabled: "Zahlungserinnerungen senden"
+  reminders_help: "Vom geplanten Erinnerungsjob an die Empfänger des letzten Versands der Rechnung gesendet, solange etwas offen ist."
   retention_years: Aufbewahrung (Jahre)
   retention_years_help: Jahre nach Ende des Ausstellungsjahres (mindestens 4).
   title: Rechnungseinstellungen
@@ -358,10 +424,13 @@ show:
     delete: Löschen
     edit: Bearbeiten
     issue: Ausstellen
+    mark_paid: "Als bezahlt markieren"
     pdf: PDF herunterladen
     preview: PDF-Vorschau
+    record_payment: "Zahlung erfassen"
     rectify: Korrigieren
     send: Senden
+    void_payment: "Stornieren"
     withdraw: Zurückziehen
   converted_into: Umgewandelt in
   customer: Name
@@ -372,6 +441,7 @@ show:
   delete_confirm: Diesen Entwurf löschen? Er hat keine Nummer, es entsteht keine Lücke.
   deliveries: Versand
   delivery: Versand
+  delivery_reminder: "Erinnerung"
   details: Details
   draft_title: Rechnungsentwurf
   due_date: Fälligkeit
@@ -386,8 +456,16 @@ show:
   net: Netto
   no_deliveries: Noch nicht versendet.
   no_lines: Noch keine Positionen.
+  no_payments: "Keine Zahlungen erfasst."
   number: Nummer
+  outstanding: "Offen"
+  paid: "Bezahlt"
+  pay_link: "Zahlungslink"
   payment: Zahlung
+  payment_live: "Erfasst"
+  payment_state: "Status"
+  payment_voided: "Storniert"
+  payments: "Zahlungen"
   pdf: Dokument
   rate: Wechselkurs
   recargo: Ausgleichszuschlag

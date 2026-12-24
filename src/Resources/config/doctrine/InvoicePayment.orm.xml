@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="Nowo\InvoiceKitBundle\Domain\Model\InvoicePayment" table="invoice_payment">
+        <unique-constraints>
+            <unique-constraint name="invoice_payment_key_uniq" columns="tenant_id,origin,idempotency_key"/>
+        </unique-constraints>
+        <indexes>
+            <index name="invoice_payment_idx" columns="tenant_id,invoice_id,created_at"/>
+        </indexes>
+        <id name="id" column="id" type="string" length="36"><generator strategy="NONE"/></id>
+        <field name="tenantId" column="tenant_id" type="string" length="128"/>
+        <field name="invoiceId" column="invoice_id" type="string" length="36"/>
+        <field name="paidOn" column="paid_on" type="date_immutable"/>
+        <field name="amountMinor" column="amount_minor" type="bigint"/>
+        <field name="currency" column="currency" type="string" length="3"/>
+        <field name="amountEurMinor" column="amount_eur_minor" type="bigint" nullable="true"/>
+        <field name="method" column="method" type="string" length="16"/>
+        <field name="reference" column="reference" type="string" length="140" nullable="true"/>
+        <field name="actorId" column="actor_id" type="string" length="128"/>
+        <field name="origin" column="origin" type="string" length="8"/>
+        <field name="idempotencyKey" column="idempotency_key" type="string" length="128"/>
+        <field name="requestHash" column="request_hash" type="string" length="64"/>
+        <field name="createdAt" column="created_at" type="nowo_invoice_utc_datetime"/>
+        <field name="voidedAt" column="voided_at" type="nowo_invoice_utc_datetime" nullable="true"/>
+        <field name="voidedBy" column="voided_by" type="string" length="128" nullable="true"/>
+    </entity>
+</doctrine-mapping>

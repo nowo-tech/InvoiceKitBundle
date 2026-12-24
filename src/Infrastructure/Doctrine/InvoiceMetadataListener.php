@@ -30,7 +30,7 @@ final readonly class InvoiceMetadataListener
     public const ENTITY_NAMESPACE = 'Nowo\InvoiceKitBundle\Domain\\';
 
     /** Columns compared exactly besides every `id` / `*_id`. */
-    public const EXACT_COLUMNS = ['number', 'series_key', 'period_key', 'document_hash', 'sha256', 'customer_tax_id_key', 'document_type', 'idem_key', 'operation', 'request_hash', 'group_key', 'currency', 'source_type', 'customer_ref_type', 'customer_email', 'customer_email_key', 'rectified_number'];
+    public const EXACT_COLUMNS = ['number', 'series_key', 'period_key', 'document_hash', 'sha256', 'customer_tax_id_key', 'document_type', 'idem_key', 'idempotency_key', 'operation', 'request_hash', 'group_key', 'currency', 'source_type', 'customer_ref_type', 'customer_email', 'customer_email_key', 'rectified_number', 'created_by', 'issued_by', 'updated_by', 'voided_by'];
 
     /**
      * Wires the prefix.

@@ -13,6 +13,7 @@ use Nowo\InvoiceKitBundle\Application\Input\SendInput;
 use Nowo\InvoiceKitBundle\Application\InvoiceAccess;
 use Nowo\InvoiceKitBundle\Application\InvoiceDraftServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceIssuerServiceInterface;
+use Nowo\InvoiceKitBundle\Application\InvoicePaymentServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceReaderInterface;
 use Nowo\InvoiceKitBundle\Application\ProformaServiceInterface;
 use Nowo\InvoiceKitBundle\Application\RectificationServiceInterface;
@@ -81,7 +82,8 @@ use function trim;
 /**
  * The invoice pages (contract §16): list, new (blank or from a source; `?type=proforma` a pro-forma), page, edit, DRAFT
  * preview, issue, stored PDF, send, delete and internal notes; block B: rectify (a rectifying draft of an issued
- * invoice), convert a pro-forma into an invoice draft and withdraw it. FormKit forms with CSRF; domain refusals the user can fix are shown on the form,
+ * invoice), convert a pro-forma into an invoice draft and withdraw it; block D: the payments, paid / outstanding
+ * amounts and the host's Pay link on the page (the payment forms live in PaymentController). FormKit forms with CSRF; domain refusals the user can fix are shown on the form,
  * the others reach the kit's exception listener (404 / deny status / 409 / 429 / 503). Untrusted text is printed
  * escaped. Stateless.
  */
@@ -102,6 +104,7 @@ final readonly class InvoiceController
         private ProformaServiceInterface $proformas,
         private string $defaultCurrency = 'EUR',
         private string $defaultLocale = 'en',
+        private ?InvoicePaymentServiceInterface $payments = null,
     ) {
     }
 
@@ -240,7 +243,16 @@ final readonly class InvoiceController
         if ($detail->withholdingMinor !== 0) {
             $items[] = new DetailItem(UiSupport::label('show.withholding', ['%rate%' => Decimal::format((int) $detail->withholdingRateE4, 4)]), '−' . $money($detail->withholdingMinor));
         }
-        $items = [...$items, ...$this->blockBItems($detail)];
+        $items    = [...$items, ...$this->blockBItems($detail)];
+        $payments = $this->paymentRows($detail);
+        if ($view->type === DocumentType::Invoice && $view->lifecycle !== Lifecycle::Draft) {
+            $items[] = new DetailItem(UiSupport::label('show.paid'), $money($payments['paid']));
+            $items[] = new DetailItem(UiSupport::label('show.outstanding'), $money($view->outstandingMinor));
+            $link    = $this->payments?->payLink(new InvoiceId($id));
+            if ($link !== null) {
+                $items[] = new DetailItem(UiSupport::label('show.pay_link'), $link);
+            }
+        }
         if ($detail->rate instanceof ExchangeRate) {
             $items[] = new DetailItem(UiSupport::label('show.rate'), $detail->rate->decimal() . ' ' . $view->currency . ' / EUR (' . $this->ui->trans('rate_source.' . $detail->rate->source) . ')');
         }
@@ -261,14 +273,14 @@ final readonly class InvoiceController
             default                                                       => new PageStatus(UiSupport::label('lifecycle.' . $view->lifecycle->value), 'success'),
         };
         $page = new ShowPage(
-            new PageHeader($view->number ?? $this->ui->trans('show.draft_title'), UiSupport::label('show.intro', ['%series%' => $view->seriesLabel]), $this->actions($detail), status: $status),
+            new PageHeader($view->number ?? $this->ui->trans('show.draft_title'), UiSupport::label('show.intro', ['%series%' => $view->seriesLabel]), $this->actions($detail, $payments['paid']), status: $status),
             [new DetailSection(UiSupport::label('show.details'), $items, 'invoice-details', 'facts'), new DetailSection(UiSupport::label('show.customer_section'), $buyer, 'invoice-customer')],
             bundle: UiSupport::DOMAIN,
             layout: $this->ui->layout(),
             attributes: ['data-testid' => 'invoice-show'],
         );
 
-        return $this->ui->render('@NowoInvoiceKitBundle/invoice/show.html.twig', ['page' => $page, 'detail' => $detail, 'lines' => $this->lineRows($detail), 'groups' => $this->groupRows($detail), 'notes' => $notes]);
+        return $this->ui->render('@NowoInvoiceKitBundle/invoice/show.html.twig', ['page' => $page, 'detail' => $detail, 'lines' => $this->lineRows($detail), 'groups' => $this->groupRows($detail), 'notes' => $notes, 'payments' => $payments['rows']]);
     }
 
     /**
@@ -584,11 +596,44 @@ final readonly class InvoiceController
     }
 
     /**
+     * The payments of an issued invoice, formatted (block D), with the void link of a live one when the actor may
+     * void it, and the paid amount.
+     *
+     * @return array{rows: list<array<string, bool|string|null>>, paid: int}
+     */
+    private function paymentRows(InvoiceDetail $detail): array
+    {
+        $view = $detail->invoice;
+        if (!$this->payments instanceof InvoicePaymentServiceInterface || $view->type !== DocumentType::Invoice || $view->lifecycle === Lifecycle::Draft) {
+            return ['rows' => [], 'paid' => 0];
+        }
+        $canVoid = $view->lifecycle->allowsFor($view->type, InvoiceAction::Refund) && $this->access->can(InvoicePermission::Issue, InvoicePermission::AmountsView);
+        $rows    = [];
+        $paid    = 0;
+        foreach ($this->payments->list(new InvoiceId($view->id)) as $payment) {
+            $paid += $payment->isLive() ? $payment->amount->minor : 0;
+            $rows[] = [
+                'id'        => $payment->id,
+                'date'      => $payment->paidOn->value,
+                'kind'      => $this->ui->trans($payment->isRefund() ? 'payment_form.kind_refund' : 'payment_form.kind_payment'),
+                'amount'    => Money::format($payment->amount->minor, $view->exponent) . ' ' . $view->currency,
+                'method'    => $this->ui->trans('payment_method.' . $payment->method->value),
+                'reference' => $payment->reference,
+                'origin'    => $this->ui->trans('payment_origin.' . $payment->origin->value),
+                'voided'    => !$payment->isLive(),
+                'void_url'  => $canVoid && $payment->isLive() ? $this->ui->url('nowo_invoice_kit_payment_void', ['id' => $view->id, 'payment' => $payment->id]) : null,
+            ];
+        }
+
+        return ['rows' => $rows, 'paid' => $paid];
+    }
+
+    /**
      * The header actions of an invoice page, per lifecycle and permission.
      *
      * @return list<Action>
      */
-    private function actions(InvoiceDetail $detail): array
+    private function actions(InvoiceDetail $detail, int $paid = 0): array
     {
         $view = $detail->invoice;
         $id   = $view->id;
@@ -613,6 +658,15 @@ final readonly class InvoiceController
             $actions[] = new Action('send', UiSupport::label('show.action.send'), $this->ui->url('nowo_invoice_kit_send', ['id' => $id]));
         }
         $type = $view->type;
+        if ($this->payments instanceof InvoicePaymentServiceInterface) {
+            $payable = $l->allowsFor($type, InvoiceAction::Pay) && $view->outstandingMinor > 0;
+            if ($payable) {
+                $actions[] = new Action('custom', UiSupport::label('show.action.mark_paid'), $this->ui->url('nowo_invoice_kit_mark_paid', ['id' => $id]), variant: 'primary');
+            }
+            if ($payable || ($l->allowsFor($type, InvoiceAction::Refund) && $paid > 0)) {
+                $actions[] = new Action('custom', UiSupport::label('show.action.record_payment'), $this->ui->url('nowo_invoice_kit_payment_new', ['id' => $id]));
+            }
+        }
         if ($l->allowsFor($type, InvoiceAction::Rectify)) {
             $actions[] = new Action('custom', UiSupport::label('show.action.rectify'), $this->ui->url('nowo_invoice_kit_rectify', ['id' => $id]));
         }

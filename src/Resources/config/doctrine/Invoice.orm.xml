@@ -100,6 +100,7 @@
         </field>
         <field name="recargoOverride" column="recargo_override" type="boolean" nullable="true"/>
         <field name="withholdingChoiceE4" column="withholding_choice_e4" type="integer" nullable="true"/>
+        <field name="lastReminderStep" column="last_reminder_step" type="smallint" nullable="true"/>
         <field name="version" column="version" type="integer"/>
         <field name="createdBy" column="created_by" type="string" length="128"/>
         <field name="createdAt" column="created_at" type="nowo_invoice_utc_datetime"/>

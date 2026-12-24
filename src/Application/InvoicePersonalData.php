@@ -10,6 +10,7 @@ use Nowo\InvoiceKitBundle\Application\Port\TransactionRunnerInterface;
 use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoicePayment;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
@@ -57,7 +58,11 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
                 $email                  = $invoice->getCustomer()?->email;
                 // The snapshot's key as written now, not the stored one: a 0.1.0 row keeps the plain lower-cased key (audit ZEX-I2).
                 $own   = $email === null ? $emails : [...$emails, Text::emailKey($email)];
-                $out[] = $this->invoice($invoice) + ['deliveries' => array_map(fn (InvoiceDelivery $delivery): array => $this->delivery($delivery, $own), $this->store->deliveries($tenant, $invoice->getId()))];
+                $out[] = $this->invoice($invoice) + [
+                    'deliveries' => array_map(fn (InvoiceDelivery $delivery): array => $this->delivery($delivery, $own), $this->store->deliveries($tenant, $invoice->getId())),
+                    // Block D: the subject's payments (a reference often names the payer).
+                    'payments' => array_map(static fn (InvoicePayment $payment): array => ['id' => $payment->getId(), 'paid_on' => $payment->getPaidOn()->value, 'amount' => $payment->getAmountMinor(), 'currency' => $payment->getCurrency(), 'method' => $payment->getMethod()->value, 'reference' => $payment->getReference(), 'voided' => $payment->getVoidedAt()?->format(DATE_ATOM)], $this->store->payments($tenant, $invoice->getId())),
+                ];
             }
             foreach ($this->store->deliveriesTo($tenant, $emails) as $delivery) {
                 if (!isset($ids[$delivery->getInvoiceId()])) {
@@ -118,6 +123,9 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
             }
             foreach ($found['deliveries'] as $delivery) {
                 $out[] = ['id' => $delivery->getInvoiceId(), 'sent' => $delivery->getSentAt()->format(DATE_ATOM)];
+            }
+            foreach ($found['payments'] as $payment) {
+                $out[] = ['id' => $payment->getInvoiceId(), 'payment' => $payment->getId(), 'recorded' => $payment->getActorId() === $actorId ? $payment->getCreatedAt()->format(DATE_ATOM) : null, 'voided' => $payment->getVoidedBy() === $actorId ? $payment->getVoidedAt()?->format(DATE_ATOM) : null];
             }
 
             return $out;

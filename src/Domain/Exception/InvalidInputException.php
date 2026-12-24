@@ -9,7 +9,8 @@ use RuntimeException;
 /**
  * Invalid input (422): field → translation key of the problem (`lines.2.quantity` → `error.quantity`). `INPUT_001` by
  * default, `INV_004` for an unknown or unavailable series, `INV_014` – `INV_016` for the block B refusals (rectification limit,
- * not rectifiable, VIES answer changed at the issue).
+ * not rectifiable, VIES answer changed at the issue), `INV_017` / `INV_018` / `IDEMP_002` for the block D payment refusals
+ * (overpayment, refund beyond what was paid, an idempotency key reused for another payment).
  */
 final class InvalidInputException extends RuntimeException
 {
@@ -34,6 +35,21 @@ final class InvalidInputException extends RuntimeException
      * charge (`IssueOptions::$confirmViesFailure`, audited `invoice.vies_overridden`).
      */
     public const VIES_CHANGED = 'INV_016';
+
+    /**
+     * A payment above the outstanding amount (block D, owner decision 2026-12-24): refused, there is no customer
+     * credit in v1 (`refundable` only follows a rectifying invoice). Checked under the invoice's row lock.
+     */
+    public const OVERPAYMENT = 'INV_017';
+
+    /** A refund, or the void of a payment, would leave less than nothing paid (block D). */
+    public const REFUND_LIMIT = 'INV_018';
+
+    /**
+     * The idempotency key of a payment was already used for another request (another invoice, amount, date, method,
+     * reference or origin): block D, the same meaning as the API's `IDEMP_002`.
+     */
+    public const IDEMPOTENCY_MISMATCH = 'IDEMP_002';
 
     /**
      * @param array<string, string> $errors field => translation key

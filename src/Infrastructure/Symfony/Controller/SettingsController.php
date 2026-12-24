@@ -16,6 +16,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\Iban;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 use Nowo\InvoiceKitBundle\Domain\Value\Percent;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
+use Nowo\InvoiceKitBundle\Domain\Value\ReminderSettings;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\IssuerType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\SettingsType;
@@ -54,10 +55,11 @@ final readonly class SettingsController
      */
     public function settings(Request $request): Response
     {
-        $view     = $this->settings->get();
-        $settings = $this->ui->form(SettingsType::class, ['retention_years' => $view->retentionYears, 'mail_subject' => $view->mailSubject, 'mail_body' => $view->mailBody, 'version' => (string) $view->version], [], 'invoice_settings');
-        $issuer   = $view->issuerEditable ? $this->ui->form(IssuerType::class, $this->issuerData($view), [], 'invoice_issuer') : null;
-        $status   = Response::HTTP_OK;
+        $view      = $this->settings->get();
+        $reminders = $view->reminders;
+        $settings  = $this->ui->form(SettingsType::class, ['retention_years' => $view->retentionYears, 'mail_subject' => $view->mailSubject, 'mail_body' => $view->mailBody, 'reminders_enabled' => $reminders->enabled, 'reminder_days_before' => $reminders->daysBefore, 'reminder_every_days' => $reminders->everyDays, 'reminder_max' => $reminders->maxCount, 'reminder_subject' => $reminders->subject, 'reminder_body' => $reminders->body, 'version' => (string) $view->version], [], 'invoice_settings');
+        $issuer    = $view->issuerEditable ? $this->ui->form(IssuerType::class, $this->issuerData($view), [], 'invoice_issuer') : null;
+        $status    = Response::HTTP_OK;
         $settings->handleRequest($request);
         if ($settings->isSubmitted()) {
             if ($settings->isValid() && $this->saveSettings($settings)) {
@@ -102,7 +104,8 @@ final readonly class SettingsController
     {
         $data = $this->data($form);
         try {
-            $this->settings->update(new SettingsInput(is_int($data['retention_years'] ?? null) ? $data['retention_years'] : 0, $this->text($data, 'mail_subject'), $this->text($data, 'mail_body')), $this->version($data));
+            $reminders = new ReminderSettings(($data['reminders_enabled'] ?? false) === true, $this->int($data, 'reminder_days_before'), $this->int($data, 'reminder_every_days'), $this->int($data, 'reminder_max'), $this->text($data, 'reminder_subject'), $this->text($data, 'reminder_body'));
+            $this->settings->update(new SettingsInput($this->int($data, 'retention_years'), $this->text($data, 'mail_subject'), $this->text($data, 'mail_body'), $reminders), $this->version($data));
 
             return true;
         } catch (InvalidInputException|ConflictException $e) {
@@ -221,6 +224,18 @@ final readonly class SettingsController
         $value = $data[$field] ?? null;
 
         return is_string($value) && trim($value) !== '' ? trim($value) : null;
+    }
+
+    /**
+     * An integer field (-1 when missing: refused by the rules).
+     *
+     * @param array<string, mixed> $data
+     */
+    private function int(array $data, string $field): int
+    {
+        $value = $data[$field] ?? null;
+
+        return is_int($value) ? $value : -1;
     }
 
     /**

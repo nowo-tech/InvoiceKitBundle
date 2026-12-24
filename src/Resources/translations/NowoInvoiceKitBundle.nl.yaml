@@ -53,6 +53,8 @@ error:
   document_type: Dit documenttype is nog niet beschikbaar.
   exemption_code: Een vrijgestelde regel heeft een vrijstellingsgrond nodig.
   exemption_reason: Een vrijgestelde regel heeft een reden nodig.
+  idempotency_key: "De aanvraagsleutel ontbreekt of is ongeldig: laad het formulier opnieuw."
+  idempotency_key_reused: "Deze sleutel is al voor een andere betaling gebruikt: laad het formulier opnieuw."
   issuer: Controleer de gegevens van de uitgever (landcode, e-mail, IBAN, BIC).
   issuer_incomplete: 'Vul eerst de gegevens van de uitgever aan: %fields%.'
   json: De inhoud is geen geldige JSON.
@@ -62,6 +64,7 @@ error:
   locale: Onbekende taal.
   negative_total: Het totaal mag niet negatief zijn.
   not_rectifiable: Een correctiefactuur of een pro-formafactuur kan niet worden gecorrigeerd.
+  nothing_outstanding: "Er staat niets open op deze factuur."
   number_format_chars: Het formaat bevat andere tekens dan letters, cijfers, / . _ -.
   number_format_counter: Het formaat heeft precies één {NUM} nodig.
   number_format_month: '{MM} heeft {YYYY} of {YY} nodig.'
@@ -70,6 +73,14 @@ error:
   number_format_too_long: De nummers zouden langer zijn dan 60 tekens.
   on_line: 'Regel %line%: %error%'
   over_invoicing: 'Hiermee factureert u meer dan het brondocument: bevestig om verder te gaan.'
+  payment_amount: "Vul een bedrag in dat niet nul is."
+  payment_currency: "Een betaling is in de valuta van de factuur."
+  payment_date: "De betaaldatum mag niet in de toekomst liggen."
+  payment_date_before_issue: "De betaaldatum kan niet vóór de factuurdatum liggen."
+  payment_exceeds_outstanding: "De betaling is hoger dan het openstaande bedrag."
+  payment_gateway: "De gatewaynaam heeft 1 tot 32 kleine letters, cijfers, ‘_’ of ‘-’."
+  payment_reference: "De referentie is één regel van maximaal 140 tekens."
+  payment_reference_card: "Typ nooit een kaartnummer in de referentie."
   quantity: Het aantal moet groter zijn dan 0.
   rate: Geen geldige wisselkoers.
   rate_currency: De koers is voor een andere valuta.
@@ -79,6 +90,10 @@ error:
   rectifying_fixed: Een correctiefactuur behoudt de klant, valuta, koers en fiscale keuzes van de oorspronkelijke factuur.
   rectifying_full_lines: Een volledige correctiefactuur behoudt de regels van de oorspronkelijke factuur.
   reference: Een referentie is één regel tekst.
+  refund_exceeds_paid: "De terugbetaling is hoger dan wat betaald is."
+  reminder_days_before: "Dagen vóór de vervaldatum: 0 tot 60."
+  reminder_every_days: "Interval na de vervaldatum: 1 tot 90 dagen."
+  reminder_max: "Herinneringen in totaal: 1 tot 12."
   retention_years: De bewaartermijn is 4 tot 30 jaar.
   sending_unavailable: Verzenden is momenteel niet beschikbaar.
   series_unknown: Onbekende of niet-beschikbare reeks.
@@ -93,6 +108,8 @@ error:
   total_too_large: De bedragen zijn te groot.
   unit_price: De prijs per stuk valt buiten het bereik.
   vies_changed: 'Het VIES-antwoord is gewijzigd sinds het concept werd opgeslagen: controleer de fiscale behandeling en bevestig.'
+  void_confirm: "Vink het vakje aan om te bevestigen."
+  void_exceeds_paid: "Annuleer eerst de terugbetalingen: anders zou er minder dan niets betaald zijn."
   withholding_rate: Typ het inhoudingspercentage (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
@@ -108,7 +125,12 @@ flash:
   invalid: Het formulier kon niet worden opgeslagen.
   issued: Factuur %number% uitgegeven.
   issued_pdf_pending: Factuur %number% uitgegeven; de pdf wordt binnenkort opgeslagen.
+  marked_paid: "Factuur als betaald gemarkeerd."
+  payment_recorded: "Betaling geregistreerd. Openstaand: %outstanding%."
+  payment_replayed: "Deze betaling was al geregistreerd. Openstaand: %outstanding%."
+  payment_voided: "Betaling geannuleerd."
   rectifying_created: Correctieconcept aangemaakt.
+  refund_recorded: "Terugbetaling geregistreerd. Openstaand: %outstanding%."
   saved: Opgeslagen.
   sent: Factuur %number% verzonden naar %count% ontvanger(s).
   vies_invalid: 'Uitgereikt met binnenlandse btw: het btw-nummer is niet geldig in VIES.'
@@ -232,7 +254,14 @@ mail:
     Met vriendelijke groet,
 
     {issuer}'
+  pay_link: "Online betalen: %link%"
+  reminder_body: "Beste {customer},\n\nWe herinneren u eraan dat op factuur {number}, vervallen op {due_date}, nog {outstanding} openstaat. U vindt de factuur in de bijlage.\n\nAls u al betaald heeft, kunt u dit bericht negeren.\n\nMet vriendelijke groet,\n{issuer}"
+  reminder_subject: "Herinnering: factuur {number} van {issuer}"
   subject: Factuur {number} van {issuer}
+mark_paid:
+  intro: "Registreert één betaling van het volledige openstaande bedrag."
+  submit: "Als betaald markeren"
+  title: "Als betaald markeren"
 mention:
   eu:
     exempt: "Van btw vrijgestelde handeling."
@@ -264,6 +293,34 @@ payment:
   partially_paid: Gedeeltelijk betaald
   refundable: Terug te betalen
   unpaid: Onbetaald
+payment_form:
+  amount: "Bedrag"
+  amount_help: "In de valuta van de factuur; maximaal het openstaande bedrag."
+  intro: "Een ontvangen betaling of een gedane terugbetaling voor deze factuur."
+  kind: "Soort"
+  kind_payment: "Betaling"
+  kind_refund: "Terugbetaling"
+  method: "Methode"
+  paid_on: "Datum"
+  reference: "Referentie"
+  reference_help: "Optioneel: referentie van de overschrijving of het bewijs. Nooit een kaartnummer."
+  submit: "Registreren"
+  title: "Betaling registreren"
+  void_confirm: "Ja, deze betaling annuleren"
+payment_method:
+  card: "Kaart"
+  cash: "Contant"
+  direct_debit: "Incasso"
+  gateway: "Online betaling"
+  other: "Overig"
+  transfer: "Overschrijving"
+payment_origin:
+  gateway: "gateway"
+  manual: "handmatig"
+payment_void:
+  intro: "De betaling van %amount% op %date% blijft vermeld als geannuleerd en telt niet meer."
+  submit: "Annuleren"
+  title: "Betaling annuleren"
 pdf:
   base: Grondslag
   customer: Klant
@@ -347,8 +404,17 @@ settings:
   issuer_tax_id: Btw-nummer
   mail_body: Bericht van de e-mail
   mail_subject: Onderwerp van de e-mail
-  mail_tokens: 'Tokens: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  mail_tokens: 'Tokens: {number}, {customer}, {total}, {due_date}, {issuer}, {outstanding}, {pay_link}.'
   missing: Ontbreekt om uit te geven
+  reminder_body: "Bericht van de herinnering"
+  reminder_days_before: "Herinnering vóór de vervaldatum (dagen)"
+  reminder_days_before_help: "0: geen herinnering vóór de vervaldatum."
+  reminder_every_days: "Daarna elke (dagen) na de vervaldatum"
+  reminder_max: "Herinneringen in totaal, inclusief die vóór de vervaldatum (maximaal)"
+  reminder_subject: "Onderwerp van de herinnering"
+  reminder_tokens: "Tokens: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Leeg: de standaardtekst."
+  reminders_enabled: "Betalingsherinneringen versturen"
+  reminders_help: "Verstuurd door de geplande taak naar de ontvangers van de laatste verzending van de factuur, zolang er iets openstaat."
   retention_years: Bewaartermijn (jaren)
   retention_years_help: Jaren bewaard na het einde van het jaar van uitgifte (minstens 4).
   title: Factuurinstellingen
@@ -358,10 +424,13 @@ show:
     delete: Verwijderen
     edit: Bewerken
     issue: Uitgeven
+    mark_paid: "Als betaald markeren"
     pdf: Pdf downloaden
     preview: Pdf-voorbeeld
+    record_payment: "Betaling registreren"
     rectify: Corrigeren
     send: Verzenden
+    void_payment: "Annuleren"
     withdraw: Intrekken
   converted_into: Omgezet in
   customer: Naam
@@ -372,6 +441,7 @@ show:
   delete_confirm: Dit concept verwijderen? Het heeft geen nummer, er ontstaat geen gat.
   deliveries: Verzendingen
   delivery: Verzending
+  delivery_reminder: "Herinnering"
   details: Details
   draft_title: Conceptfactuur
   due_date: Vervaldatum
@@ -386,8 +456,16 @@ show:
   net: Netto
   no_deliveries: Nog niet verzonden.
   no_lines: Nog geen regels.
+  no_payments: "Geen betalingen geregistreerd."
   number: Nummer
+  outstanding: "Openstaand"
+  paid: "Betaald"
+  pay_link: "Betaallink"
   payment: Betaling
+  payment_live: "Geregistreerd"
+  payment_state: "Status"
+  payment_voided: "Geannuleerd"
+  payments: "Betalingen"
   pdf: Document
   rate: Wisselkoers
   recargo: Gelijkstellingstoeslag

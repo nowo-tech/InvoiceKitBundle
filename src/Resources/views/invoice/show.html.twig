@@ -3,7 +3,8 @@
   mentions, sends and the internal notes form. Descriptions, names and notes are untrusted (printed escaped). Variables:
   page (ShowPage), detail (InvoiceDetail), lines and groups (formatted rows), notes (FormView or null: no issue
   permission). Block B: a pro-forma's "no fiscal value" legend, a warning when the VIES answer was not valid, the
-  withholding flag of a line, the recargo de equivalencia column of the groups.
+  withholding flag of a line, the recargo de equivalencia column of the groups. Block D: payments (formatted rows,
+  empty for a draft or another document type) with a Void link per live payment the actor may void.
 #}
 {% extends '@NowoUiKit/page/show.html.twig' %}
 
@@ -81,6 +82,41 @@
         </div>
     </section>
     {% endif %}
+    {% if _v.type.value == 'invoice' and _v.lifecycle.value != 'draft' %}
+    <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-payments">
+        <div class="{{ nowo_ui_class('card_body', _b) }}">
+            <h2 class="{{ nowo_ui_class('card_title', _b) }}" id="invoice-payments-title">{{ 'show.payments'|trans({}, _d) }}</h2>
+            {% if payments is empty %}
+                <p>{{ 'show.no_payments'|trans({}, _d) }}</p>
+            {% else %}
+            <div class="nowo-invoice-kit-table-scroll" tabindex="0" role="region" aria-labelledby="invoice-payments-title">
+            <table class="{{ nowo_ui_class('table', _b) }}">
+                <thead><tr>
+                    <th scope="col">{{ 'payment_form.paid_on'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'payment_form.kind'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'payment_form.amount'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'payment_form.method'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'payment_form.reference'|trans({}, _d) }}</th>
+                    <th scope="col">{{ 'show.payment_state'|trans({}, _d) }}</th>
+                </tr></thead>
+                <tbody>
+                {% for row in payments %}
+                    <tr data-testid="invoice-payment">
+                        <th scope="row">{{ row.date }}</th>
+                        <td>{{ row.kind }}</td>
+                        <td>{% if row.voided %}<s>{{ row.amount }}</s>{% else %}{{ row.amount }}{% endif %}</td>
+                        <td>{{ row.method }} <small>{{ row.origin }}</small></td>
+                        <td>{{ row.reference ?? '—' }}</td>
+                        <td>{% if row.voided %}{{ 'show.payment_voided'|trans({}, _d) }}{% elseif row.void_url %}<a href="{{ row.void_url }}" data-testid="invoice-payment-void">{{ 'show.action.void_payment'|trans({}, _d) }}</a>{% else %}{{ 'show.payment_live'|trans({}, _d) }}{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
     <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-deliveries">
         <div class="{{ nowo_ui_class('card_body', _b) }}">
             <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'show.deliveries'|trans({}, _d) }}</h2>
@@ -89,7 +125,7 @@
             {% else %}
                 <ul>
                 {% for delivery in detail.deliveries %}
-                    <li>{{ delivery.sentAt|date('Y-m-d H:i') }} UTC · {{ delivery.recipients|join(', ') }}</li>
+                    <li>{{ delivery.sentAt|date('Y-m-d H:i') }} UTC · {% if delivery.kind == 'reminder' %}{{ 'show.delivery_reminder'|trans({}, _d) }} · {% endif %}{{ delivery.recipients|join(', ') }}</li>
                 {% endfor %}
                 </ul>
             {% endif %}
