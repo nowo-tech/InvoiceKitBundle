@@ -39,9 +39,19 @@
 
 ### Changed
 
-- Draft lines are stored as typed; the scenario's rules are applied when priced and shown. `invoice.draft.created` and
-  `invoice.issued` carry `type`. `counts()` keeps pro-formas out of the payments and the amounts. Schema: new columns on
-  `<p>invoice` (UPGRADING "To 0.4.0").
+- Draft lines are stored as typed; the scenario's rules are applied when priced and on the draft preview, and the issue
+  freezes the applied tax onto the issued lines of invoices and rectifying invoices (pro-formas stay typed and their
+  conversion re-applies the invoice's scenario). `invoice.draft.created` and `invoice.issued` carry `type`. `counts()`
+  keeps pro-formas and rectifying invoices out of the payment buckets (pro-formas out of the amounts too); the list's
+  payment filter matches invoices only; voided invoices are in no payment bucket or filter, and a never-paid original
+  keeps `unpaid` (block D moves it from the payments). Sources count an invoice's total less its rectifications; pro-formas never
+  count. Schema: new columns on `<p>invoice` (UPGRADING "To 0.4.0").
+- `IssuedInvoiceRecord::$totalMinor` is documented as the amount payable after the withholding; new `surchargeMinor`,
+  `withholdingMinor`, `withholdingRateE4`, `grossMinor()` (the VeriFactu `ImporteTotal`), `grossEurMinor` and
+  `withholdingEurMinor()`.
+- **Positional constructor break:** `InvoiceController` takes the required `RectificationServiceInterface` and
+  `ProformaServiceInterface` after `$clock`, before the optional `$defaultCurrency` / `$defaultLocale` (only hosts that
+  build it by hand; UPGRADING "To 0.4.0" §6).
 
 ## [0.3.1] - 2026-12-14
 

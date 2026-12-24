@@ -75,6 +75,7 @@ error:
   rate_currency: A taxa é de outra moeda.
   recipients: Indique de 1 a 10 e-mails válidos.
   rectification_limit: As faturas retificativas excederiam o montante da fatura original (ou já está totalmente retificada).
+  rectification_full_partial: "Uma retificação total só é possível numa fatura nunca retificada; retifique o restante por diferenças."
   rectifying_fixed: Uma fatura retificativa mantém o cliente, a moeda, a taxa de câmbio e as opções fiscais da original.
   rectifying_full_lines: Uma fatura retificativa total mantém as linhas da original.
   reference: Uma referência é uma linha de texto.
@@ -233,6 +234,11 @@ mail:
     {issuer}'
   subject: Fatura {number} de {issuer}
 mention:
+  eu:
+    exempt: "Operação isenta de IVA."
+    export_goods: "Exportação de bens isenta de IVA (artigo 146 da Diretiva 2006/112/CE)."
+    export_services: "Serviços não sujeitos ao IVA do Estado-Membro do emitente pelo lugar da prestação (Diretiva 2006/112/CE)."
+    intra_eu_goods: "Entrega intracomunitária de bens isenta de IVA (artigo 138 da Diretiva 2006/112/CE)."
   exempt:
     E1: Operação isenta de IVA nos termos do artigo 20 da Lei 37/1992.
     E2: Operação isenta de IVA nos termos do artigo 21 da Lei 37/1992 (exportação).

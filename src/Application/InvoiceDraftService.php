@@ -159,13 +159,13 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         $context  = $this->kit->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $issuer   = $this->issuers->issuerOf($context->tenant);
         $customer = $this->customer($context->tenant, $input);
-        $this->check($input, $issuer, $context);
         /** @var Invoice $current */
         $current    = $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId));
         $rectifying = $current->getDocumentType() === DocumentType::Rectifying;
         if ($rectifying) {
             $this->checkRectifying($input, $current);
         }
+        $this->check($input, $issuer, $context, $current);
         // The VIES answer of the customer the draft will have (outside the unit: external I/O never runs under a lock).
         $vies = $rectifying ? false : ViesCheck::run($this->vies, $issuer?->country(), $customer === false ? $current->getCustomer() : $customer, $context->now);
 
@@ -182,7 +182,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
                 $invoice->recordVies($vies, false, $context->now);
             }
             if ($input->withholdingRate instanceof Percent || $input->recargo !== null) {
-                $invoice->changeTaxChoices($input->withholdingRate->e4 ?? $invoice->getWithholdingRateE4(), $input->recargo ?? $invoice->getRecargoOverride(), $context->now);
+                $invoice->changeTaxChoices($input->withholdingRate->e4 ?? $invoice->getWithholdingChoiceE4(), $input->recargo ?? $invoice->getRecargoOverride(), $context->now);
             }
             $currency = $input->currency === null ? Currency::of($invoice->getCurrency()) : Currency::of($input->currency);
             if ($input->lines === null && $currency->exponent !== $invoice->getCurrencyExponent() && $this->kit->store->lines($context->tenant, $invoice->getId()) !== []) {
@@ -273,9 +273,9 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         foreach ($lines as $line) {
             $inputs[] = $line->toInput();
         }
-        [$scenario, $applied, $totals] = Pricing::price($issuer->country(), $customer?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $issuer, $this->catalogue($issuer, $context)));
+        [$scenario, $applied, $totals] = Pricing::price($issuer->country(), $customer?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $issuer, $this->catalogue($issuer, $context, $invoice)));
         $mentions                      = [];
-        foreach (TaxRuleResolver::mentions($scenario, $applied) as $key) {
+        foreach (TaxRuleResolver::mentions($scenario, $applied, $issuer->country()) as $key) {
             $mentions[] = $this->texts->translate($key, [], $locale);
         }
         $document = DocumentBuilder::build($invoice, $lines, $totals->groups, $issuer, $customer, $locale, $mentions);
@@ -364,7 +364,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
                 $inputs[] = LineRules::input($line);
             }
         }
-        [$scenario, , $totals] = Pricing::price($issuer?->country(), $invoice->getCustomer()?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $issuer, $this->catalogue($issuer, $context)));
+        [$scenario, , $totals] = Pricing::price($issuer?->country(), $invoice->getCustomer()?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $issuer, $this->catalogue($issuer, $context, $invoice)));
         if ($lines !== null) {
             foreach ($lines as $n => $line) {
                 $t = $inputs[$n];
@@ -375,15 +375,17 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
     }
 
     /**
-     * The issuer country's rate catalogue (empty without an issuer country: any rate, no recargo).
+     * The issuer country's rate catalogue (empty without an issuer country: any rate, no recargo), on the date that
+     * prices `$invoice` (a rectifying invoice: its original's issue date; else today).
      *
      * @return list<TaxRateOption>
      */
-    private function catalogue(?IssuerProfile $issuer, InvoiceContext $context): array
+    private function catalogue(?IssuerProfile $issuer, InvoiceContext $context, ?Invoice $invoice = null): array
     {
         $country = $issuer?->country();
+        $today   = $context->today();
 
-        return $country === null ? [] : $this->rates->rates($country, $context->today());
+        return $country === null ? [] : $this->rates->rates($country, $invoice instanceof Invoice ? TaxOptions::catalogueDate($invoice, $today) : $today);
     }
 
     /**
@@ -407,7 +409,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
      *
      * @throws InvalidInputException
      */
-    private function check(DraftInput $input, ?IssuerProfile $issuer, InvoiceContext $context): void
+    private function check(DraftInput $input, ?IssuerProfile $issuer, InvoiceContext $context, ?Invoice $current = null): void
     {
         $errors = [];
         if ($input->currency !== null && !Currency::isKnown($input->currency)) {
@@ -429,8 +431,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
             throw new InvalidInputException($errors);
         }
         if ($input->lines !== null) {
-            $country = $issuer?->country();
-            LineRules::check($input->lines, $this->maxLines, $country === null ? [] : $this->rates->rates($country, $context->today()));
+            LineRules::check($input->lines, $this->maxLines, $this->catalogue($issuer, $context, $current));
         }
     }
 

@@ -19,7 +19,8 @@ use function substr;
 /**
  * The VIES check of a draft's customer (block B, FR-023), always outside a write unit and its locks: only for a
  * business customer with a tax id in another member state inside the EU VAT area; the number is the tax id's
- * comparison key without its country prefix (`EL` for Greece). No checker, or a checker that throws: `unavailable`.
+ * comparison key without its country prefix, and the country is the VIES member-state code (`EL` for Greece, else
+ * the ISO code). No checker, or a checker that throws: `unavailable`.
  * Stateless.
  *
  * @internal
@@ -43,7 +44,7 @@ final class ViesCheck
             return ViesResult::unavailable($now);
         }
         try {
-            return $checker->check($country, $number);
+            return $checker->check($country === 'GR' ? 'EL' : $country, $number);
         } catch (Throwable) {
             return ViesResult::unavailable($now);
         }

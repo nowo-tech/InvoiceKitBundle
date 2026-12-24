@@ -183,7 +183,7 @@ column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the 
 | Table | Content |
 |---|---|
 | `<p>invoice` | the aggregate: type, lifecycle, series key + label snapshot, number / period key / counter value (null while draft), issue / operation / due dates, currency and exponent, locale, tax scenario, source and customer references, customer snapshot columns, issuer snapshot (`issuer_snapshot` JSON, `issuer_iban_sealed`), payment terms, customer notes, legal mentions, internal notes, totals, rate and EUR counter-values, delivery, payment (block D fills it), document status and hash, VeriFactu status (block C), version, audit columns. Unique `(tenant_id, number)` and `(tenant_id, document_type, series_key, period_key, sequence_value)` |
-| `<p>invoice` (block B, 0.4.0) | `rectifies_invoice_id`, `rectified_number`, `rectified_issue_date`, `rectification_kind`, `rectification_cause` (a rectifying invoice's original, snapshot), `proforma_id` (the pro-forma an invoice came from), `converted_invoice_id` (the invoice a pro-forma became), `vies_status`, `vies_consultation_id`, `vies_checked_at`, `vies_overridden`, `recargo_override`; index `(tenant_id, rectifies_invoice_id)`. `rectified_total_minor` holds the cumulative reduction of an original (positive when its rectifying invoices lowered it) |
+| `<p>invoice` (block B, 0.4.0) | `rectifies_invoice_id`, `rectified_number`, `rectified_issue_date`, `rectification_kind`, `rectification_cause` (a rectifying invoice's original, snapshot), `proforma_id` (the pro-forma an invoice came from), `converted_invoice_id` (the invoice a pro-forma became), `vies_status`, `vies_consultation_id`, `vies_checked_at`, `vies_overridden`, `recargo_override`, `withholding_choice_e4` (the draft's own withholding choice; `withholding_rate_e4` is the applied rate); index `(tenant_id, rectifies_invoice_id)`. `rectified_total_minor` holds the cumulative reduction of an original (positive when its rectifying invoices lowered it) |
 | `<p>invoice_line` | lines of an invoice (position, description, supply kind, quantity e4, unit price, discount, rounded base, tax category / rate / exemption, recargo rate, withholding flag, references) |
 | `<p>invoice_tax_group` | the frozen tax groups of an issued invoice (PK invoice + group key) |
 | `<p>invoice_sequence` | the kit-owned counters, PK `(tenant_id, document_type, series_key, period_key)`, `next_value`, `last_issue_date` (chronology guard) |
@@ -270,7 +270,12 @@ and inserts the rectifying draft in its own unit with the original's id, number 
 currency, rate, VIES answer, withholding rate (as applied, 0 when none), recargo choice and tax scenario (forced: the
 draft is priced under the original's treatment, whatever the customer or VIES says later). By differences the lines
 are typed (negative prices allowed); full copies the original's lines with the unit prices and amount discounts
-negated, which the symmetric rounding turns into exactly the original's totals negated. Edits refuse another customer,
+negated (with the tax and recargo rates the original's issue froze on them), which the symmetric rounding turns into
+exactly the original's totals negated; a full one is only possible for an original never rectified (`issued`,
+`rectified_total = 0`; else 422 `INV_014` `error.rectification_full_partial`, checked at the draft and again under
+the original's lock at the issue: an increase followed by a full one would leave a voided invoice still owed).
+A rectifying invoice is validated and priced under the rate catalogue of its original's issue date (not today's), and
+a full one's lines are never re-checked against a catalogue. Edits refuse another customer,
 currency, rate or tax choice (422 `error.rectifying_fixed`) and, on a full one, other lines (`error.rectifying_full_lines`).
 A rectifying invoice cannot be rectified in v1 (owner decision 2026-12-24). The **issue** of a rectifying draft skips the
 customer re-read, the rate re-fetch, VIES, over-invoicing and the negative-total refusal, and adds to unit 1, right
@@ -278,13 +283,15 @@ after step 1: `SELECT original FOR UPDATE` and its re-read under the lock (`HINT
 `Invoice::recordRectification()`: the original must still allow `rectify` (409 `INV_002`; voided ⇒ 422 `INV_014`), share
 the currency, and `|rectified_total − rectifying total| ≤ original total` (422 `INV_014`, nothing drawn); the original
 becomes `rectified_partially`, or `voided` when full or when the remainder is rectified exactly; its outstanding
-follows. Lock order: rectifying draft → original → sequence row. The participant receives `rectificationKind` `I`
+follows. Its payment status only moves once something was paid (block D): nothing left ⇒ `paid`, below zero ⇒
+`refundable`; an original never paid keeps `unpaid`, and a voided one (annulled, not paid) is left out of the payment
+buckets and filters, so block D can tell `paid` from annulled. Lock order: rectifying draft → original → sequence row. The participant receives `rectificationKind` `I`
 (both kinds; substitution `S` is not issued in v1), the cause and the rectified invoice. Audit `invoice.rectified`
 (ids, numbers, kind, cause; no amount), event `InvoiceRectified`.
 
 **Pro-forma** (FR-022). A draft of type `proforma` (its own series, default `P{YYYY}-{NUM:5}`), issued with the same
 units but never through the issue participant (no fiscal value, no VeriFactu record), outstanding 0, never in the
-amounts of `counts()`, never checked against its source. `convertToInvoice()` inserts an invoice draft (customer, lines
+amounts of `counts()`, never counted against its source (`sourceLedger()`, the over-invoicing check). `convertToInvoice()` inserts an invoice draft (customer, lines
 as typed, source, currency, rate, tax choices, `proforma_id`; default invoice series; priced under today's rules) and
 flushes it, then locks the pro-forma, re-checks it is still issued and moves it to `converted` with
 `converted_invoice_id` (a concurrent conversion waits on the lock and is refused, its insert rolled back).
@@ -299,12 +306,28 @@ against the draft's stored scenario answers 422 `INV_016` (`error.vies_changed`)
 the reverse charge on a failed answer: then it applies, `vies_overridden` is stored and `invoice.vies_overridden` audited
 (the status only; never the VAT number). A failed answer on a domestic draft keeps domestic VAT with the warning
 `vies_invalid` / `vies_unavailable`. Legal mentions per supply kind: `mention.intra_eu_goods`, `mention.reverse_charge`.
+The mentions cite Law 37/1992 for a Spanish issuer; any other issuer gets the Directive 2006/112/EC wording only
+(`mention.eu.*`, and the generic exemption mention for exempt lines). The VIES port receives the VIES member-state
+code (`EL` for Greece).
 
 **Withholding and recargo** (FR-024). The IRPF withholding is offered for a Spanish issuer and a Spanish business
-customer: the draft's `withholding_rate_e4` (typed in percent) or else the issuer's default withholding, on the lines
-marked `subjectToWithholding`. The recargo de equivalencia applies to the domestic standard-rate lines when the draft's
-choice (`recargo_override`) or else the customer snapshot's flag says so, at the catalogue's recargo rate for the line's
-VAT rate (bundled ES: 5.2 / 1.4 / 0.5 %). Both are frozen in the lines, groups and totals at the issue.
+customer: the draft's own choice (`withholding_choice_e4`, typed in percent; kept even while withholding is not
+offered) or else the issuer's default withholding, on the lines marked `subjectToWithholding`; the rate the pricing
+applied is `withholding_rate_e4` (null when none). The recargo de equivalencia applies to the domestic standard-rate
+lines when the draft's choice (`recargo_override`; a "yes" counts for a business customer only) or else the customer
+snapshot's flag says so, at the catalogue's recargo rate for the line's VAT rate (bundled ES: 5.2 / 1.4 / 0.5 %). The
+issue freezes both in the lines (each line's applied category, rate, recargo rate and exemption), the groups and the
+totals. `IssuedInvoiceRecord::$totalMinor` is the amount payable after the withholding; `grossMinor()` (bases + VAT +
+recargo) is the VeriFactu `ImporteTotal`; `surchargeMinor` and `withholdingMinor` carry both amounts. For a non-euro
+invoice with EUR counter-values, `totalEurMinor` is the EUR payable and `grossEurMinor` the EUR gross (EUR net + VAT +
+recargo); `withholdingEurMinor()` is their difference. The recargo choice needs a business customer: without a
+customer no recargo applies (the price and the page agree). A pro-forma's lines are never frozen (no fiscal value):
+they stay as typed, its page and PDF apply its scenario when shown, and `convertToInvoice()` copies the typed tax so
+the invoice draft re-applies its own scenario (a VIES answer or customer that changed since the pro-forma).
+
+**Payments and counts.** A rectifying invoice, a pro-forma and a voided invoice are never in a payment bucket of
+`counts()` nor matched by the list's payment filter (a rectifying invoice is settled through its original, a pro-forma
+has nothing to collect, a voided invoice is annulled).
 
 ## 10. Concurrency
 
@@ -341,10 +364,11 @@ api 600 / minute.
 2. **Persistence guard** (on the kit's entity manager only): an `onFlush` listener refuses any change of a fiscal column
    of an invoice that was issued before the flush, and any insert / update / delete of `invoice_line` or
    `invoice_tax_group` rows of such an invoice (a draft's issue flush may insert its groups); `invoice_document` is
-   insert-only. Block B lets an issued invoice change only by the lifecycle moves `issued → rectified_partially`,
-   `issued | rectified_partially → voided`, `rectified_partially → rectified_partially` (with `rectified_total_minor`
-   and `outstanding_minor`) and, on a pro-forma, `issued → converted` (with `converted_invoice_id`) and
-   `issued → withdrawn`; every other lifecycle change of an issued invoice is refused. The only two other exceptions: `Invoice::redactCustomer()` (the customer snapshot columns, allowed only in the
+   insert-only. Block B lets an issued document change only by the lifecycle moves of its type: an invoice
+   `issued → rectified_partially`, `issued | rectified_partially → voided` (with `rectified_total_minor`,
+   `outstanding_minor` and `payment_status`), a pro-forma `issued → converted` (with `converted_invoice_id`) and
+   `issued → withdrawn`, a rectifying invoice none; every other lifecycle change of an issued document is refused (the
+   guard keys the moves by `document_type`). The only two other exceptions: `Invoice::redactCustomer()` (the customer snapshot columns, allowed only in the
    flush that sets `redacted_at`) and `Invoice::markDocumentRemoved()` (stored → removed, the stored row deleted in the
    same flush); both belong to the retention redaction of a later release.
 3. **PDF**: every download re-hashes the stored bytes; a mismatch answers 500, logs critically, audits
@@ -370,8 +394,10 @@ answer, §9b) keeps each line's category and catalogue rate; exempt lines need a
 line at 0 %: goods exempt `E2`, services not subject `N2`, with the legal mention. Lines with a standard category must
 use a rate of the issuer country's catalogue when it has one. An amount discount larger than the line's gross is
 refused. **Intra-EU B2B** (block B, a valid VIES answer or a confirmed failed one): every line reverse charge at 0 %,
-goods `E5`, services `N2`, with the mention per supply kind. Recargo and withholding: §9b. Lines are stored as typed;
-the scenario's rules are applied when priced, on the PDF and on the issued page.
+goods `E5`, services `N2`, with the mention per supply kind. Recargo and withholding: §9b. A draft's lines are stored
+as typed (the scenario's rules are applied when priced and on the draft preview); the issue freezes the applied tax
+onto them (an invoice or a rectifying invoice; a pro-forma stays typed), and the issued page and PDF read the frozen
+lines.
 
 **Exchange rate source**: a rate from the host's exchange-rate port is stored as `ecb`; a rate given on the draft (form,
 API) is always stored as `manual`, whatever source the caller claims; both are audited (`invoice.rate.set`, source

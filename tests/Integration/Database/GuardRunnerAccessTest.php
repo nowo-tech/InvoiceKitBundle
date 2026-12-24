@@ -8,9 +8,12 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use LogicException;
+use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
+use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
 use Nowo\InvoiceKitBundle\Application\InvoiceAccess;
 use Nowo\InvoiceKitBundle\Application\Port\DuplicateRowException;
 use Nowo\InvoiceKitBundle\Application\Port\TransactionRunnerInterface;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\SupplyKind;
@@ -57,6 +60,16 @@ final class GuardRunnerAccessTest extends InvoiceTestCase
         $invoice = $this->load($id);
         $invoice->changeInternalNotes('allowed', $now);
         $em->flush();
+
+        // The lifecycle moves are keyed by document type: an invoice is never `converted`, a pro-forma never `voided`.
+        $invoice = $this->load($id);
+        (new ReflectionProperty(Invoice::class, 'lifecycle'))->setValue($invoice, 'converted');
+        $this->refused($em);
+        $proforma = $this->drafts()->createBlank(new DraftInput(customer: self::customer(), lines: [new DraftLineInput('Estimate', 10_000, 100, 210_000)], type: DocumentType::Proforma));
+        $this->issue($proforma);
+        $invoice = $this->load($proforma);
+        (new ReflectionProperty(Invoice::class, 'lifecycle'))->setValue($invoice, 'voided');
+        $this->refused($em);
 
         $em->clear();
         $line = $em->getRepository(InvoiceLine::class)->findOneBy(['invoiceId' => $id]);

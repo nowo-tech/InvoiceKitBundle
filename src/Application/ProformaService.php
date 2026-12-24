@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Application;
 
+use Nowo\InvoiceKitBundle\Application\Access\InvoiceCallerInterface;
 use Nowo\InvoiceKitBundle\Application\Support\Effects;
 use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
 use Nowo\InvoiceKitBundle\Application\Support\Pricing;
@@ -44,6 +45,14 @@ final readonly class ProformaService implements ProformaServiceInterface
     }
 
     /**
+     * A copy bound to another caller for one call (the API and MCP operations).
+     */
+    public function as(InvoiceCallerInterface $caller): self
+    {
+        return new self($this->kit->as($caller), $this->series, $this->issuers, $this->rates);
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function convertToInvoice(InvoiceId $proforma): InvoiceView
@@ -66,7 +75,7 @@ final readonly class ProformaService implements ProformaServiceInterface
             $invoice->changeCustomer($source->getCustomerRef(), $source->getCustomer(), $context->now);
             $invoice->changeHeader($source->getCurrency(), $source->getCurrencyExponent(), $source->getLocale(), $source->getOperationDate(), $context->today()->plusDays($issuer->paymentTermsDays ?? 30), $source->getPaymentTerms(), $source->getCustomerNotes(), $context->now);
             $invoice->changeRate($source->getRate(), $context->now);
-            $invoice->changeTaxChoices($source->getWithholdingRateE4(), $source->getRecargoOverride(), $context->now);
+            $invoice->changeTaxChoices($source->getWithholdingChoiceE4(), $source->getRecargoOverride(), $context->now);
             $invoice->recordVies($source->getVies(), false, $context->now);
             $invoice->linkProforma($source->getId(), $context->now);
             $this->kit->store->add($invoice); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
@@ -76,7 +85,7 @@ final readonly class ProformaService implements ProformaServiceInterface
             }
             [$scenario, , $totals] = Pricing::price($issuer?->country(), $source->getCustomer()?->address, $inputs, $source->getCurrency(), $source->getCurrencyExponent(), $source->getRate(), TaxOptions::of($invoice, $issuer, $catalogue));
             foreach ($lines as $n => $line) {
-                $this->kit->store->add(new InvoiceLine($this->kit->ids->next(), $context->tenant->value, $id, $n, $line->getDescription(), $line->getQuantityE4(), $line->getUnitPriceMinor(), $totals->lineBases[$n], $line->getTaxCategory(), $line->getTaxRateE4(), $line->getSupplyKind(), $line->getDiscountPercentE4(), $line->getDiscountMinor(), $line->getExemptionCode(), $line->getExemptionReason(), $line->getSurchargeRateE4(), $line->isSubjectToWithholding(), $line->getProductRef(), $line->getSku(), $line->getSourceLineRef())); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
+                $this->kit->store->add(new InvoiceLine($this->kit->ids->next(), $context->tenant->value, $id, $n, $line->getDescription(), $line->getQuantityE4(), $line->getUnitPriceMinor(), $totals->lineBases[$n], $line->getTaxCategory(), $line->getTaxRateE4(), $line->getSupplyKind(), $line->getDiscountPercentE4(), $line->getDiscountMinor(), $line->getExemptionCode(), $line->getExemptionReason(), 0, $line->isSubjectToWithholding(), $line->getProductRef(), $line->getSku(), $line->getSourceLineRef())); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             }
             $invoice->retotal($scenario, $totals, $context->now);
             // The insert first, then the pro-forma's lock and its re-check (a concurrent conversion waits here).

@@ -75,6 +75,7 @@ error:
   rate_currency: Der Kurs gilt für eine andere Währung.
   recipients: Geben Sie 1 bis 10 gültige E-Mail-Adressen an.
   rectification_limit: Die Korrekturrechnungen würden den Betrag der ursprünglichen Rechnung übersteigen (oder sie ist bereits vollständig korrigiert).
+  rectification_full_partial: "Eine vollständige Korrektur ist nur für eine nie korrigierte Rechnung möglich; korrigieren Sie den Rest per Differenz."
   rectifying_fixed: Eine Korrekturrechnung behält Kunde, Währung, Kurs und Steuerangaben der ursprünglichen Rechnung.
   rectifying_full_lines: Eine vollständige Korrekturrechnung behält die Positionen der ursprünglichen Rechnung.
   reference: Eine Referenz ist eine Textzeile.
@@ -233,6 +234,11 @@ mail:
     {issuer}'
   subject: Rechnung {number} von {issuer}
 mention:
+  eu:
+    exempt: "Umsatzsteuerfreier Umsatz."
+    export_goods: "Steuerfreie Ausfuhr von Waren (Artikel 146 der Richtlinie 2006/112/EG)."
+    export_services: "Leistungen, die nach dem Leistungsort nicht der Umsatzsteuer des Mitgliedstaats des Ausstellers unterliegen (Richtlinie 2006/112/EG)."
+    intra_eu_goods: "Steuerfreie innergemeinschaftliche Lieferung von Gegenständen (Artikel 138 der Richtlinie 2006/112/EG)."
   exempt:
     E1: Umsatzsteuerfreier Umsatz nach Artikel 20 des Gesetzes 37/1992.
     E2: Umsatzsteuerfreie Ausfuhr nach Artikel 21 des Gesetzes 37/1992.

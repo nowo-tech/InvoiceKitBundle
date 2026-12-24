@@ -32,7 +32,7 @@ ALTER TABLE nowo_invoice
   ADD converted_invoice_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL,
   ADD vies_status VARCHAR(12) DEFAULT NULL, ADD vies_consultation_id VARCHAR(64) DEFAULT NULL,
   ADD vies_checked_at DATETIME(6) DEFAULT NULL, ADD vies_overridden TINYINT(1) DEFAULT 0 NOT NULL,
-  ADD recargo_override TINYINT(1) DEFAULT NULL;
+  ADD recargo_override TINYINT(1) DEFAULT NULL, ADD withholding_choice_e4 INT DEFAULT NULL;
 CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_invoice_id);
 -- MariaDB 11.4: the same with COLLATE utf8mb4_nopad_bin
 -- PostgreSQL 16
@@ -42,7 +42,8 @@ ALTER TABLE nowo_invoice
   ADD rectification_cause VARCHAR(2) DEFAULT NULL, ADD proforma_id VARCHAR(36) DEFAULT NULL,
   ADD converted_invoice_id VARCHAR(36) DEFAULT NULL, ADD vies_status VARCHAR(12) DEFAULT NULL,
   ADD vies_consultation_id VARCHAR(64) DEFAULT NULL, ADD vies_checked_at TIMESTAMP(6) WITHOUT TIME ZONE DEFAULT NULL,
-  ADD vies_overridden BOOLEAN DEFAULT false NOT NULL, ADD recargo_override BOOLEAN DEFAULT NULL;
+  ADD vies_overridden BOOLEAN DEFAULT false NOT NULL, ADD recargo_override BOOLEAN DEFAULT NULL,
+  ADD withholding_choice_e4 INT DEFAULT NULL;
 CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_invoice_id);
 -- SQLite
 ALTER TABLE nowo_invoice ADD COLUMN rectifies_invoice_id VARCHAR(36) DEFAULT NULL;
@@ -57,6 +58,7 @@ ALTER TABLE nowo_invoice ADD COLUMN vies_consultation_id VARCHAR(64) DEFAULT NUL
 ALTER TABLE nowo_invoice ADD COLUMN vies_checked_at DATETIME DEFAULT NULL;
 ALTER TABLE nowo_invoice ADD COLUMN vies_overridden BOOLEAN DEFAULT 0 NOT NULL;
 ALTER TABLE nowo_invoice ADD COLUMN recargo_override BOOLEAN DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN withholding_choice_e4 INTEGER DEFAULT NULL;
 CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_invoice_id);
 ```
 
@@ -66,25 +68,44 @@ CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_in
    the issue (`IssueOptions::$confirmViesFailure`, the issue form's checkbox), which is audited
    `invoice.vies_overridden`. A draft saved with a valid answer that is no longer valid at the issue (or the other way
    round) answers 422 `INV_016`: review and confirm.
-3. **Issue participant (block C).** `IssuedInvoiceRecord` has three new trailing properties: `rectificationKind`
-   (`I` for both kinds; `S` is not issued in v1), `rectificationCause` (`R1` – `R4`) and `rectifiedInvoices` (the
-   rectified invoice's number and issue date). A pro-forma never reaches the participant. A host that refused rectifying
+3. **Issue participant (block C).** `IssuedInvoiceRecord` has new trailing properties: `rectificationKind`
+   (`I` for both kinds; `S` is not issued in v1), `rectificationCause` (`R1` – `R4`), `rectifiedInvoices` (the
+   rectified invoice's number and issue date), `surchargeMinor` (Σ recargo de equivalencia), `withholdingMinor` (the
+   IRPF withholding) and `withholdingRateE4`. **`totalMinor` is the amount payable, after the withholding**
+   (bases + VAT + recargo − withholding); the VeriFactu `ImporteTotal` is `grossMinor()` (bases + VAT + recargo, the
+   withholding not deducted). A participant that mapped `totalMinor` to `ImporteTotal` must switch to `grossMinor()`
+   (they only differ when a withholding applies, which 0.3.x could not reach from the UI). For a non-euro invoice
+   `grossEurMinor` is the EUR gross and `withholdingEurMinor()` the EUR withholding. A pro-forma never reaches the participant. A host that refused rectifying
    invoices while VeriFactu was on (D-20261201-13 C7) can now chain them as R1 – R4 records with these fields and lift
    that refusal.
 4. **New services and routes.** `RectificationServiceInterface` and `ProformaServiceInterface`; with `ui.enabled` the
    routes `nowo_invoice_kit_rectify`, `nowo_invoice_kit_convert`, `nowo_invoice_kit_withdraw` and
    `nowo_invoice_kit_new?type=proforma` are added to the `nowo_invoice_kit_ui` loader (nothing to mount). Give them the
    same access rules as the other invoice pages (`issue` + `amounts_view`).
-5. **Behaviour changes.** Draft lines are stored as typed (the scenario's rules are applied when priced, on the PDF and
-   on the issued page): an invoice draft's lines keep their typed rate when its customer changes. `invoice.draft.created`
-   and `invoice.issued` carry `type`. `CustomerInvoiceSummary` (`counts()`) counts pro-formas by lifecycle only (never in
-   the payments or the amounts). The outstanding amount of an issued rectifying invoice or pro-forma is 0; the original
-   carries the rectified amount (`outstanding = total − rectified − paid`). A host override of
+5. **Behaviour changes.** Draft lines are stored as typed (the scenario's rules are applied when priced and on the draft
+   preview): an invoice draft's lines keep their typed rate when its customer changes. The issue freezes the applied
+   category, rate, recargo rate and exemption onto the issued lines of an invoice or a rectifying invoice (as 0.3.x
+   stored them), so an issued invoice never changes with a later version of the rules; a pro-forma's lines stay typed,
+   and its conversion re-applies the invoice's scenario. **Drafts saved before 0.4.0** hold the applied tax, not the typed one: a
+   draft of an export or intra-EU customer holds, for example, `E2` / `E5` / `N2` lines; if its customer becomes a
+   domestic one the lines keep that exemption without a reason. Re-check (re-type the rate of) such drafts before
+   issuing them. `invoice.draft.created`
+   and `invoice.issued` carry `type`. `CustomerInvoiceSummary` (`counts()`) counts pro-formas and rectifying invoices by lifecycle only
+   (never in the payment buckets; a rectifying invoice's total is in the amounts, a pro-forma's never), and the
+   list's payment filter matches invoices only (never a voided one). The outstanding amount of an issued rectifying invoice or pro-forma is
+   0; the original carries the rectified amount (`outstanding = total − rectified − paid`). Its payment status stays
+   `unpaid` while nothing was paid (block D moves it to `paid` / `refundable` from the payments); a voided invoice
+   is in no payment bucket or filter. Against a source (`sourceLedger()`, the over-invoicing check) an invoice counts its total less its
+   rectifications (a voided one 0); pro-formas never count. The draft's withholding choice is stored apart from the
+   applied rate (`withholding_choice_e4`). A recargo choice of "yes" counts for business customers only (none without a customer). A host override of
    `pdf/invoice.html.twig` or `invoice/show.html.twig` should add the block B parts (see the templates: the pro-forma
    legend, the rectified invoice, the recargo column, the withholding rate).
 6. **Constructors.** `IssueOptions`, `DraftInput`, `DraftLineInput`, `IssuedInvoiceRecord`, `InvoiceDetail`,
-   `InvoiceDocument`, `InvoiceDocumentGroup`, `InvoiceLineView` and the services gained trailing optional parameters
-   (named arguments keep working). `TaxRuleResolver::scenario()` takes a third `$reverseCharge` argument (default false).
+   `InvoiceDocument`, `InvoiceDocumentGroup`, `InvoiceLineView` and the application services gained trailing optional
+   parameters (named arguments keep working). **One positional break:** `InvoiceController` (final, wired by the
+   bundle) takes two new required arguments, `RectificationServiceInterface $rectification` and
+   `ProformaServiceInterface $proformas`, inserted after `$clock` and before `$defaultCurrency` / `$defaultLocale`; only
+   a host that builds the controller by hand must pass them. `TaxRuleResolver::scenario()` takes a third `$reverseCharge` argument (default false).
 7. **Not in the API yet.** The `invoicing/v1` operations do not rectify, convert, withdraw nor confirm a VIES failure;
    an API draft is an invoice. The API answers the new 422 codes (`INV_014`, `INV_015`, `INV_016`) where they apply.
 
