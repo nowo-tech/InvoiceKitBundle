@@ -2,11 +2,17 @@
   The PDF of an invoice (contract §13), rendered by the document renderer (ReportKit's closed Dompdf runner by default):
   CSS 2.1 tables, inline styles, no remote resource, no script, images only as data: URIs. Every text is printed escaped.
   Variables: document (InvoiceDocument), brand (InvoiceBrand), draft (bool: DRAFT watermark, no number).
+  Block B: the heading per type (invoice, rectifying invoice, pro-forma); a pro-forma carries the "no fiscal value"
+  legend; a rectifying invoice the rectified invoice's number and date, its kind and cause; the recargo de equivalencia
+  column when a group has one; the withholding line with its rate; the scenario's legal mentions (reverse charge,
+  intra-EU supply of goods, export).
 #}
 {%- set _d = 'NowoInvoiceKitBundle' -%}
 {%- set locale = document.locale -%}
 {%- set issuer = document.issuer -%}
 {%- set customer = document.customer -%}
+{%- set type = document.type.value -%}
+{%- set has_re = document.groups|filter(g => g.surchargeRate is not null)|length > 0 -%}
 <!DOCTYPE html>
 <html lang="{{ locale }}">
 <head>
@@ -36,7 +42,7 @@
 <body>
 {% if draft %}<div class="watermark">{{ 'pdf.draft'|trans({}, _d, locale) }}</div>{% endif %}
 <table class="masthead"><tr>
-    <td>{% if brand.logoDataUri %}<img src="{{ brand.logoDataUri }}" alt="">{% endif %}<h1>{{ 'pdf.heading'|trans({}, _d, locale) }} {{ document.number ?? '—' }}</h1>
+    <td>{% if brand.logoDataUri %}<img src="{{ brand.logoDataUri }}" alt="">{% endif %}<h1>{{ ('pdf.heading' ~ (type == 'invoice' ? '' : '_' ~ type))|trans({}, _d, locale) }} {{ document.number ?? '—' }}</h1>
         <div class="label">{{ document.seriesLabel }}</div></td>
     <td class="right">
         <div><span class="label">{{ 'pdf.issue_date'|trans({}, _d, locale) }}</span> {{ document.issueDate ?? '—' }}</div>
@@ -45,6 +51,12 @@
     </td>
 </tr></table>
 <div class="rule"></div>
+{% if type == 'proforma' %}<div class="notes" style="margin: 0 0 4mm; font-weight: bold">{{ 'pdf.proforma_legend'|trans({}, _d, locale) }}</div>{% endif %}
+{% if document.rectifiedNumber %}<div class="notes" style="margin: 0 0 4mm">
+    <span class="label">{{ 'pdf.rectifies'|trans({}, _d, locale) }}</span> {{ document.rectifiedNumber }} ({{ document.rectifiedIssueDate }})
+    {% if document.rectificationKind %}· {{ ('rectification_kind.' ~ document.rectificationKind)|trans({}, _d, locale) }}{% endif %}
+    {% if document.rectificationCause %}<br><span class="label">{{ 'pdf.rectification_cause'|trans({}, _d, locale) }}</span> {{ ('rectification_cause.' ~ document.rectificationCause)|trans({}, _d, locale) }}{% endif %}
+</div>{% endif %}
 <table class="parties"><tr>
     <td>
         <div class="label">{{ 'pdf.issuer'|trans({}, _d, locale) }}</div>
@@ -89,6 +101,7 @@
         <th>{{ 'pdf.tax_group'|trans({}, _d, locale) }}</th>
         <th class="num">{{ 'pdf.base'|trans({}, _d, locale) }}</th>
         <th class="num">{{ 'pdf.tax'|trans({}, _d, locale) }}</th>
+        {% if has_re %}<th class="num">{{ 'pdf.surcharge_rate'|trans({}, _d, locale) }}</th><th class="num">{{ 'pdf.surcharge'|trans({}, _d, locale) }}</th>{% endif %}
         {% if document.taxEur %}<th class="num">{{ 'pdf.tax_eur'|trans({}, _d, locale) }}</th>{% endif %}
     </tr></thead>
     <tbody>
@@ -97,6 +110,7 @@
             <td>{% if group.exemptionCode %}{{ group.exemptionCode }}{% elseif group.taxCategory == 'not_subject' %}N2{% else %}{{ group.taxRate }} %{% endif %}</td>
             <td class="num">{{ group.base }}</td>
             <td class="num">{{ group.tax }}</td>
+            {% if has_re %}<td class="num">{{ group.surchargeRate is not null ? group.surchargeRate ~ ' %' : '' }}</td><td class="num">{{ group.surchargeRate is not null ? group.surcharge : '' }}</td>{% endif %}
             {% if document.taxEur %}<td class="num">{{ group.taxEur ?? '' }}</td>{% endif %}
         </tr>
     {% endfor %}
@@ -105,7 +119,8 @@
 <table class="totals">
     <tr><th>{{ 'pdf.net'|trans({}, _d, locale) }}</th><td class="num">{{ document.net }} {{ document.currency }}</td></tr>
     <tr><th>{{ 'pdf.tax'|trans({}, _d, locale) }}</th><td class="num">{{ document.tax }} {{ document.currency }}</td></tr>
-    {% if document.withholding %}<tr><th>{{ 'pdf.withholding'|trans({}, _d, locale) }}</th><td class="num">−{{ document.withholding }} {{ document.currency }}</td></tr>{% endif %}
+    {% if has_re %}<tr><th>{{ 'pdf.surcharge'|trans({}, _d, locale) }}</th><td class="num">{{ document.surcharge }} {{ document.currency }}</td></tr>{% endif %}
+    {% if document.withholding %}<tr><th>{{ 'pdf.withholding'|trans({}, _d, locale) }}{% if document.withholdingRate %} ({{ document.withholdingRate }} %){% endif %}</th><td class="num">−{{ document.withholding }} {{ document.currency }}</td></tr>{% endif %}
     <tr class="grand"><th>{{ 'pdf.total'|trans({}, _d, locale) }}</th><td class="num">{{ document.total }} {{ document.currency }}</td></tr>
     {% if document.ratePerEur %}<tr><th>{{ 'pdf.rate'|trans({}, _d, locale) }}</th><td class="num">{{ document.ratePerEur }} {{ document.currency }} / EUR</td></tr>
     <tr><th>{{ 'pdf.tax_eur'|trans({}, _d, locale) }}</th><td class="num">{{ document.taxEur }} EUR</td></tr>{% endif %}

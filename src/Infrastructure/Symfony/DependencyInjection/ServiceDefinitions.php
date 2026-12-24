@@ -27,6 +27,10 @@ use Nowo\InvoiceKitBundle\Application\Port\InvoiceRateLimiterInterface;
 use Nowo\InvoiceKitBundle\Application\Port\InvoiceStoreInterface;
 use Nowo\InvoiceKitBundle\Application\Port\InvoiceTextsInterface;
 use Nowo\InvoiceKitBundle\Application\Port\TransactionRunnerInterface;
+use Nowo\InvoiceKitBundle\Application\ProformaService;
+use Nowo\InvoiceKitBundle\Application\ProformaServiceInterface;
+use Nowo\InvoiceKitBundle\Application\RectificationService;
+use Nowo\InvoiceKitBundle\Application\RectificationServiceInterface;
 use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
 use Nowo\InvoiceKitBundle\Application\Support\SeriesCatalogue;
 use Nowo\InvoiceKitBundle\Bridge\ReportKit\ReportKitInvoiceRenderer;
@@ -44,6 +48,7 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxIdValidatorInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxRateCatalogueInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTenantResolverInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceViesCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Tax\BuiltInTaxIdValidator;
 use Nowo\InvoiceKitBundle\Domain\Tax\BundledTaxRateCatalogue;
 use Nowo\InvoiceKitBundle\Infrastructure\Crypto\SodiumSecretBox;
@@ -61,6 +66,7 @@ use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\KitIssuerProvider;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\LoggerAuditSink;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\NeutralBrandProvider;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\NullActorDirectory;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\NullViesChecker;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\RoleAccessChecker;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\SecurityActorResolver;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\SingleTenantResolver;
@@ -98,7 +104,7 @@ final class ServiceDefinitions
      */
     public static function register(ContainerConfigurator $container, array $config): void
     {
-        /** @var array{feature: array{default_enabled: bool}, tenant_resolver: ?string, feature_gate: ?string, actor_directory: ?string, audit_sink: ?string, issue_participant: ?string, doctrine: array{entity_manager: ?string, table_prefix: string}, issuer: array{storage: string, provider: ?string}, series: array{provider: ?string, defaults: array<string, string>, labels: array<string, string>}, customers: array{provider: ?string}, money: array{default_currency: string, max_lines: int}, tax: array{rate_catalogue: ?string, tax_id_validator: ?string, exchange_rates: ?string}, documents: array{renderer: ?string, report_kit: bool, store: ?string, default_locale: string, stale_pending_seconds: int}, brand: array{provider: ?string}, mail: array{sender: ?string, symfony_mailer: array{enabled: bool, from: ?string}}, secrets: array{box: ?string, keys: array<string, string>, doctrine_encrypt: array{profile: ?string, key_id: string}}, rate_limits: array<string, array{limit: int, interval: string, limiter: ?string}>, retention: array{default_years: int, min_years: int}, ui: array{enabled: bool, settings_page: bool, layout: ?string}, api: array{enabled: bool, prefix: string, http: array{enabled: bool, authenticator: ?string}, mcp: array{allow_fiscal: bool}, idempotency_hours: int}, security: array{access_roles: list<string>, issue_roles: list<string>, manage_roles: list<string>, amounts_roles: list<string>, actor_resolver: ?string, access_checker: ?string, allow_unauthenticated: bool, deny_status: int}, conflict_response: array{retry_after: int}} $c */
+        /** @var array{feature: array{default_enabled: bool}, tenant_resolver: ?string, feature_gate: ?string, actor_directory: ?string, audit_sink: ?string, issue_participant: ?string, doctrine: array{entity_manager: ?string, table_prefix: string}, issuer: array{storage: string, provider: ?string}, series: array{provider: ?string, defaults: array<string, string>, labels: array<string, string>}, customers: array{provider: ?string}, money: array{default_currency: string, max_lines: int}, tax: array{rate_catalogue: ?string, tax_id_validator: ?string, exchange_rates: ?string, vies_checker: ?string}, documents: array{renderer: ?string, report_kit: bool, store: ?string, default_locale: string, stale_pending_seconds: int}, brand: array{provider: ?string}, mail: array{sender: ?string, symfony_mailer: array{enabled: bool, from: ?string}}, secrets: array{box: ?string, keys: array<string, string>, doctrine_encrypt: array{profile: ?string, key_id: string}}, rate_limits: array<string, array{limit: int, interval: string, limiter: ?string}>, retention: array{default_years: int, min_years: int}, ui: array{enabled: bool, settings_page: bool, layout: ?string}, api: array{enabled: bool, prefix: string, http: array{enabled: bool, authenticator: ?string}, mcp: array{allow_fiscal: bool}, idempotency_hours: int}, security: array{access_roles: list<string>, issue_roles: list<string>, manage_roles: list<string>, amounts_roles: list<string>, actor_resolver: ?string, access_checker: ?string, allow_unauthenticated: bool, deny_status: int}, conflict_response: array{retry_after: int}} $c */
         $c = $config;
         $s = $container->services();
         $p = NowoInvoiceKitBundle::ALIAS . '.';
@@ -127,6 +133,7 @@ final class ServiceDefinitions
         $s->set(ConfiguredSeriesProvider::class)->args([$c['series']['defaults'], $c['series']['labels']]);
         $s->set(NeutralBrandProvider::class);
         $s->set(NullActorDirectory::class);
+        $s->set(NullViesChecker::class)->args([service('clock')]);
         $s->set(LoggerAuditSink::class)->args([service('logger')->nullOnInvalid()]);
         $s->set(BuiltInTaxIdValidator::class);
         $s->set(BundledTaxRateCatalogue::class);
@@ -158,6 +165,7 @@ final class ServiceDefinitions
             InvoiceAuditSinkInterface::class        => $ref($c['audit_sink'], LoggerAuditSink::class),
             InvoiceTaxIdValidatorInterface::class   => $ref($c['tax']['tax_id_validator'], BuiltInTaxIdValidator::class),
             InvoiceTaxRateCatalogueInterface::class => $ref($c['tax']['rate_catalogue'], BundledTaxRateCatalogue::class),
+            InvoiceViesCheckerInterface::class      => $ref($c['tax']['vies_checker'], NullViesChecker::class),
             InvoiceSecretBoxInterface::class        => $ref($c['secrets']['box'], SodiumSecretBox::class),
             InvoiceIssuerProviderInterface::class   => $ref($c['issuer']['storage'] === 'provider' ? $c['issuer']['provider'] : null, KitIssuerProvider::class),
             InvoiceDocumentStoreInterface::class    => $ref($c['documents']['store'], DatabaseDocumentStore::class),
@@ -186,10 +194,12 @@ final class ServiceDefinitions
         $s->set(KitSupport::class)->args([service(InvoiceAccess::class), service(InvoiceStoreInterface::class), service(TransactionRunnerInterface::class), service(IdGeneratorInterface::class), service(InvoiceAuditSinkInterface::class), service('event_dispatcher')->nullOnInvalid(), service(InvoiceRateLimiterInterface::class)]);
         $s->set(SeriesCatalogue::class)->args([service(InvoiceSeriesProviderInterface::class), $c['series']['defaults'], $c['series']['labels']]);
         $s->set(DocumentService::class)->args([service(InvoiceStoreInterface::class), service(TransactionRunnerInterface::class), service(InvoiceDocumentStoreInterface::class), service(InvoiceBrandProviderInterface::class), service(InvoiceSecretBoxInterface::class), service(InvoiceAuditSinkInterface::class), service('clock'), $renderer, service('event_dispatcher')->nullOnInvalid(), service('logger')->nullOnInvalid()])->public();
-        $s->set(InvoiceDraftService::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceIssuerProviderInterface::class), service(InvoiceTaxRateCatalogueInterface::class), service(InvoiceTextsInterface::class), service(InvoiceBrandProviderInterface::class), $sources, $opt($c['customers']['provider']), $opt($c['tax']['exchange_rates']), $renderer, $c['money']['default_currency'], $c['documents']['default_locale'], $c['money']['max_lines']])->public();
-        $s->set(InvoiceIssuerService::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceIssuerProviderInterface::class), service(InvoiceTaxRateCatalogueInterface::class), service(InvoiceSecretBoxInterface::class), service(InvoiceTextsInterface::class), service(DocumentService::class), $sources, $opt($c['customers']['provider']), $opt($c['tax']['exchange_rates']), $opt($c['issue_participant'])])->public();
+        $s->set(InvoiceDraftService::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceIssuerProviderInterface::class), service(InvoiceTaxRateCatalogueInterface::class), service(InvoiceTextsInterface::class), service(InvoiceBrandProviderInterface::class), $sources, $opt($c['customers']['provider']), $opt($c['tax']['exchange_rates']), $renderer, $c['money']['default_currency'], $c['documents']['default_locale'], $c['money']['max_lines'], service(InvoiceViesCheckerInterface::class)])->public();
+        $s->set(InvoiceIssuerService::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceIssuerProviderInterface::class), service(InvoiceTaxRateCatalogueInterface::class), service(InvoiceSecretBoxInterface::class), service(InvoiceTextsInterface::class), service(DocumentService::class), $sources, $opt($c['customers']['provider']), $opt($c['tax']['exchange_rates']), $opt($c['issue_participant']), service(InvoiceViesCheckerInterface::class)])->public();
+        $s->set(RectificationService::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceIssuerProviderInterface::class), service(InvoiceTaxRateCatalogueInterface::class), $c['money']['max_lines']])->public();
+        $s->set(ProformaService::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceIssuerProviderInterface::class), service(InvoiceTaxRateCatalogueInterface::class)])->public();
         $s->set(DeliveryService::class)->args([service(KitSupport::class), service(InvoiceDocumentStoreInterface::class), service(InvoiceTextsInterface::class), $sender, $c['conflict_response']['retry_after']])->public();
-        $s->set(InvoiceReader::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceDocumentStoreInterface::class), service(InvoiceIssuerProviderInterface::class), $sources, service('logger')->nullOnInvalid()])->public();
+        $s->set(InvoiceReader::class)->args([service(KitSupport::class), service(SeriesCatalogue::class), service(InvoiceDocumentStoreInterface::class), service(InvoiceIssuerProviderInterface::class), $sources, service('logger')->nullOnInvalid(), service(InvoiceTaxRateCatalogueInterface::class)])->public();
         $s->set(InvoiceSettingsService::class)->args([service(KitSupport::class), service(InvoiceIssuerProviderInterface::class), service(InvoiceTaxIdValidatorInterface::class), service(InvoiceSecretBoxInterface::class), $c['issuer']['storage'] === 'kit', $c['retention']['default_years'], $c['retention']['min_years']])->public();
         $s->set(InvoicePersonalData::class)->args([service(InvoiceStoreInterface::class), service(TransactionRunnerInterface::class), service('clock')])->public();
         foreach ([
@@ -200,6 +210,8 @@ final class ServiceDefinitions
             InvoiceTotalsBySeriesInterface::class  => InvoiceReader::class,
             InvoiceSettingsServiceInterface::class => InvoiceSettingsService::class,
             InvoicePersonalDataInterface::class    => InvoicePersonalData::class,
+            RectificationServiceInterface::class   => RectificationService::class,
+            ProformaServiceInterface::class        => ProformaService::class,
         ] as $interface => $class) {
             $s->alias($interface, $class)->public();
         }

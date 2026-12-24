@@ -12,11 +12,16 @@ use Nowo\InvoiceKitBundle\Domain\Enum\InvoiceAction;
 use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Enum\PaymentStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxIdKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxScenario;
 use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\ViesStatus;
+use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvoiceLockedException;
 use Nowo\InvoiceKitBundle\Domain\Tax\InvoiceTotals;
+use Nowo\InvoiceKitBundle\Domain\Tax\Rounding;
 use Nowo\InvoiceKitBundle\Domain\Value\Currency;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
@@ -28,6 +33,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\Text;
+use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
 
 /**
  * The invoice aggregate root (table `<prefix>invoice`, contract §7 / §8 / §11). A draft is freely editable and
@@ -35,6 +41,12 @@ use Nowo\InvoiceKitBundle\Domain\Value\Text;
  * {@see InvoiceLockedException} on an issued invoice; only delivery, the stored document and internal notes change
  * afterwards (the persistence guard refuses anything else). Totals are always the calculator's, never the input's.
  * Plain PHP mapped in XML; the version is moved by the domain and compared under the row lock.
+ *
+ * Block B: a rectifying invoice keeps the original's id, number and issue date (snapshot), the kind and the cause; an
+ * issued invoice records each issued rectifying invoice ({@see self::recordRectification()}: the cumulative
+ * `rectified_total_minor`, the reduction of the original, is checked against its total and moves it to
+ * `rectified_partially` or `voided`); a pro-forma is converted ({@see self::markConverted()}) or withdrawn; the VIES
+ * answer, the withholding rate and the recargo choice of a draft are fiscal and frozen at the issue.
  */
 class Invoice
 {
@@ -164,6 +176,37 @@ class Invoice
 
     private ?string $customerRefId = null;
 
+    /** The original of a rectifying invoice (an id of this table; no foreign key). */
+    private ?string $rectifiesInvoiceId = null;
+
+    /** The original's number (snapshot when the rectifying draft was made). */
+    private ?string $rectifiedNumber = null;
+
+    /** The original's issue date (snapshot). */
+    private ?DateTimeImmutable $rectifiedIssueDate = null;
+
+    private ?string $rectificationKind = null;
+
+    private ?string $rectificationCause = null;
+
+    /** On an invoice draft made from a pro-forma: the pro-forma. */
+    private ?string $proformaId = null;
+
+    /** On a converted pro-forma: the invoice it became. */
+    private ?string $convertedInvoiceId = null;
+
+    private ?string $viesStatus = null;
+
+    private ?string $viesConsultationId = null;
+
+    private ?DateTimeImmutable $viesCheckedAt = null;
+
+    /** Reverse charge applied on a failed VIES answer, confirmed at the issue (audited `invoice.vies_overridden`). */
+    private bool $viesOverridden = false;
+
+    /** The draft's recargo de equivalencia choice (null: the customer snapshot's flag). */
+    private ?bool $recargoOverride = null;
+
     /**
      * A new draft.
      */
@@ -204,7 +247,7 @@ class Invoice
      */
     public function allows(InvoiceAction $action): bool
     {
-        return $this->getLifecycle()->allows($action);
+        return $this->getLifecycle()->allowsFor($this->getDocumentType(), $action);
     }
 
     /**
@@ -323,7 +366,128 @@ class Invoice
         $this->pdfStatus        = PdfStatus::Pending->value;
         $this->paymentStatus    = PaymentStatus::Unpaid->value;
         $this->paidMinor        = 0;
-        $this->outstandingMinor = $totals->totalMinor;
+        // Only an invoice is collected: a rectifying invoice moves its original's outstanding, a pro-forma has none.
+        $this->outstandingMinor = $this->getDocumentType() === DocumentType::Invoice ? $totals->totalMinor : 0;
+        $this->touch($now);
+    }
+
+    /**
+     * Makes this draft the rectifying invoice of an issued original (draft of type `rectifying` only): the original's
+     * id, number and issue date (snapshot), the kind, the cause and the original's tax scenario (a rectifying invoice
+     * keeps its original's tax treatment).
+     *
+     * @throws InvoiceLockedException not a rectifying draft
+     */
+    public function markRectifying(string $originalId, string $number, DateImmutable $issueDate, RectificationKind $kind, RectificationCause $cause, TaxScenario $scenario, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        if ($this->getDocumentType() !== DocumentType::Rectifying) {
+            throw new InvoiceLockedException();
+        }
+        $this->rectifiesInvoiceId = $originalId;
+        $this->rectifiedNumber    = $number;
+        $this->rectifiedIssueDate = $issueDate->toDateTime();
+        $this->rectificationKind  = $kind->value;
+        $this->rectificationCause = $cause->value;
+        $this->taxScenario        = $scenario->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Records an issued rectifying invoice of this invoice (block B, FR-021; the caller holds this row's lock): the
+     * reduction (`rectified_total_minor`, minus the rectifying total) must stay within the total in absolute value
+     * (`abs(Σ rectifying totals) ≤ total`, one currency); the outstanding follows (`total − rectified − paid`); the
+     * invoice becomes `voided` when the reduction reaches the total or the rectifying invoice is full, else
+     * `rectified_partially`. Answers the new lifecycle.
+     *
+     * @throws InvoiceLockedException not an issued or partially rectified invoice
+     * @throws InvalidInputException `INV_014` the limit would be exceeded
+     */
+    public function recordRectification(int $rectifyingTotalMinor, bool $full, DateTimeImmutable $now): Lifecycle
+    {
+        if (!$this->allows(InvoiceAction::Rectify)) {
+            throw new InvoiceLockedException();
+        }
+        $reduction = Rounding::add($this->rectifiedTotalMinor, -$rectifyingTotalMinor);
+        if (abs($reduction) > $this->totalMinor) {
+            throw InvalidInputException::field('lines', 'error.rectification_limit', InvalidInputException::RECTIFICATION_LIMIT);
+        }
+        $this->rectifiedTotalMinor = $reduction;
+        $this->outstandingMinor    = $this->totalMinor - $reduction - $this->paidMinor;
+        $this->lifecycle           = ($full || $reduction === $this->totalMinor ? Lifecycle::Voided : Lifecycle::RectifiedPartially)->value;
+        $this->touch($now);
+
+        return $this->getLifecycle();
+    }
+
+    /**
+     * Links an invoice draft to the pro-forma it was made from (draft only).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function linkProforma(string $proformaId, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->proformaId = $proformaId;
+        $this->touch($now);
+    }
+
+    /**
+     * Moves an issued pro-forma to `converted`, linked to the invoice draft made from it.
+     *
+     * @throws InvoiceLockedException not an issued pro-forma
+     */
+    public function markConverted(string $invoiceId, DateTimeImmutable $now): void
+    {
+        if (!$this->getLifecycle()->allowsFor($this->getDocumentType(), InvoiceAction::Convert)) {
+            throw new InvoiceLockedException();
+        }
+        $this->lifecycle          = Lifecycle::Converted->value;
+        $this->convertedInvoiceId = $invoiceId;
+        $this->touch($now);
+    }
+
+    /**
+     * Moves an issued pro-forma to `withdrawn`.
+     *
+     * @throws InvoiceLockedException not an issued pro-forma
+     */
+    public function withdraw(DateTimeImmutable $now): void
+    {
+        if (!$this->getLifecycle()->allowsFor($this->getDocumentType(), InvoiceAction::Withdraw)) {
+            throw new InvoiceLockedException();
+        }
+        $this->lifecycle = Lifecycle::Withdrawn->value;
+        $this->touch($now);
+    }
+
+    /**
+     * Stores the VIES answer of the draft's customer (null: no check applies) and whether the reverse charge is applied
+     * on a failed answer by an explicit confirmation (draft only; frozen at the issue).
+     *
+     * @throws InvoiceLockedException
+     */
+    public function recordVies(?ViesResult $result, bool $overridden, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->viesStatus         = $result?->status->value;
+        $this->viesConsultationId = $result?->consultationId;
+        $this->viesCheckedAt      = $result?->checkedAt;
+        $this->viesOverridden     = $result instanceof ViesResult && $overridden;
+        $this->touch($now);
+    }
+
+    /**
+     * Sets the draft's withholding rate (e4; null: the issuer's default) and recargo choice (null: the customer
+     * snapshot's flag). Draft only; the totals are recomputed by the caller.
+     *
+     * @throws InvoiceLockedException
+     */
+    public function changeTaxChoices(?int $withholdingRateE4, ?bool $recargo, DateTimeImmutable $now): void
+    {
+        $this->assertDraft();
+        $this->withholdingRateE4 = $withholdingRateE4;
+        $this->recargoOverride   = $recargo;
         $this->touch($now);
     }
 
@@ -811,10 +975,85 @@ class Invoice
         return $this->redactedAt;
     }
 
-    /** The cumulative total of issued rectifying invoices (block B; 0). */
+    /**
+     * The reduction by the issued rectifying invoices (block B): minus the sum of their totals (positive when they
+     * reduce this invoice); `abs()` never exceeds the total.
+     */
     public function getRectifiedTotalMinor(): int
     {
         return $this->rectifiedTotalMinor;
+    }
+
+    /** The original of a rectifying invoice. */
+    public function getRectifiesInvoiceId(): ?string
+    {
+        return $this->rectifiesInvoiceId;
+    }
+
+    /** The original's number (snapshot). */
+    public function getRectifiedNumber(): ?string
+    {
+        return $this->rectifiedNumber;
+    }
+
+    /** The original's issue date (snapshot). */
+    public function getRectifiedIssueDate(): ?DateImmutable
+    {
+        return $this->date($this->rectifiedIssueDate);
+    }
+
+    /** The kind of a rectifying invoice. */
+    public function getRectificationKind(): ?RectificationKind
+    {
+        return $this->rectificationKind === null ? null : RectificationKind::from($this->rectificationKind);
+    }
+
+    /** The cause of a rectifying invoice. */
+    public function getRectificationCause(): ?RectificationCause
+    {
+        return $this->rectificationCause === null ? null : RectificationCause::from($this->rectificationCause);
+    }
+
+    /** The pro-forma an invoice draft was made from. */
+    public function getProformaId(): ?string
+    {
+        return $this->proformaId;
+    }
+
+    /** The invoice a converted pro-forma became. */
+    public function getConvertedInvoiceId(): ?string
+    {
+        return $this->convertedInvoiceId;
+    }
+
+    /** The stored VIES answer (null: none applies). */
+    public function getVies(): ?ViesResult
+    {
+        return $this->viesStatus === null || !$this->viesCheckedAt instanceof DateTimeImmutable ? null : new ViesResult(ViesStatus::from($this->viesStatus), $this->viesConsultationId, $this->viesCheckedAt);
+    }
+
+    /** Whether the reverse charge was confirmed on a failed VIES answer. */
+    public function isViesOverridden(): bool
+    {
+        return $this->viesOverridden;
+    }
+
+    /** Whether the intra-EU B2B reverse charge applies: a valid VIES answer, or a failed one confirmed. */
+    public function appliesReverseCharge(): bool
+    {
+        return $this->viesStatus === ViesStatus::Valid->value || $this->viesOverridden;
+    }
+
+    /** The draft's recargo de equivalencia choice (null: the customer snapshot's flag). */
+    public function getRecargoOverride(): ?bool
+    {
+        return $this->recargoOverride;
+    }
+
+    /** Whether the recargo de equivalencia applies: the draft's choice, else the customer snapshot's flag. */
+    public function appliesRecargo(): bool
+    {
+        return $this->recargoOverride ?? $this->customerEquivalenceSurcharge;
     }
 
     /** The paid amount (block D; 0). */

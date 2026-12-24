@@ -113,6 +113,13 @@ interface InvoiceStoreInterface
     public function byCustomer(TenantRef $tenant, CustomerRef $customer): array;
 
     /**
+     * The rectifying invoices of an original (drafts included; at most 500, oldest first; no lock).
+     *
+     * @return list<Invoice>
+     */
+    public function rectifyingOf(TenantRef $tenant, string $originalId): array;
+
+    /**
      * The invoices made from a source (any lifecycle).
      *
      * @return list<Invoice>

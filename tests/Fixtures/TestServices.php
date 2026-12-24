@@ -27,7 +27,7 @@ final class TestServices
         'audit_sink'        => TestDoubles::class,
         'issue_participant' => TestDoubles::class,
         'customers'         => ['provider' => TestDoubles::class],
-        'tax'               => ['exchange_rates' => TestDoubles::class],
+        'tax'               => ['exchange_rates' => TestDoubles::class, 'vies_checker' => TestDoubles::class],
         'documents'         => ['renderer' => TestDoubles::class],
         'mail'              => ['sender' => TestDoubles::class],
         'security'          => ['actor_resolver' => TestActorResolver::class, 'access_checker' => TestDoubles::class],

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Domain\Enum;
 
 /**
- * Document types (contract §4). Block A drafts and issues invoices; rectifying invoices and pro-formas come with block B.
+ * Document types (contract §4): invoices, rectifying invoices (block B, from an issued invoice) and pro-formas (block B:
+ * no fiscal value, never through the issue participant, converted into an invoice or withdrawn).
  */
 enum DocumentType: string
 {

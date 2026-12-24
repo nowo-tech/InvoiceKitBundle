@@ -30,7 +30,13 @@ draft:
   payment_terms: Zahlungsbedingungen
   rate: Einheiten pro Euro
   rate_help: Nur für Rechnungen in einer anderen Währung als Euro.
+  recargo: Ausgleichszuschlag
+  recargo_customer: Laut Kunde
+  recargo_no: Wird nicht angewendet
+  recargo_yes: Wird angewendet
   series: Serie
+  withholding_rate: Einbehaltssatz (IRPF)
+  withholding_rate_help: 'Prozent; leer: der des Ausstellers. Gilt für die als einbehaltspflichtig markierten Positionen.'
 edit:
   intro: Zeilen ohne Beschreibung werden ignoriert.
   title: Entwurf bearbeiten
@@ -55,6 +61,7 @@ error:
   lines_required: Die Rechnung braucht mindestens eine Zeile.
   locale: Unbekannte Sprache.
   negative_total: Der Gesamtbetrag darf nicht negativ sein.
+  not_rectifiable: Eine Korrekturrechnung oder eine Proformarechnung kann nicht korrigiert werden.
   number_format_chars: Das Format enthält andere Zeichen als Buchstaben, Ziffern, / . _ -.
   number_format_counter: Das Format braucht genau ein {NUM}.
   number_format_month: '{MM} braucht {YYYY} oder {YY}.'
@@ -67,6 +74,9 @@ error:
   rate: Kein gültiger Wechselkurs.
   rate_currency: Der Kurs gilt für eine andere Währung.
   recipients: Geben Sie 1 bis 10 gültige E-Mail-Adressen an.
+  rectification_limit: Die Korrekturrechnungen würden den Betrag der ursprünglichen Rechnung übersteigen (oder sie ist bereits vollständig korrigiert).
+  rectifying_fixed: Eine Korrekturrechnung behält Kunde, Währung, Kurs und Steuerangaben der ursprünglichen Rechnung.
+  rectifying_full_lines: Eine vollständige Korrekturrechnung behält die Positionen der ursprünglichen Rechnung.
   reference: Eine Referenz ist eine Textzeile.
   retention_years: Die Aufbewahrung beträgt 4 bis 30 Jahre.
   sending_unavailable: Der Versand ist derzeit nicht verfügbar.
@@ -81,6 +91,8 @@ error:
   too_many_lines: Zu viele Zeilen.
   total_too_large: Die Beträge sind zu groß.
   unit_price: Der Einzelpreis liegt außerhalb des zulässigen Bereichs.
+  vies_changed: 'Die VIES-Antwort hat sich seit dem Speichern des Entwurfs geändert: Prüfen Sie die steuerliche Behandlung und bestätigen Sie.'
+  withholding_rate: Geben Sie den Einbehaltssatz in Prozent ein (0 – 100).
 exemption:
   E1: E1 · Art. 20 LIVA
   E2: E2 · Art. 21 LIVA (Ausfuhr)
@@ -89,18 +101,25 @@ exemption:
   E5: E5 · Art. 25 LIVA
   E6: E6 · sonstige
 flash:
+  converted: Rechnungsentwurf aus der Proforma angelegt.
   created: Entwurf angelegt.
   deleted: Entwurf gelöscht.
   invalid: Das Formular konnte nicht gespeichert werden.
   issued: Rechnung %number% ausgestellt.
   issued_pdf_pending: Rechnung %number% ausgestellt; das PDF wird in Kürze gespeichert.
+  rectifying_created: Korrekturentwurf angelegt.
   saved: Gespeichert.
   sent: Rechnung %number% an %count% Empfänger gesendet.
+  vies_invalid: 'Mit inländischer USt ausgestellt: Die USt-IdNr. ist in VIES nicht gültig.'
+  vies_unavailable: 'Mit inländischer USt ausgestellt: VIES war nicht erreichbar.'
+  withdrawn: Proforma zurückgezogen.
 form:
   cancel: Abbrechen
   save: Speichern
 issue:
   confirm_over_invoicing: Ich bestätige, mehr als das Ursprungsdokument zu berechnen
+  confirm_vies_failure: Reverse Charge anwenden, obwohl VIES die USt-IdNr. nicht bestätigt hat
+  confirm_vies_failure_help: Nur mit einem anderen Nachweis der USt-Registrierung des Kunden; die Bestätigung wird protokolliert.
   intro: 'Die Ausstellung vergibt die nächste Nummer der Serie und sperrt die Rechnung: Sie kann danach nicht mehr geändert oder gelöscht werden.'
   submit: Ausstellen
   title: Rechnung ausstellen
@@ -113,6 +132,8 @@ issuer:
     city: Ort
     country: Land (ISO-Code)
     default_notes: Standardhinweise
+    default_withholding: Standard-Einbehalt (IRPF)
+    default_withholding_help: 'Prozent, für spanische Geschäftskunden; leer: keiner.'
     email: E-Mail
     iban: IBAN
     legal_footer: Rechtlicher Fußtext
@@ -148,6 +169,7 @@ line:
   tax_category: Steuer
   tax_rate: MwSt. %
   unit_price: Einzelpreis
+  withholding: Einbehaltspflichtig
 list:
   col:
     customer: Kunde
@@ -181,6 +203,7 @@ list:
     type: Typ
   intro: Entwürfe und ausgestellte Rechnungen der Organisation.
   new: Neue Rechnung
+  new_proforma: Neue Proforma
   open: Öffnen
   sort:
     created_at: Erstellt
@@ -219,11 +242,15 @@ mention:
     E6: Umsatzsteuerfreier Umsatz.
   export_goods: Steuerfreie Ausfuhr von Waren (Artikel 21 des Gesetzes 37/1992).
   export_services: Nicht der spanischen Umsatzsteuer unterliegende Leistungen nach dem Leistungsort (Artikel 69 des Gesetzes 37/1992).
+  intra_eu_goods: Steuerfreie innergemeinschaftliche Lieferung von Gegenständen (Artikel 25 des Gesetzes 37/1992; Artikel 138 der Richtlinie 2006/112/EG).
+  reverse_charge: Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge, Artikel 196 der Richtlinie 2006/112/EG).
 new:
   from_source_intro: Positionen, Währung und Kunde werden in einen neuen Entwurf übernommen.
   from_source_submit: Entwurf anlegen
   from_source_title: Rechnung aus einem Dokument
   intro: Ein Entwurf erhält seine Nummer erst bei der Ausstellung.
+  proforma_intro: Eine Proforma hat keinen steuerlichen Wert; sie kann später in eine Rechnung umgewandelt werden.
+  proforma_title: Neue Proforma
   title: Neue Rechnung
 payment:
   overdue: Überfällig
@@ -239,6 +266,8 @@ pdf:
   draft: ENTWURF
   due_date: Fällig am
   heading: Rechnung
+  heading_proforma: Proformarechnung
+  heading_rectifying: Korrekturrechnung
   issue_date: Rechnungsdatum
   issuer: Rechnungssteller
   lines: Positionen
@@ -246,8 +275,13 @@ pdf:
   operation_date: Leistungsdatum
   payment: Zahlung
   payment_terms: Zahlungsbedingungen
+  proforma_legend: 'Proforma: Dieses Dokument hat keinen steuerlichen Wert und ist keine Rechnung.'
   quantity: Menge
   rate: Wechselkurs
+  rectification_cause: Grund
+  rectifies: Korrigiert die Rechnung
+  surcharge: Ausgleichszuschlag
+  surcharge_rate: Zuschlagssatz
   tax: MwSt.
   tax_eur: MwSt. in EUR
   tax_group: Steuer
@@ -270,6 +304,21 @@ rate:
 rate_source:
   ecb: EZB
   manual: manuell
+rectification_cause:
+  R1: R1 · Rechtsfehler oder Artikel 80.1, 80.2 oder 80.6 des Gesetzes 37/1992
+  R2: R2 · Artikel 80.3 (Insolvenzverfahren)
+  R3: R3 · Artikel 80.4 (uneinbringliche Forderungen)
+  R4: R4 · Sonstige Gründe
+rectification_kind:
+  differences: Nach Differenzen
+  full: Vollständig (storniert die ursprüngliche)
+rectify:
+  cause: Grund
+  intro: 'Der Korrekturentwurf behält Kunde und Währung der ursprünglichen Rechnung. Vollständig: deren Positionen negativ; nach Differenzen: die Korrekturpositionen im Entwurf erfassen.'
+  kind: Art
+  kind_help: Eine vollständige Korrektur storniert die ursprüngliche Rechnung; eine nach Differenzen korrigiert einen Teil.
+  submit: Korrekturentwurf anlegen
+  title: Rechnung korrigieren
 send:
   body: Nachricht
   intro: Das gespeicherte PDF wird angehängt.
@@ -299,12 +348,16 @@ settings:
   title: Rechnungseinstellungen
 show:
   action:
+    convert: In Rechnung umwandeln
     delete: Löschen
     edit: Bearbeiten
     issue: Ausstellen
     pdf: PDF herunterladen
     preview: PDF-Vorschau
+    rectify: Korrigieren
     send: Senden
+    withdraw: Zurückziehen
+  converted_into: Umgewandelt in
   customer: Name
   customer_address: Adresse
   customer_email: E-Mail
@@ -316,6 +369,7 @@ show:
   details: Details
   draft_title: Rechnungsentwurf
   due_date: Fälligkeit
+  from_proforma: Aus Proforma
   group: Steuer
   groups: Steueraufschlüsselung
   internal_notes: Interne Notizen (werden nie gedruckt)
@@ -330,10 +384,20 @@ show:
   payment: Zahlung
   pdf: Dokument
   rate: Wechselkurs
+  recargo: Ausgleichszuschlag
+  rectification_cause: Grund der Korrektur
+  rectification_kind: Art der Korrektur
+  rectified_by: Korrigiert durch
+  rectifies: Korrigiert
   series: Serie
+  surcharge: Ausgleichszuschlag
   tax: MwSt.
   tax_eur: MwSt. in EUR
   total: Gesamt
+  type: Art
+  vies: VIES-Prüfung
+  withdraw_confirm: Diese Proforma zurückziehen? Sie bleibt einsehbar.
+  withholding: Einbehalt (%rate% %)
 supply:
   goods: Waren
   services: Dienstleistungen
@@ -346,3 +410,10 @@ type:
   invoice: Rechnung
   proforma: Proforma
   rectifying: Rechnungskorrektur
+vies:
+  invalid: Ungültig
+  overridden: Reverse Charge trotz der Antwort bestätigt
+  unavailable: Nicht verfügbar
+  valid: Gültig
+  warning_invalid: 'Die USt-IdNr. des Kunden ist in VIES nicht gültig: Es gilt die inländische USt, sofern Sie den Reverse Charge bei der Ausstellung nicht bestätigen.'
+  warning_unavailable: 'VIES ist nicht erreichbar: Es gilt die inländische USt, sofern Sie den Reverse Charge bei der Ausstellung nicht bestätigen.'

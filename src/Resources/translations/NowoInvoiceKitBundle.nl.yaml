@@ -30,7 +30,13 @@ draft:
   payment_terms: Betalingsvoorwaarden
   rate: Eenheden per euro
   rate_help: Alleen voor facturen in een andere valuta dan de euro.
+  recargo: Gelijkstellingstoeslag
+  recargo_customer: Volgens de klant
+  recargo_no: Niet van toepassing
+  recargo_yes: Van toepassing
   series: Reeks
+  withholding_rate: Inhoudingspercentage (IRPF)
+  withholding_rate_help: 'Percentage; leeg: dat van de uitreiker. Geldt voor regels gemarkeerd als onderworpen aan inhouding.'
 edit:
   intro: Regels zonder omschrijving worden genegeerd.
   title: Concept bewerken
@@ -55,6 +61,7 @@ error:
   lines_required: De factuur heeft minstens één regel nodig.
   locale: Onbekende taal.
   negative_total: Het totaal mag niet negatief zijn.
+  not_rectifiable: Een correctiefactuur of een pro-formafactuur kan niet worden gecorrigeerd.
   number_format_chars: Het formaat bevat andere tekens dan letters, cijfers, / . _ -.
   number_format_counter: Het formaat heeft precies één {NUM} nodig.
   number_format_month: '{MM} heeft {YYYY} of {YY} nodig.'
@@ -67,6 +74,9 @@ error:
   rate: Geen geldige wisselkoers.
   rate_currency: De koers is voor een andere valuta.
   recipients: Geef 1 tot 10 geldige e-mailadressen op.
+  rectification_limit: De correctiefacturen zouden het bedrag van de oorspronkelijke factuur overschrijden (of die is al volledig gecorrigeerd).
+  rectifying_fixed: Een correctiefactuur behoudt de klant, valuta, koers en fiscale keuzes van de oorspronkelijke factuur.
+  rectifying_full_lines: Een volledige correctiefactuur behoudt de regels van de oorspronkelijke factuur.
   reference: Een referentie is één regel tekst.
   retention_years: De bewaartermijn is 4 tot 30 jaar.
   sending_unavailable: Verzenden is momenteel niet beschikbaar.
@@ -81,6 +91,8 @@ error:
   too_many_lines: Te veel regels.
   total_too_large: De bedragen zijn te groot.
   unit_price: De prijs per stuk valt buiten het bereik.
+  vies_changed: 'Het VIES-antwoord is gewijzigd sinds het concept werd opgeslagen: controleer de fiscale behandeling en bevestig.'
+  withholding_rate: Typ het inhoudingspercentage (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
   E2: E2 · art. 21 LIVA (uitvoer)
@@ -89,18 +101,25 @@ exemption:
   E5: E5 · art. 25 LIVA
   E6: E6 · overig
 flash:
+  converted: Factuurconcept aangemaakt uit de pro forma.
   created: Concept aangemaakt.
   deleted: Concept verwijderd.
   invalid: Het formulier kon niet worden opgeslagen.
   issued: Factuur %number% uitgegeven.
   issued_pdf_pending: Factuur %number% uitgegeven; de pdf wordt binnenkort opgeslagen.
+  rectifying_created: Correctieconcept aangemaakt.
   saved: Opgeslagen.
   sent: Factuur %number% verzonden naar %count% ontvanger(s).
+  vies_invalid: 'Uitgereikt met binnenlandse btw: het btw-nummer is niet geldig in VIES.'
+  vies_unavailable: 'Uitgereikt met binnenlandse btw: VIES was niet bereikbaar.'
+  withdrawn: Pro forma ingetrokken.
 form:
   cancel: Annuleren
   save: Opslaan
 issue:
   confirm_over_invoicing: Ik bevestig dat ik meer factureer dan het brondocument
+  confirm_vies_failure: Btw verleggen hoewel VIES het btw-nummer niet heeft bevestigd
+  confirm_vies_failure_help: Alleen met ander bewijs van de btw-registratie van de klant; de bevestiging wordt vastgelegd.
   intro: 'Bij uitgifte krijgt de factuur het volgende nummer van de reeks en wordt ze vastgezet: ze kan daarna niet meer worden gewijzigd of verwijderd.'
   submit: Uitgeven
   title: Factuur uitgeven
@@ -113,6 +132,8 @@ issuer:
     city: Plaats
     country: Land (ISO-code)
     default_notes: Standaardopmerkingen
+    default_withholding: Standaardinhouding (IRPF)
+    default_withholding_help: 'Percentage, voor Spaanse zakelijke klanten; leeg: geen.'
     email: E-mail
     iban: IBAN
     legal_footer: Juridische voettekst
@@ -148,6 +169,7 @@ line:
   tax_category: Belasting
   tax_rate: Btw %
   unit_price: Prijs per stuk
+  withholding: Onderworpen aan inhouding
 list:
   col:
     customer: Klant
@@ -181,6 +203,7 @@ list:
     type: Type
   intro: Concepten en uitgegeven facturen van de organisatie.
   new: Nieuwe factuur
+  new_proforma: Nieuwe pro forma
   open: Openen
   sort:
     created_at: Aangemaakt
@@ -219,11 +242,15 @@ mention:
     E6: Van btw vrijgestelde handeling.
   export_goods: Uitvoer van goederen vrijgesteld van btw (artikel 21 van Wet 37/1992).
   export_services: Diensten niet onderworpen aan Spaanse btw volgens de plaatsbepaling (artikel 69 van Wet 37/1992).
+  intra_eu_goods: Intracommunautaire levering van goederen vrijgesteld van btw (artikel 25 van Wet 37/1992; artikel 138 van Richtlijn 2006/112/EG).
+  reverse_charge: 'Btw verlegd: de afnemer is de btw verschuldigd (artikel 196 van Richtlijn 2006/112/EG).'
 new:
   from_source_intro: De regels, valuta en klant worden naar een nieuw concept gekopieerd.
   from_source_submit: Concept maken
   from_source_title: Factuur uit een document
   intro: Een concept krijgt pas een nummer bij uitgifte.
+  proforma_intro: Een pro forma heeft geen fiscale waarde; hij kan later in een factuur worden omgezet.
+  proforma_title: Nieuwe pro forma
   title: Nieuwe factuur
 payment:
   overdue: Achterstallig
@@ -239,6 +266,8 @@ pdf:
   draft: CONCEPT
   due_date: Vervaldatum
   heading: Factuur
+  heading_proforma: Pro-formafactuur
+  heading_rectifying: Correctiefactuur
   issue_date: Factuurdatum
   issuer: Uitgever
   lines: Regels
@@ -246,8 +275,13 @@ pdf:
   operation_date: Datum van de handeling
   payment: Betaling
   payment_terms: Betalingsvoorwaarden
+  proforma_legend: 'Pro forma: dit document heeft geen fiscale waarde en is geen factuur.'
   quantity: Aantal
   rate: Wisselkoers
+  rectification_cause: Reden
+  rectifies: Corrigeert factuur
+  surcharge: Gelijkstellingstoeslag
+  surcharge_rate: Toeslagpercentage
   tax: Btw
   tax_eur: Btw in EUR
   tax_group: Belasting
@@ -270,6 +304,21 @@ rate:
 rate_source:
   ecb: ECB
   manual: handmatig
+rectification_cause:
+  R1: R1 · Juridische fout of artikel 80.1, 80.2 of 80.6 van Wet 37/1992
+  R2: R2 · Artikel 80.3 (insolventie)
+  R3: R3 · Artikel 80.4 (oninbare vorderingen)
+  R4: R4 · Overige redenen
+rectification_kind:
+  differences: Op verschillen
+  full: Volledig (annuleert de oorspronkelijke)
+rectify:
+  cause: Reden
+  intro: 'Het correctieconcept behoudt de klant en valuta van de oorspronkelijke factuur. Volledig: de regels negatief; op verschillen: typ de correctieregels in het concept.'
+  kind: Soort
+  kind_help: Een volledige correctie annuleert de oorspronkelijke factuur; een op verschillen corrigeert een deel.
+  submit: Correctieconcept aanmaken
+  title: Factuur corrigeren
 send:
   body: Bericht
   intro: De opgeslagen pdf wordt bijgevoegd.
@@ -299,12 +348,16 @@ settings:
   title: Factuurinstellingen
 show:
   action:
+    convert: Omzetten in factuur
     delete: Verwijderen
     edit: Bewerken
     issue: Uitgeven
     pdf: Pdf downloaden
     preview: Pdf-voorbeeld
+    rectify: Corrigeren
     send: Verzenden
+    withdraw: Intrekken
+  converted_into: Omgezet in
   customer: Naam
   customer_address: Adres
   customer_email: E-mail
@@ -316,6 +369,7 @@ show:
   details: Details
   draft_title: Conceptfactuur
   due_date: Vervaldatum
+  from_proforma: Uit pro forma
   group: Belasting
   groups: Belastingoverzicht
   internal_notes: Interne notities (nooit afgedrukt)
@@ -330,10 +384,20 @@ show:
   payment: Betaling
   pdf: Document
   rate: Wisselkoers
+  recargo: Gelijkstellingstoeslag
+  rectification_cause: Reden van correctie
+  rectification_kind: Soort correctie
+  rectified_by: Gecorrigeerd door
+  rectifies: Corrigeert
   series: Reeks
+  surcharge: Gelijkstellingstoeslag
   tax: Btw
   tax_eur: Btw in EUR
   total: Totaal
+  type: Soort
+  vies: VIES-controle
+  withdraw_confirm: Deze pro forma intrekken? Hij blijft leesbaar.
+  withholding: Inhouding (%rate% %)
 supply:
   goods: Goederen
   services: Diensten
@@ -346,3 +410,10 @@ type:
   invoice: Factuur
   proforma: Proforma
   rectifying: Creditfactuur
+vies:
+  invalid: Ongeldig
+  overridden: btw-verlegging bevestigd ondanks het antwoord
+  unavailable: Niet beschikbaar
+  valid: Geldig
+  warning_invalid: 'Het btw-nummer van de klant is niet geldig in VIES: binnenlandse btw geldt tenzij u de verlegging bij het uitreiken bevestigt.'
+  warning_unavailable: 'VIES is niet bereikbaar: binnenlandse btw geldt tenzij u de verlegging bij het uitreiken bevestigt.'

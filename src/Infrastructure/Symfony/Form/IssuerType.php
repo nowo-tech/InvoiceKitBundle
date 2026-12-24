@@ -42,6 +42,7 @@ final class IssuerType extends AbstractType
             ->add('payment_terms_days', IntegerType::class, ['label' => 'issuer.field.payment_terms_days', 'attr' => ['min' => 0, 'max' => 365]])
             ->add('default_notes', TextareaType::class, ['label' => 'issuer.field.default_notes', 'required' => false, 'attr' => ['rows' => 3, 'maxlength' => 2000]])
             ->add('legal_footer', TextareaType::class, ['label' => 'issuer.field.legal_footer', 'required' => false, 'attr' => ['rows' => 3, 'maxlength' => 2000]])
+            ->add('default_withholding', TextType::class, ['label' => 'issuer.field.default_withholding', 'help' => 'issuer.field.default_withholding_help', 'required' => false, 'attr' => ['inputmode' => 'decimal', 'maxlength' => 10]])
             ->add('version', HiddenType::class);
     }
 

@@ -33,6 +33,7 @@ final readonly class InvoiceLineView
         public ?string $productRef,
         public ?string $sku,
         public ?string $sourceLineRef,
+        public bool $subjectToWithholding = false,
     ) {
     }
 }

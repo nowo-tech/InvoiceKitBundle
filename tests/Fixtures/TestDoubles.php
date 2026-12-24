@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Tests\Fixtures;
 
 use Closure;
+use DateTimeImmutable;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Enum\RenderMode;
 use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\ViesStatus;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceAccessCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceAuditSinkInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceCustomerProviderInterface;
@@ -17,6 +19,7 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceFeatureGateInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssueParticipantInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceMailSenderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceViesCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDocument;
 use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
 use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
@@ -35,6 +38,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\RenderedPdf;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
+use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
 use RuntimeException;
 
 use function count;
@@ -42,7 +46,7 @@ use function count;
 /**
  * Test doubles of every host port, answering from {@see TestState}.
  */
-final readonly class TestDoubles implements InvoiceFeatureGateInterface, InvoiceAccessCheckerInterface, InvoiceAuditSinkInterface, InvoiceDocumentRendererInterface, InvoiceMailSenderInterface, InvoiceCustomerProviderInterface, InvoiceExchangeRateProviderInterface, InvoiceIssueParticipantInterface, InvoiceSourceProviderInterface
+final readonly class TestDoubles implements InvoiceFeatureGateInterface, InvoiceAccessCheckerInterface, InvoiceAuditSinkInterface, InvoiceDocumentRendererInterface, InvoiceMailSenderInterface, InvoiceCustomerProviderInterface, InvoiceExchangeRateProviderInterface, InvoiceIssueParticipantInterface, InvoiceSourceProviderInterface, InvoiceViesCheckerInterface
 {
     public function __construct(private TestState $state)
     {
@@ -128,6 +132,16 @@ final readonly class TestDoubles implements InvoiceFeatureGateInterface, Invoice
 
         // latestPublished: the rate keeps its own (earlier) date, as the ECB's latest rate on a weekend or a holiday.
         return new ExchangeRate($rate->currency, $rate->perEurE6, $this->state->latestPublished ? $rate->date : $on, $rate->source);
+    }
+
+    public function check(string $country, string $vatNumber): ViesResult
+    {
+        $this->state->viesChecks[] = $country . ':' . $vatNumber;
+        if ($this->state->vies instanceof RuntimeException) {
+            throw $this->state->vies;
+        }
+
+        return new ViesResult($this->state->vies, $this->state->vies === ViesStatus::Valid ? 'consult-1' : null, new DateTimeImmutable('2026-11-29 10:00:00'));
     }
 
     public function participate(IssuedInvoiceRecord $record): VerifactuStatus

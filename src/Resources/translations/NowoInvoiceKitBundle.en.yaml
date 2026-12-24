@@ -30,7 +30,13 @@ draft:
   payment_terms: Payment terms
   rate: Units per euro
   rate_help: Only for invoices in another currency than the euro.
+  recargo: Equivalence surcharge
+  recargo_customer: From the customer
+  recargo_no: Does not apply
+  recargo_yes: Applies
   series: Series
+  withholding_rate: Withholding (IRPF) rate
+  withholding_rate_help: 'Percent; empty: the issuer’s default. Applies to the lines marked as subject to withholding.'
 edit:
   intro: Rows without a description are ignored.
   title: Edit draft
@@ -55,6 +61,7 @@ error:
   lines_required: The invoice needs at least one line.
   locale: Unknown language.
   negative_total: The total cannot be negative.
+  not_rectifiable: A rectifying invoice or a pro-forma cannot be rectified.
   number_format_chars: The format has characters other than letters, digits, / . _ -.
   number_format_counter: The format needs exactly one {NUM}.
   number_format_month: '{MM} needs {YYYY} or {YY}.'
@@ -67,6 +74,9 @@ error:
   rate: Not a valid exchange rate.
   rate_currency: The rate is for another currency.
   recipients: Give 1 to 10 valid e-mail addresses.
+  rectification_limit: The rectifying invoices would exceed the original invoice’s amount (or it is already fully rectified).
+  rectifying_fixed: A rectifying invoice keeps the original’s customer, currency, rate and tax choices.
+  rectifying_full_lines: A full rectifying invoice keeps the original’s lines.
   reference: A reference is one line of text.
   retention_years: Retention is 4 to 30 years.
   sending_unavailable: Sending is not available right now.
@@ -81,6 +91,8 @@ error:
   too_many_lines: Too many lines.
   total_too_large: The amounts are too large.
   unit_price: The unit price is out of range.
+  vies_changed: 'The VIES answer changed since the draft was saved: review the tax treatment and confirm.'
+  withholding_rate: Type the withholding rate in percent (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
   E2: E2 · art. 21 LIVA (export)
@@ -89,18 +101,25 @@ exemption:
   E5: E5 · art. 25 LIVA
   E6: E6 · other
 flash:
+  converted: Invoice draft created from the pro-forma.
   created: Draft created.
   deleted: Draft deleted.
   invalid: The form could not be saved.
   issued: Invoice %number% issued.
   issued_pdf_pending: Invoice %number% issued; its PDF will be stored shortly.
+  rectifying_created: Rectifying draft created.
   saved: Saved.
   sent: Invoice %number% sent to %count% recipient(s).
+  vies_invalid: 'Issued with domestic VAT: the VAT number was not valid in VIES.'
+  vies_unavailable: 'Issued with domestic VAT: VIES could not be reached.'
+  withdrawn: Pro-forma withdrawn.
 form:
   cancel: Cancel
   save: Save
 issue:
   confirm_over_invoicing: I confirm invoicing more than the source document
+  confirm_vies_failure: Apply the reverse charge although VIES did not validate the VAT number
+  confirm_vies_failure_help: Only when you have other proof of the customer’s VAT registration; the confirmation is recorded.
   intro: 'Issuing assigns the next number of the series and freezes the invoice: it cannot be edited or deleted afterwards.'
   submit: Issue
   title: Issue invoice
@@ -113,6 +132,8 @@ issuer:
     city: City
     country: Country (ISO code)
     default_notes: Default notes
+    default_withholding: Default withholding (IRPF)
+    default_withholding_help: 'Percent, for Spanish business customers; empty: none.'
     email: E-mail
     iban: IBAN
     legal_footer: Legal footer
@@ -148,6 +169,7 @@ line:
   tax_category: Tax
   tax_rate: VAT %
   unit_price: Unit price
+  withholding: Subject to withholding
 list:
   col:
     customer: Customer
@@ -181,6 +203,7 @@ list:
     type: Type
   intro: Drafts and issued invoices of the organization.
   new: New invoice
+  new_proforma: New pro-forma
   open: Open
   sort:
     created_at: Created
@@ -219,11 +242,15 @@ mention:
     E6: Operation exempt from VAT.
   export_goods: Export of goods exempt from VAT (article 21 of Law 37/1992).
   export_services: Services not subject to Spanish VAT by place of supply (article 69 of Law 37/1992).
+  intra_eu_goods: Intra-community supply of goods exempt from VAT (article 25 of Law 37/1992; article 138 of Directive 2006/112/EC).
+  reverse_charge: 'Reverse charge: the recipient is liable for the VAT (article 196 of Directive 2006/112/EC).'
 new:
   from_source_intro: Its lines, currency and customer are copied into a new draft.
   from_source_submit: Create draft
   from_source_title: Invoice from a document
   intro: A draft has no number until it is issued.
+  proforma_intro: A pro-forma has no fiscal value; it can be converted into an invoice later.
+  proforma_title: New pro-forma
   title: New invoice
 payment:
   overdue: Overdue
@@ -239,6 +266,8 @@ pdf:
   draft: DRAFT
   due_date: Due date
   heading: Invoice
+  heading_proforma: Pro-forma invoice
+  heading_rectifying: Rectifying invoice
   issue_date: Issue date
   issuer: Issuer
   lines: Lines
@@ -246,8 +275,13 @@ pdf:
   operation_date: Operation date
   payment: Payment
   payment_terms: Payment terms
+  proforma_legend: 'Pro-forma: this document has no fiscal value and is not an invoice.'
   quantity: Qty
   rate: Exchange rate
+  rectification_cause: Cause
+  rectifies: Rectifies invoice
+  surcharge: Equivalence surcharge
+  surcharge_rate: Surcharge rate
   tax: VAT
   tax_eur: VAT in EUR
   tax_group: Tax
@@ -270,6 +304,21 @@ rate:
 rate_source:
   ecb: ECB
   manual: typed
+rectification_cause:
+  R1: R1 · Legal error or article 80.1, 80.2 or 80.6 of Law 37/1992
+  R2: R2 · Article 80.3 (insolvency proceedings)
+  R3: R3 · Article 80.4 (bad debts)
+  R4: R4 · Other causes
+rectification_kind:
+  differences: By differences
+  full: Full (cancels the original)
+rectify:
+  cause: Cause
+  intro: 'A rectifying draft keeps the original’s customer and currency. Full: the original’s lines negated; by differences: type the corrective lines on the draft.'
+  kind: Kind
+  kind_help: A full rectifying invoice cancels the original; one by differences corrects part of it.
+  submit: Create rectifying draft
+  title: Rectify invoice
 send:
   body: Message
   intro: The stored PDF is attached.
@@ -299,12 +348,16 @@ settings:
   title: Invoicing settings
 show:
   action:
+    convert: Convert into invoice
     delete: Delete
     edit: Edit
     issue: Issue
     pdf: Download PDF
     preview: Preview PDF
+    rectify: Rectify
     send: Send
+    withdraw: Withdraw
+  converted_into: Converted into
   customer: Name
   customer_address: Address
   customer_email: E-mail
@@ -316,6 +369,7 @@ show:
   details: Details
   draft_title: Draft invoice
   due_date: Due date
+  from_proforma: From pro-forma
   group: Tax
   groups: Tax breakdown
   internal_notes: Internal notes (never printed)
@@ -330,10 +384,20 @@ show:
   payment: Payment
   pdf: Document
   rate: Exchange rate
+  recargo: Equivalence surcharge
+  rectification_cause: Rectification cause
+  rectification_kind: Rectification kind
+  rectified_by: Rectified by
+  rectifies: Rectifies
   series: Series
+  surcharge: Equivalence surcharge
   tax: VAT
   tax_eur: VAT in EUR
   total: Total
+  type: Type
+  vies: VIES check
+  withdraw_confirm: Withdraw this pro-forma? It stays readable.
+  withholding: Withholding (%rate% %)
 supply:
   goods: Goods
   services: Services
@@ -346,3 +410,10 @@ type:
   invoice: Invoice
   proforma: Pro-forma
   rectifying: Rectifying invoice
+vies:
+  invalid: Not valid
+  overridden: reverse charge confirmed despite the answer
+  unavailable: Not available
+  valid: Valid
+  warning_invalid: 'The customer’s VAT number was not valid in VIES: domestic VAT applies unless you confirm the reverse charge at the issue.'
+  warning_unavailable: 'VIES could not be reached: domestic VAT applies unless you confirm the reverse charge at the issue.'

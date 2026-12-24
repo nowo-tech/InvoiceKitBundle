@@ -30,7 +30,13 @@ draft:
   payment_terms: Condizioni di pagamento
   rate: Unità per euro
   rate_help: Solo per fatture in una valuta diversa dall’euro.
+  recargo: Maggiorazione di equivalenza
+  recargo_customer: Dal cliente
+  recargo_no: Non si applica
+  recargo_yes: Si applica
   series: Serie
+  withholding_rate: Aliquota di ritenuta (IRPF)
+  withholding_rate_help: 'Percentuale; vuoto: quella dell’emittente. Si applica alle righe soggette a ritenuta.'
 edit:
   intro: Le righe senza descrizione vengono ignorate.
   title: Modifica bozza
@@ -55,6 +61,7 @@ error:
   lines_required: La fattura richiede almeno una riga.
   locale: Lingua sconosciuta.
   negative_total: Il totale non può essere negativo.
+  not_rectifiable: Una fattura rettificativa o una proforma non si può rettificare.
   number_format_chars: Il formato contiene caratteri diversi da lettere, cifre, / . _ -.
   number_format_counter: Il formato richiede esattamente un {NUM}.
   number_format_month: '{MM} richiede {YYYY} o {YY}.'
@@ -67,6 +74,9 @@ error:
   rate: Tasso di cambio non valido.
   rate_currency: Il tasso è di un’altra valuta.
   recipients: Indica da 1 a 10 e-mail validi.
+  rectification_limit: Le fatture rettificative supererebbero l’importo della fattura originale (o è già rettificata del tutto).
+  rectifying_fixed: Una fattura rettificativa mantiene cliente, valuta, cambio e scelte fiscali dell’originale.
+  rectifying_full_lines: Una fattura rettificativa totale mantiene le righe dell’originale.
   reference: Un riferimento è una riga di testo.
   retention_years: La conservazione è da 4 a 30 anni.
   sending_unavailable: L’invio non è disponibile al momento.
@@ -81,6 +91,8 @@ error:
   too_many_lines: Troppe righe.
   total_too_large: Gli importi sono troppo grandi.
   unit_price: Il prezzo unitario è fuori intervallo.
+  vies_changed: 'La risposta VIES è cambiata da quando la bozza è stata salvata: controlla il trattamento fiscale e conferma.'
+  withholding_rate: Inserisci la percentuale di ritenuta (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
   E2: E2 · art. 21 LIVA (esportazione)
@@ -89,18 +101,25 @@ exemption:
   E5: E5 · art. 25 LIVA
   E6: E6 · altro
 flash:
+  converted: Bozza di fattura creata dalla proforma.
   created: Bozza creata.
   deleted: Bozza eliminata.
   invalid: Impossibile salvare il modulo.
   issued: Fattura %number% emessa.
   issued_pdf_pending: Fattura %number% emessa; il PDF sarà archiviato a breve.
+  rectifying_created: Bozza rettificativa creata.
   saved: Salvato.
   sent: Fattura %number% inviata a %count% destinatario/i.
+  vies_invalid: 'Emessa con IVA nazionale: la partita IVA non è valida in VIES.'
+  vies_unavailable: 'Emessa con IVA nazionale: VIES non raggiungibile.'
+  withdrawn: Proforma ritirata.
 form:
   cancel: Annulla
   save: Salva
 issue:
   confirm_over_invoicing: Confermo di fatturare più del documento di origine
+  confirm_vies_failure: Applica l’inversione contabile anche se VIES non ha validato la partita IVA
+  confirm_vies_failure_help: Solo se hai un’altra prova dell’iscrizione IVA del cliente; la conferma viene registrata.
   intro: 'L’emissione assegna il numero successivo della serie e blocca la fattura: non potrà più essere modificata o eliminata.'
   submit: Emetti
   title: Emetti fattura
@@ -113,6 +132,8 @@ issuer:
     city: Città
     country: Paese (codice ISO)
     default_notes: Note predefinite
+    default_withholding: Ritenuta predefinita (IRPF)
+    default_withholding_help: 'Percentuale, per clienti aziendali spagnoli; vuoto: nessuna.'
     email: E-mail
     iban: IBAN
     legal_footer: Piè di pagina legale
@@ -148,6 +169,7 @@ line:
   tax_category: Imposta
   tax_rate: IVA %
   unit_price: Prezzo unitario
+  withholding: Soggetta a ritenuta
 list:
   col:
     customer: Cliente
@@ -181,6 +203,7 @@ list:
     type: Tipo
   intro: Bozze e fatture emesse dell’organizzazione.
   new: Nuova fattura
+  new_proforma: Nuova proforma
   open: Apri
   sort:
     created_at: Creazione
@@ -219,11 +242,15 @@ mention:
     E6: Operazione esente da IVA.
   export_goods: Esportazione di beni esente da IVA (articolo 21 della Legge 37/1992).
   export_services: Servizi non soggetti all’IVA spagnola per le regole di territorialità (articolo 69 della Legge 37/1992).
+  intra_eu_goods: Cessione intracomunitaria di beni esente da IVA (articolo 25 della Legge 37/1992; articolo 138 della Direttiva 2006/112/CE).
+  reverse_charge: 'Inversione contabile: il destinatario è debitore dell’IVA (articolo 196 della Direttiva 2006/112/CE).'
 new:
   from_source_intro: Righe, valuta e cliente vengono copiati in una nuova bozza.
   from_source_submit: Crea bozza
   from_source_title: Fatturare un documento
   intro: Una bozza non ha numero finché non viene emessa.
+  proforma_intro: Una proforma non ha valore fiscale; potrà essere convertita in fattura.
+  proforma_title: Nuova proforma
   title: Nuova fattura
 payment:
   overdue: Scaduta
@@ -239,6 +266,8 @@ pdf:
   draft: BOZZA
   due_date: Scadenza
   heading: Fattura
+  heading_proforma: Fattura proforma
+  heading_rectifying: Fattura rettificativa
   issue_date: Data di emissione
   issuer: Emittente
   lines: Righe
@@ -246,8 +275,13 @@ pdf:
   operation_date: Data dell’operazione
   payment: Pagamento
   payment_terms: Condizioni di pagamento
+  proforma_legend: 'Proforma: questo documento non ha valore fiscale e non è una fattura.'
   quantity: Qtà
   rate: Tasso di cambio
+  rectification_cause: Causa
+  rectifies: Rettifica la fattura
+  surcharge: Maggiorazione di equivalenza
+  surcharge_rate: Aliquota maggiorazione
   tax: IVA
   tax_eur: IVA in EUR
   tax_group: Imposta
@@ -270,6 +304,21 @@ rate:
 rate_source:
   ecb: BCE
   manual: manuale
+rectification_cause:
+  R1: R1 · Errore di diritto o articolo 80.1, 80.2 o 80.6 della Legge 37/1992
+  R2: R2 · Articolo 80.3 (procedura concorsuale)
+  R3: R3 · Articolo 80.4 (crediti inesigibili)
+  R4: R4 · Altre cause
+rectification_kind:
+  differences: Per differenze
+  full: Totale (annulla l’originale)
+rectify:
+  cause: Causa
+  intro: 'La bozza rettificativa mantiene cliente e valuta dell’originale. Totale: le righe dell’originale in negativo; per differenze: inserisci le righe correttive nella bozza.'
+  kind: Tipo
+  kind_help: Una rettificativa totale annulla l’originale; una per differenze ne corregge una parte.
+  submit: Crea bozza rettificativa
+  title: Rettifica fattura
 send:
   body: Messaggio
   intro: Viene allegato il PDF archiviato.
@@ -299,12 +348,16 @@ settings:
   title: Impostazioni di fatturazione
 show:
   action:
+    convert: Converti in fattura
     delete: Elimina
     edit: Modifica
     issue: Emetti
     pdf: Scarica PDF
     preview: Anteprima PDF
+    rectify: Rettifica
     send: Invia
+    withdraw: Ritira
+  converted_into: Convertita in
   customer: Nome
   customer_address: Indirizzo
   customer_email: E-mail
@@ -316,6 +369,7 @@ show:
   details: Dettagli
   draft_title: Bozza di fattura
   due_date: Scadenza
+  from_proforma: Dalla proforma
   group: Imposta
   groups: Riepilogo imposte
   internal_notes: Note interne (mai stampate)
@@ -330,10 +384,20 @@ show:
   payment: Pagamento
   pdf: Documento
   rate: Tasso di cambio
+  recargo: Maggiorazione di equivalenza
+  rectification_cause: Causa della rettifica
+  rectification_kind: Tipo di rettifica
+  rectified_by: Rettificata da
+  rectifies: Rettifica
   series: Serie
+  surcharge: Maggiorazione di equivalenza
   tax: IVA
   tax_eur: IVA in EUR
   total: Totale
+  type: Tipo
+  vies: Verifica VIES
+  withdraw_confirm: Ritirare questa proforma? Resterà consultabile.
+  withholding: Ritenuta (%rate% %)
 supply:
   goods: Beni
   services: Servizi
@@ -346,3 +410,10 @@ type:
   invoice: Fattura
   proforma: Proforma
   rectifying: Fattura rettificativa
+vies:
+  invalid: Non valida
+  overridden: inversione contabile confermata nonostante la risposta
+  unavailable: Non disponibile
+  valid: Valida
+  warning_invalid: 'La partita IVA del cliente non è valida in VIES: si applica l’IVA nazionale salvo conferma dell’inversione contabile all’emissione.'
+  warning_unavailable: 'VIES non raggiungibile: si applica l’IVA nazionale salvo conferma dell’inversione contabile all’emissione.'

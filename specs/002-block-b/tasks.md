@@ -1,0 +1,18 @@
+# Tasks: block B (0.4.0)
+
+- [x] T1 Domain: `RectificationKind`, `RectificationCause`, `ViesStatus`, `ViesResult`, `InvoiceViesCheckerInterface`,
+      `NullViesChecker`; `Lifecycle::allowsFor()`; `InvoiceAction::Rectify|Convert|Withdraw`; codes `INV_014` – `INV_016`.
+- [x] T2 Aggregate: rectification snapshot, `recordRectification()` (cumulative limit), pro-forma moves, VIES answer,
+      tax choices; XML mapping, index, metadata listener, `ImmutabilityGuard` lifecycle moves.
+- [x] T3 Tax: `TaxRuleResolver` intra-EU B2B reverse charge, `needsVies()`, `offersWithholding()`, mentions;
+      `TaxOptions` (forced scenario, reverse charge, withholding, recargo map); `Pricing`.
+- [x] T4 Services: `InvoiceDraftService` (pro-forma, VIES, tax choices, rectifying rules), `InvoiceIssuerService`
+      (original lock + limit, VIES at issue, participant record, pro-forma skip), `RectificationService`,
+      `ProformaService`, `InvoiceReader` (block B detail, counts), DI and `tax.vies_checker`.
+- [x] T5 Read models and PDF: `InvoiceDetail`, `InvoiceDocument`, `InvoiceDocumentGroup`, `InvoiceLineView`,
+      `IssuedInvoiceRecord`; templates (legend, rectified invoice, recargo column, withholding rate).
+- [x] T6 UI: rectify page, convert / withdraw, new pro-forma, VIES confirmation, withholding / recargo fields, issuer
+      default withholding; 7 locales.
+- [x] T7 Tests: unit (aggregate, rules, options, VIES helper), Database flows, `RectificationRaceTest`, UI pages.
+- [x] T8 Docs: CONTRACT §9b and tables, CONCURRENCY, UPGRADING "To 0.4.0" (DDL per platform), CHANGELOG, SECURITY,
+      USAGE, CONFIGURATION.

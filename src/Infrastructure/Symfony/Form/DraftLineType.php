@@ -9,6 +9,7 @@ use Nowo\InvoiceKitBundle\Domain\Enum\ExemptionCode;
 use Nowo\InvoiceKitBundle\Domain\Enum\SupplyKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
@@ -45,7 +46,8 @@ final class DraftLineType extends AbstractType
             ->add('tax_rate', TextType::class, ['label' => 'line.tax_rate', 'required' => false, 'attr' => ['inputmode' => 'decimal', 'maxlength' => 10]])
             ->add('exemption_code', ChoiceType::class, ['label' => 'line.exemption_code', 'required' => false, 'placeholder' => 'line.no_exemption', 'choices' => $codes])
             ->add('exemption_reason', TextType::class, ['label' => 'line.exemption_reason', 'required' => false, 'attr' => ['maxlength' => 200]])
-            ->add('supply_kind', ChoiceType::class, ['label' => 'line.supply_kind', 'choices' => ['supply.services' => SupplyKind::Services->value, 'supply.goods' => SupplyKind::Goods->value]]);
+            ->add('supply_kind', ChoiceType::class, ['label' => 'line.supply_kind', 'choices' => ['supply.services' => SupplyKind::Services->value, 'supply.goods' => SupplyKind::Goods->value]])
+            ->add('withholding', CheckboxType::class, ['label' => 'line.withholding', 'required' => false]);
     }
 
     /**

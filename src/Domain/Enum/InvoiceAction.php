@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Domain\Enum;
 
 /**
- * Actions on an invoice, allowed or not by its lifecycle ({@see Lifecycle::allows()}): services refuse, pages hide the
- * button, the API answers 409 INV_002.
+ * Actions on an invoice, allowed or not by its lifecycle and document type ({@see Lifecycle::allowsFor()}): services
+ * refuse, pages hide the button, the API answers 409 INV_002. Block B adds `rectify` (an issued invoice), `convert`
+ * and `withdraw` (an issued pro-forma).
  */
 enum InvoiceAction: string
 {
@@ -17,4 +18,7 @@ enum InvoiceAction: string
     case Pdf           = 'pdf';
     case Send          = 'send';
     case InternalNotes = 'internal_notes';
+    case Rectify       = 'rectify';
+    case Convert       = 'convert';
+    case Withdraw      = 'withdraw';
 }

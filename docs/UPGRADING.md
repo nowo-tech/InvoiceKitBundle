@@ -2,6 +2,7 @@
 
 ## Table of contents
 
+- [To 0.4.0](#to-040)
 - [To 0.3.1](#to-031)
 - [To 0.3.0](#to-030)
 - [To 0.2.0](#to-020)
@@ -10,6 +11,82 @@
 - [To 0.1.2](#to-012)
 - [To 0.1.1](#to-011)
 - [To 0.1.0 (first release)](#to-010-first-release)
+
+## To 0.4.0
+
+Block B: rectifying invoices, pro-formas, the VIES port with the intra-EU reverse charge, the IRPF withholding and the
+recargo de equivalencia. **One schema change** (new nullable columns and one index on `<p>invoice`; nothing to
+backfill) and **one new configuration key** (`tax.vies_checker`, default `null`).
+
+1. **Schema.** Write it in a migration (`doctrine:migrations:diff --em=nowo_invoice_kit` generates it from the mapping),
+   or run (prefix `nowo_`):
+
+```sql
+-- MySQL 8.4
+ALTER TABLE nowo_invoice
+  ADD rectifies_invoice_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL,
+  ADD rectified_number VARCHAR(60) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL,
+  ADD rectified_issue_date DATE DEFAULT NULL, ADD rectification_kind VARCHAR(12) DEFAULT NULL,
+  ADD rectification_cause VARCHAR(2) DEFAULT NULL,
+  ADD proforma_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL,
+  ADD converted_invoice_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin DEFAULT NULL,
+  ADD vies_status VARCHAR(12) DEFAULT NULL, ADD vies_consultation_id VARCHAR(64) DEFAULT NULL,
+  ADD vies_checked_at DATETIME(6) DEFAULT NULL, ADD vies_overridden TINYINT(1) DEFAULT 0 NOT NULL,
+  ADD recargo_override TINYINT(1) DEFAULT NULL;
+CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_invoice_id);
+-- MariaDB 11.4: the same with COLLATE utf8mb4_nopad_bin
+-- PostgreSQL 16
+ALTER TABLE nowo_invoice
+  ADD rectifies_invoice_id VARCHAR(36) DEFAULT NULL, ADD rectified_number VARCHAR(60) DEFAULT NULL,
+  ADD rectified_issue_date DATE DEFAULT NULL, ADD rectification_kind VARCHAR(12) DEFAULT NULL,
+  ADD rectification_cause VARCHAR(2) DEFAULT NULL, ADD proforma_id VARCHAR(36) DEFAULT NULL,
+  ADD converted_invoice_id VARCHAR(36) DEFAULT NULL, ADD vies_status VARCHAR(12) DEFAULT NULL,
+  ADD vies_consultation_id VARCHAR(64) DEFAULT NULL, ADD vies_checked_at TIMESTAMP(6) WITHOUT TIME ZONE DEFAULT NULL,
+  ADD vies_overridden BOOLEAN DEFAULT false NOT NULL, ADD recargo_override BOOLEAN DEFAULT NULL;
+CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_invoice_id);
+-- SQLite
+ALTER TABLE nowo_invoice ADD COLUMN rectifies_invoice_id VARCHAR(36) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN rectified_number VARCHAR(60) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN rectified_issue_date DATE DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN rectification_kind VARCHAR(12) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN rectification_cause VARCHAR(2) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN proforma_id VARCHAR(36) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN converted_invoice_id VARCHAR(36) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN vies_status VARCHAR(12) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN vies_consultation_id VARCHAR(64) DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN vies_checked_at DATETIME DEFAULT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN vies_overridden BOOLEAN DEFAULT 0 NOT NULL;
+ALTER TABLE nowo_invoice ADD COLUMN recargo_override BOOLEAN DEFAULT NULL;
+CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_invoice_id);
+```
+
+2. **VIES.** Set `tax.vies_checker` to the service id of your `InvoiceViesCheckerInterface` adapter (the gateway and its
+   keys stay on the host; answer `unavailable` on a timeout). Without one every answer is `unavailable`: a business
+   customer in another EU member state keeps domestic VAT, as in 0.3.x, unless the person confirms the reverse charge at
+   the issue (`IssueOptions::$confirmViesFailure`, the issue form's checkbox), which is audited
+   `invoice.vies_overridden`. A draft saved with a valid answer that is no longer valid at the issue (or the other way
+   round) answers 422 `INV_016`: review and confirm.
+3. **Issue participant (block C).** `IssuedInvoiceRecord` has three new trailing properties: `rectificationKind`
+   (`I` for both kinds; `S` is not issued in v1), `rectificationCause` (`R1` – `R4`) and `rectifiedInvoices` (the
+   rectified invoice's number and issue date). A pro-forma never reaches the participant. A host that refused rectifying
+   invoices while VeriFactu was on (D-20261201-13 C7) can now chain them as R1 – R4 records with these fields and lift
+   that refusal.
+4. **New services and routes.** `RectificationServiceInterface` and `ProformaServiceInterface`; with `ui.enabled` the
+   routes `nowo_invoice_kit_rectify`, `nowo_invoice_kit_convert`, `nowo_invoice_kit_withdraw` and
+   `nowo_invoice_kit_new?type=proforma` are added to the `nowo_invoice_kit_ui` loader (nothing to mount). Give them the
+   same access rules as the other invoice pages (`issue` + `amounts_view`).
+5. **Behaviour changes.** Draft lines are stored as typed (the scenario's rules are applied when priced, on the PDF and
+   on the issued page): an invoice draft's lines keep their typed rate when its customer changes. `invoice.draft.created`
+   and `invoice.issued` carry `type`. `CustomerInvoiceSummary` (`counts()`) counts pro-formas by lifecycle only (never in
+   the payments or the amounts). The outstanding amount of an issued rectifying invoice or pro-forma is 0; the original
+   carries the rectified amount (`outstanding = total − rectified − paid`). A host override of
+   `pdf/invoice.html.twig` or `invoice/show.html.twig` should add the block B parts (see the templates: the pro-forma
+   legend, the rectified invoice, the recargo column, the withholding rate).
+6. **Constructors.** `IssueOptions`, `DraftInput`, `DraftLineInput`, `IssuedInvoiceRecord`, `InvoiceDetail`,
+   `InvoiceDocument`, `InvoiceDocumentGroup`, `InvoiceLineView` and the services gained trailing optional parameters
+   (named arguments keep working). `TaxRuleResolver::scenario()` takes a third `$reverseCharge` argument (default false).
+7. **Not in the API yet.** The `invoicing/v1` operations do not rectify, convert, withdraw nor confirm a VIES failure;
+   an API draft is an invoice. The API answers the new 422 codes (`INV_014`, `INV_015`, `INV_016`) where they apply.
 
 ## To 0.3.1
 

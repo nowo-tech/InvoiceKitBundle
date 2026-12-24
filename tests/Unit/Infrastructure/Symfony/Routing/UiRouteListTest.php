@@ -27,16 +27,19 @@ final class UiRouteListTest extends TestCase
         self::assertTrue($loader->supports('.', 'nowo_invoice_kit_ui'));
         self::assertFalse($loader->supports('.', 'nowo_invoice_kit_settings_ui'));
         $expected = [
-            'nowo_invoice_kit_list'    => ['/invoices', ['GET'], 'list'],
-            'nowo_invoice_kit_new'     => ['/invoices/new', ['GET', 'POST'], 'create'],
-            'nowo_invoice_kit_show'    => ['/invoices/{id}', ['GET'], 'show'],
-            'nowo_invoice_kit_edit'    => ['/invoices/{id}/edit', ['GET', 'POST'], 'edit'],
-            'nowo_invoice_kit_preview' => ['/invoices/{id}/preview.pdf', ['GET'], 'preview'],
-            'nowo_invoice_kit_issue'   => ['/invoices/{id}/issue', ['GET', 'POST'], 'issue'],
-            'nowo_invoice_kit_pdf'     => ['/invoices/{id}/pdf', ['GET'], 'pdf'],
-            'nowo_invoice_kit_send'    => ['/invoices/{id}/send', ['GET', 'POST'], 'send'],
-            'nowo_invoice_kit_delete'  => ['/invoices/{id}/delete', ['POST'], 'delete'],
-            'nowo_invoice_kit_notes'   => ['/invoices/{id}/internal-notes', ['POST'], 'notes'],
+            'nowo_invoice_kit_list'     => ['/invoices', ['GET'], 'list'],
+            'nowo_invoice_kit_new'      => ['/invoices/new', ['GET', 'POST'], 'create'],
+            'nowo_invoice_kit_show'     => ['/invoices/{id}', ['GET'], 'show'],
+            'nowo_invoice_kit_edit'     => ['/invoices/{id}/edit', ['GET', 'POST'], 'edit'],
+            'nowo_invoice_kit_preview'  => ['/invoices/{id}/preview.pdf', ['GET'], 'preview'],
+            'nowo_invoice_kit_issue'    => ['/invoices/{id}/issue', ['GET', 'POST'], 'issue'],
+            'nowo_invoice_kit_pdf'      => ['/invoices/{id}/pdf', ['GET'], 'pdf'],
+            'nowo_invoice_kit_send'     => ['/invoices/{id}/send', ['GET', 'POST'], 'send'],
+            'nowo_invoice_kit_delete'   => ['/invoices/{id}/delete', ['POST'], 'delete'],
+            'nowo_invoice_kit_notes'    => ['/invoices/{id}/internal-notes', ['POST'], 'notes'],
+            'nowo_invoice_kit_rectify'  => ['/invoices/{id}/rectify', ['GET', 'POST'], 'rectify'],
+            'nowo_invoice_kit_convert'  => ['/invoices/{id}/convert', ['POST'], 'convert'],
+            'nowo_invoice_kit_withdraw' => ['/invoices/{id}/withdraw', ['POST'], 'withdraw'],
         ];
         $routes = $loader->load('.');
         self::assertSame(array_keys($expected), array_keys($routes->all()));

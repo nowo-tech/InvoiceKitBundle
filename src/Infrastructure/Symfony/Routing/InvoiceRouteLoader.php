@@ -30,16 +30,19 @@ final class InvoiceRouteLoader extends Loader
         $c      = InvoiceController::class . '::';
         $id     = ['id' => self::ID];
         foreach ([
-            'list'    => ['/invoices', 'list', ['GET'], []],
-            'new'     => ['/invoices/new', 'create', ['GET', 'POST'], []],
-            'show'    => ['/invoices/{id}', 'show', ['GET'], $id],
-            'edit'    => ['/invoices/{id}/edit', 'edit', ['GET', 'POST'], $id],
-            'preview' => ['/invoices/{id}/preview.pdf', 'preview', ['GET'], $id],
-            'issue'   => ['/invoices/{id}/issue', 'issue', ['GET', 'POST'], $id],
-            'pdf'     => ['/invoices/{id}/pdf', 'pdf', ['GET'], $id],
-            'send'    => ['/invoices/{id}/send', 'send', ['GET', 'POST'], $id],
-            'delete'  => ['/invoices/{id}/delete', 'delete', ['POST'], $id],
-            'notes'   => ['/invoices/{id}/internal-notes', 'notes', ['POST'], $id],
+            'list'     => ['/invoices', 'list', ['GET'], []],
+            'new'      => ['/invoices/new', 'create', ['GET', 'POST'], []],
+            'show'     => ['/invoices/{id}', 'show', ['GET'], $id],
+            'edit'     => ['/invoices/{id}/edit', 'edit', ['GET', 'POST'], $id],
+            'preview'  => ['/invoices/{id}/preview.pdf', 'preview', ['GET'], $id],
+            'issue'    => ['/invoices/{id}/issue', 'issue', ['GET', 'POST'], $id],
+            'pdf'      => ['/invoices/{id}/pdf', 'pdf', ['GET'], $id],
+            'send'     => ['/invoices/{id}/send', 'send', ['GET', 'POST'], $id],
+            'delete'   => ['/invoices/{id}/delete', 'delete', ['POST'], $id],
+            'notes'    => ['/invoices/{id}/internal-notes', 'notes', ['POST'], $id],
+            'rectify'  => ['/invoices/{id}/rectify', 'rectify', ['GET', 'POST'], $id],
+            'convert'  => ['/invoices/{id}/convert', 'convert', ['POST'], $id],
+            'withdraw' => ['/invoices/{id}/withdraw', 'withdraw', ['POST'], $id],
         ] as $name => [$path, $action, $methods, $requirements]) {
             $routes->add('nowo_invoice_kit_' . $name, new Route($path, ['_controller' => $c . $action], $requirements, [], '', [], $methods));
         }

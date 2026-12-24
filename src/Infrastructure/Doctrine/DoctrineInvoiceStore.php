@@ -334,6 +334,25 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function rectifyingOf(TenantRef $tenant, string $originalId): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('i')->from(Invoice::class, 'i')
+            ->where('i.tenantId = :tenant')->andWhere('i.rectifiesInvoiceId = :id')
+            ->setParameter('tenant', $tenant->value)->setParameter('id', $originalId)
+            ->orderBy('i.createdAt')->addOrderBy('i.id')->setMaxResults(500)->getQuery()->getResult();
+        $kept = [];
+        foreach ($this->exact($rows, Invoice::class, $tenant) as $invoice) {
+            if ($invoice->getRectifiesInvoiceId() === $originalId) {
+                $kept[] = $invoice;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function bySource(TenantRef $tenant, SourceRef $source): array
     {
         $rows = $this->em()->createQueryBuilder()->select('i')->from(Invoice::class, 'i')

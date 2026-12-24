@@ -15,10 +15,13 @@ use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
 use Nowo\InvoiceKitBundle\Application\Support\LineRules;
 use Nowo\InvoiceKitBundle\Application\Support\Pricing;
 use Nowo\InvoiceKitBundle\Application\Support\SeriesCatalogue;
+use Nowo\InvoiceKitBundle\Application\Support\TaxOptions;
+use Nowo\InvoiceKitBundle\Application\Support\ViesCheck;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\ExemptionCode;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoiceAction;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\RenderMode;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
 use Nowo\InvoiceKitBundle\Domain\Event\InvoiceDraftCreated;
@@ -36,16 +39,19 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceExchangeRateProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssuerProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxRateCatalogueInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceViesCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Tax\TaxRuleResolver;
 use Nowo\InvoiceKitBundle\Domain\Value\Currency;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
+use Nowo\InvoiceKitBundle\Domain\Value\Percent;
 use Nowo\InvoiceKitBundle\Domain\Value\RenderedPdf;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceLine;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
+use Nowo\InvoiceKitBundle\Domain\Value\TaxRateOption;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\InvoiceKitBundle\Domain\Value\Text;
 use Throwable;
@@ -57,6 +63,13 @@ use function in_array;
  * Drafts (contract §6, FR-005 / FR-006): every write is one unit; the draft is locked `FOR UPDATE` and its version
  * compared before an edit or a delete; lines are replaced as a set and the totals always recomputed by the calculator
  * under the scenario of the issuer and the customer. Stateless.
+ *
+ * Block B: pro-forma drafts (`DraftInput::$type`); the VIES check of an EU business customer of another member state on
+ * every create and edit (outside the unit; the answer stored on the draft: valid ⇒ reverse charge); the withholding rate
+ * and the recargo choice; a rectifying draft keeps its original's customer, currency, rate and tax choices (422
+ * `error.rectifying_fixed`), and a full one its lines (422 `error.rectifying_full_lines`). Draft lines are stored as
+ * typed (category, rate, exemption, withholding flag); the scenario's rules and the recargo are applied when priced and
+ * written onto the lines at the issue.
  */
 final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
 {
@@ -77,6 +90,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         private string $defaultCurrency = 'EUR',
         private string $defaultLocale = 'en',
         private int $maxLines = 500,
+        private ?InvoiceViesCheckerInterface $vies = null,
     ) {
     }
 
@@ -85,7 +99,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
      */
     public function as(InvoiceCallerInterface $caller): self
     {
-        return new self($this->kit->as($caller), $this->series, $this->issuers, $this->rates, $this->texts, $this->brands, $this->sources, $this->customers, $this->exchangeRates, $this->renderer, $this->defaultCurrency, $this->defaultLocale, $this->maxLines);
+        return new self($this->kit->as($caller), $this->series, $this->issuers, $this->rates, $this->texts, $this->brands, $this->sources, $this->customers, $this->exchangeRates, $this->renderer, $this->defaultCurrency, $this->defaultLocale, $this->maxLines, $this->vies);
     }
 
     /**
@@ -131,6 +145,9 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
             $o->internalNotes,
             $o->rate,
             $o->lines ?? $lines,
+            $o->type,
+            withholdingRate: $o->withholdingRate,
+            recargo: $o->recargo,
         ), $source);
     }
 
@@ -143,8 +160,16 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         $issuer   = $this->issuers->issuerOf($context->tenant);
         $customer = $this->customer($context->tenant, $input);
         $this->check($input, $issuer, $context);
+        /** @var Invoice $current */
+        $current    = $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId));
+        $rectifying = $current->getDocumentType() === DocumentType::Rectifying;
+        if ($rectifying) {
+            $this->checkRectifying($input, $current);
+        }
+        // The VIES answer of the customer the draft will have (outside the unit: external I/O never runs under a lock).
+        $vies = $rectifying ? false : ViesCheck::run($this->vies, $issuer?->country(), $customer === false ? $current->getCustomer() : $customer, $context->now);
 
-        return $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $input, $expectedVersion, $issuer, $customer): int { // @igor-ignore - the runner calls this closure at once and keeps nothing
+        return $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $input, $expectedVersion, $issuer, $customer, $vies): int { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $invoice = $this->kit->draft($context, $invoiceId, $expectedVersion);
             if ($input->seriesKey !== null && $input->seriesKey !== $invoice->getSeriesKey()) {
                 $series = $this->series->resolve($context->tenant, $invoice->getDocumentType(), $input->seriesKey);
@@ -152,6 +177,12 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
             }
             if ($customer !== false) {
                 $invoice->changeCustomer($input->customerRef, $customer, $context->now);
+            }
+            if ($vies !== false) {
+                $invoice->recordVies($vies, false, $context->now);
+            }
+            if ($input->withholdingRate instanceof Percent || $input->recargo !== null) {
+                $invoice->changeTaxChoices($input->withholdingRate->e4 ?? $invoice->getWithholdingRateE4(), $input->recargo ?? $invoice->getRecargoOverride(), $context->now);
             }
             $currency = $input->currency === null ? Currency::of($invoice->getCurrency()) : Currency::of($input->currency);
             if ($input->lines === null && $currency->exponent !== $invoice->getCurrencyExponent() && $this->kit->store->lines($context->tenant, $invoice->getId()) !== []) {
@@ -242,7 +273,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         foreach ($lines as $line) {
             $inputs[] = $line->toInput();
         }
-        [$scenario, $applied, $totals] = Pricing::price($issuer->country(), $customer?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate());
+        [$scenario, $applied, $totals] = Pricing::price($issuer->country(), $customer?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $issuer, $this->catalogue($issuer, $context)));
         $mentions                      = [];
         foreach (TaxRuleResolver::mentions($scenario, $applied) as $key) {
             $mentions[] = $this->texts->translate($key, [], $locale);
@@ -283,7 +314,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
     private function create(DraftInput $input, ?SourceRef $source): string
     {
         $context = $this->kit->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
-        if ($input->type !== DocumentType::Invoice) {
+        if ($input->type !== DocumentType::Invoice && $input->type !== DocumentType::Proforma) {
             throw InvalidInputException::field('type', 'error.document_type');
         }
         $issuer   = $this->issuers->issuerOf($context->tenant);
@@ -291,22 +322,25 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
         $this->check($input, $issuer, $context);
         $series   = $this->series->resolve($context->tenant, $input->type, $input->seriesKey);
         $currency = Currency::of($input->currency ?? $this->defaultCurrency);
+        $snapshot = $customer === false ? null : $customer;
+        $vies     = ViesCheck::run($this->vies, $issuer?->country(), $snapshot, $context->now);
 
-        return $this->kit->write($context, function (Effects $effects) use ($context, $input, $source, $issuer, $customer, $series, $currency): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $id       = $this->kit->ids->next();
-            $snapshot = $customer === false ? null : $customer;
-            $locale   = $input->locale ?? $snapshot->locale ?? $this->defaultLocale;
-            $invoice  = new Invoice($id, $context->tenant->value, $input->type->value, $series->key, $series->label, $currency->code, $currency->exponent, $locale, $context->actor->value, $context->now, $source);
-            $due      = $input->dueDate ?? $context->today()->plusDays($issuer->paymentTermsDays ?? 30);
+        return $this->kit->write($context, function (Effects $effects) use ($context, $input, $source, $issuer, $snapshot, $series, $currency, $vies): string { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $id      = $this->kit->ids->next();
+            $locale  = $input->locale ?? $snapshot->locale ?? $this->defaultLocale;
+            $invoice = new Invoice($id, $context->tenant->value, $input->type->value, $series->key, $series->label, $currency->code, $currency->exponent, $locale, $context->actor->value, $context->now, $source);
+            $due     = $input->dueDate ?? $context->today()->plusDays($issuer->paymentTermsDays ?? 30);
             $invoice->changeCustomer($input->customerRef, $snapshot, $context->now);
             $invoice->changeHeader($currency->code, $currency->exponent, $locale, $input->operationDate, $due, $input->paymentTerms, $input->customerNotes ?? $issuer?->defaultNotes, $context->now);
+            $invoice->changeTaxChoices($input->withholdingRate?->e4, $input->recargo, $context->now);
+            $invoice->recordVies($vies, false, $context->now);
             if ($input->internalNotes !== null && $input->internalNotes !== '') {
                 $invoice->changeInternalNotes($input->internalNotes, $context->now);
             }
             $this->kit->store->add($invoice); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             $this->applyRate($effects, $context, $invoice, $this->rate($input->rate, $currency, $context));
             $this->price($context, $invoice, $issuer, $input->lines ?? []);
-            $this->kit->audit($effects, $context, 'invoice.draft.created', $id, null, ['lines' => count($input->lines ?? []), 'source' => $source instanceof SourceRef]);
+            $this->kit->audit($effects, $context, 'invoice.draft.created', $id, null, ['lines' => count($input->lines ?? []), 'source' => $source instanceof SourceRef, 'type' => $input->type->value]);
             $effects->event(new InvoiceDraftCreated($context->tenant, $context->actor, $context->now, $id, $source));
 
             return $id;
@@ -314,7 +348,7 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
     }
 
     /**
-     * Writes the new lines (when given) and stores the recomputed totals.
+     * Writes the new lines (when given, as typed) and stores the recomputed totals.
      *
      * @param list<DraftLineInput>|null $lines null: keep the stored lines
      */
@@ -330,14 +364,42 @@ final readonly class InvoiceDraftService implements InvoiceDraftServiceInterface
                 $inputs[] = LineRules::input($line);
             }
         }
-        [$scenario, $applied, $totals] = Pricing::price($issuer?->country(), $invoice->getCustomer()?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate());
+        [$scenario, , $totals] = Pricing::price($issuer?->country(), $invoice->getCustomer()?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $issuer, $this->catalogue($issuer, $context)));
         if ($lines !== null) {
             foreach ($lines as $n => $line) {
-                $a = $applied[$n];
-                $this->kit->store->add(new InvoiceLine($this->kit->ids->next(), $context->tenant->value, $invoice->getId(), $n, $line->description, $line->quantityE4, $line->unitPriceMinor, $totals->lineBases[$n], $a->category, $a->taxRateE4, $line->supplyKind, $line->discountPercentE4, $line->discountMinor, $a->exemptionCode, $a->category === TaxCategory::Exempt ? $line->exemptionReason : null, 0, false, $line->productRef, $line->sku, $line->sourceLineRef)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
+                $t = $inputs[$n];
+                $this->kit->store->add(new InvoiceLine($this->kit->ids->next(), $context->tenant->value, $invoice->getId(), $n, $line->description, $line->quantityE4, $line->unitPriceMinor, $totals->lineBases[$n], $t->category, $t->taxRateE4, $line->supplyKind, $line->discountPercentE4, $line->discountMinor, $t->exemptionCode, $t->category === TaxCategory::Exempt ? $line->exemptionReason : null, 0, $line->subjectToWithholding, $line->productRef, $line->sku, $line->sourceLineRef)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
             }
         }
         $invoice->retotal($scenario, $totals, $context->now);
+    }
+
+    /**
+     * The issuer country's rate catalogue (empty without an issuer country: any rate, no recargo).
+     *
+     * @return list<TaxRateOption>
+     */
+    private function catalogue(?IssuerProfile $issuer, InvoiceContext $context): array
+    {
+        $country = $issuer?->country();
+
+        return $country === null ? [] : $this->rates->rates($country, $context->today());
+    }
+
+    /**
+     * Refuses the changes a rectifying draft does not take: its customer, currency, rate and tax choices are the
+     * original's, and a full one's lines are the original's negated.
+     *
+     * @throws InvalidInputException
+     */
+    private function checkRectifying(DraftInput $input, Invoice $draft): void
+    {
+        if ($input->customer instanceof CustomerSnapshot || $input->customerRef instanceof CustomerRef || $input->currency !== null || $input->rate instanceof ExchangeRate || $input->clearRate || $input->withholdingRate instanceof Percent || $input->recargo !== null) {
+            throw InvalidInputException::field('customer', 'error.rectifying_fixed');
+        }
+        if ($input->lines !== null && $draft->getRectificationKind() === RectificationKind::Full) {
+            throw InvalidInputException::field('lines', 'error.rectifying_full_lines');
+        }
     }
 
     /**

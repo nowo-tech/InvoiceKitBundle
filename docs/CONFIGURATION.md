@@ -12,6 +12,7 @@ explains the keys a host usually sets.
 - [Secrets](#secrets)
 - [Documents and sending](#documents-and-sending)
 - [Exchange rates](#exchange-rates)
+- [VIES (block B)](#vies-block-b)
 - [Rate limits](#rate-limits)
 - [API](#api)
 
@@ -55,7 +56,8 @@ invoicing_settings:
 Each port is a service id; `null` keeps the default (see [CONTRACT.md §5](CONTRACT.md#5-host-ports)):
 `tenant_resolver`, `feature_gate`, `security.actor_resolver`, `security.access_checker`, `actor_directory`,
 `audit_sink`, `issue_participant`, `issuer.provider` (with `issuer.storage: provider`), `series.provider`,
-`customers.provider`, `tax.rate_catalogue`, `tax.tax_id_validator`, `tax.exchange_rates`, `documents.renderer`,
+`customers.provider`, `tax.rate_catalogue`, `tax.tax_id_validator`, `tax.exchange_rates`, `tax.vies_checker` (block B),
+`documents.renderer`,
 `documents.store`, `brand.provider`, `mail.sender`, `secrets.box`. Source providers are autoconfigured by their
 interface (tag `nowo_invoice_kit.source`).
 
@@ -148,6 +150,14 @@ A non-euro invoice of a Spanish issuer needs a rate per euro. With `tax.exchange
 (`ecb`); at issue an `ecb` rate dated another day is re-fetched once, and the port's answer is frozen even when it is
 dated earlier than the issue date (the latest published ECB rate on weekends and holidays). A rate typed on the draft is
 always `manual`.
+
+## VIES (block B)
+
+`tax.vies_checker`: the service id of an `InvoiceViesCheckerInterface` adapter (`check(country, vatNumber):
+ViesResult`); the kit asks it outside its write units for a business customer with a tax id in another EU member state,
+on every draft create / edit and before the issue. Keep the gateway and its keys in the host, answer within your own
+timeout and return `ViesResult::unavailable()` on failure (a throw counts as unavailable). Without it every answer is
+unavailable: domestic VAT unless the person confirms the reverse charge at the issue (audited).
 
 ## Rate limits
 

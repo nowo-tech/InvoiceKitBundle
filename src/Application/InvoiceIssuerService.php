@@ -14,15 +14,24 @@ use Nowo\InvoiceKitBundle\Application\Support\IssuerSnapshot;
 use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
 use Nowo\InvoiceKitBundle\Application\Support\Pricing;
 use Nowo\InvoiceKitBundle\Application\Support\SeriesCatalogue;
+use Nowo\InvoiceKitBundle\Application\Support\TaxOptions;
+use Nowo\InvoiceKitBundle\Application\Support\ViesCheck;
 use Nowo\InvoiceKitBundle\Domain\Enum\CustomerKind;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
+use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
+use Nowo\InvoiceKitBundle\Domain\Enum\TaxScenario;
 use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
 use Nowo\InvoiceKitBundle\Domain\Event\InvoiceIssued;
+use Nowo\InvoiceKitBundle\Domain\Event\InvoiceRectified;
 use Nowo\InvoiceKitBundle\Domain\Exception\AccessDeniedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
+use Nowo\InvoiceKitBundle\Domain\Exception\InvoiceLockedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\IssuerIncompleteException;
 use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
 use Nowo\InvoiceKitBundle\Domain\Exception\RateLimitedException;
@@ -36,8 +45,10 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssuerProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSecretBoxInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxRateCatalogueInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceViesCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
 use Nowo\InvoiceKitBundle\Domain\Read\IssueOutcome;
+use Nowo\InvoiceKitBundle\Domain\Read\RectifiedInvoiceRef;
 use Nowo\InvoiceKitBundle\Domain\Tax\TaxRuleResolver;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
@@ -50,6 +61,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxRateOption;
+use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Throwable;
 
@@ -64,6 +76,13 @@ use function implode;
  * issuer and customer snapshots, groups, mentions and the series label, runs the issue participant, and commits: a
  * rollback returns the number (gapless). The PDF is rendered after the commit and stored in unit 2
  * ({@see DocumentService}); a lock conflict there answers `CONFLICT_002`. Stateless.
+ *
+ * Block B: the VIES answer is checked again before unit 1 and decides the reverse charge under the draft's lock (never
+ * a silent change of the draft's scenario); a rectifying invoice locks its original after itself, re-reads it and
+ * records itself there (the cumulative limit per currency, `INV_014`; the original becomes `rectified_partially` or
+ * `voided`) before the number is drawn, audited `invoice.rectified` (ids, numbers, kind, cause; no amount) with the
+ * event {@see InvoiceRectified}; the issue participant receives the rectified invoice; a pro-forma never reaches the
+ * participant and is never checked against its source.
  */
 final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterface
 {
@@ -82,6 +101,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
         private ?InvoiceCustomerProviderInterface $customers = null,
         private ?InvoiceExchangeRateProviderInterface $exchangeRates = null,
         private ?InvoiceIssueParticipantInterface $participant = null,
+        private ?InvoiceViesCheckerInterface $vies = null,
     ) {
     }
 
@@ -90,7 +110,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
      */
     public function as(InvoiceCallerInterface $caller): self
     {
-        return new self($this->kit->as($caller), $this->series, $this->issuers, $this->rates, $this->box, $this->texts, $this->documents, $this->sources, $this->customers, $this->exchangeRates, $this->participant);
+        return new self($this->kit->as($caller), $this->series, $this->issuers, $this->rates, $this->box, $this->texts, $this->documents, $this->sources, $this->customers, $this->exchangeRates, $this->participant, $this->vies);
     }
 
     /**
@@ -110,17 +130,25 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
         }
         $today = $context->today();
         /** @var Invoice $draft */
-        $draft     = $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId));
-        $customer  = $this->customer($context, $draft);
-        $rate      = $this->rate($issuer, $draft, $today);
+        $draft      = $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId));
+        $rectifying = $draft->getDocumentType() === DocumentType::Rectifying;
+        // A rectifying invoice keeps its original's customer, rate and tax treatment: nothing is re-read for it.
+        $customer  = $rectifying ? null : $this->customer($context, $draft);
+        $rate      = $rectifying ? null : $this->rate($issuer, $draft, $today);
         $country   = (string) $issuer->country();
         $catalogue = $this->rates->rates($country, $today);
         $sealed    = $issuer->iban instanceof Iban ? $this->box->seal($issuer->iban->value, new SecretContext($context->tenant, DocumentService::SNAPSHOT_IBAN_PURPOSE)) : null;
+        // The VIES answer again (block B), before unit 1: external I/O never runs under a lock.
+        $vies = $rectifying ? false : ViesCheck::run($this->vies, $country, $customer ?? $draft->getCustomer(), $context->now);
         try {
             /** @var array{0: string, 1: int, 2: list<string>} $issued */
-            $issued = $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $expectedVersion, $issuer, $catalogue, $sealed, $options, $customer, $rate, $today): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $issued = $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $expectedVersion, $issuer, $catalogue, $sealed, $options, $customer, $rate, $today, $vies): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 $warnings = [];
                 $invoice  = $this->kit->draft($context, $invoiceId, $expectedVersion);
+                $type     = $invoice->getDocumentType();
+                // Lock order: the draft, then the original of a rectifying invoice (re-read under its lock), then the
+                // sequence row.
+                $original = $type === DocumentType::Rectifying ? $this->kit->invoice($context, (string) $invoice->getRectifiesInvoiceId(), true) : null;
                 if ($customer instanceof CustomerSnapshot) {
                     $invoice->changeCustomer($invoice->getCustomerRef(), $customer, $context->now);
                 }
@@ -128,6 +156,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                     $invoice->changeRate($rate, $context->now);
                     $this->kit->audit($effects, $context, 'invoice.rate.set', $invoice->getId(), null, ['source' => $rate->source, 'currency' => $rate->currency->code]);
                 }
+                $reverse  = $vies === false ? null : $this->reverseCharge($effects, $context, $invoice, $vies, $options, $warnings);
                 $snapshot = $invoice->getCustomer();
                 $lines    = $this->kit->store->lines($context->tenant, $invoice->getId());
                 $errors   = [];
@@ -150,20 +179,22 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 if ($errors !== [] || !$snapshot instanceof CustomerSnapshot) {
                     throw new InvalidInputException($errors);
                 }
-                $series                        = $this->series->resolve($context->tenant, $invoice->getDocumentType(), $invoice->getSeriesKey());
-                [$scenario, $applied, $totals] = Pricing::price($issuer->country(), $snapshot->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate());
-                if ($totals->totalMinor < 0) {
+                $series                        = $this->series->resolve($context->tenant, $type, $invoice->getSeriesKey());
+                [$scenario, $applied, $totals] = Pricing::price($issuer->country(), $snapshot->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $issuer, $catalogue, null, $reverse));
+                if ($totals->totalMinor < 0 && $type !== DocumentType::Rectifying) {
                     throw InvalidInputException::field('lines', 'error.negative_total');
                 }
                 $source = $invoice->getSource();
-                if ($source instanceof SourceRef && $this->overInvoiced($context, $source, $invoice->getCurrency(), $totals->totalMinor, $invoice->getId())) {
+                if ($type === DocumentType::Invoice && $source instanceof SourceRef && $this->overInvoiced($context, $source, $invoice->getCurrency(), $totals->totalMinor, $invoice->getId())) {
                     if (!$options->confirmOverInvoicing) {
                         throw InvalidInputException::field('confirm_over_invoicing', 'error.over_invoicing');
                     }
                     $warnings[] = 'over_invoicing';
                     $this->kit->audit($effects, $context, 'invoice.over_invoicing_confirmed', $invoice->getId());
                 }
-                $value = $this->kit->store->nextValue($context->tenant, $invoice->getDocumentType(), $series->key, NumberFormat::scope($series->format, $today, $series->key), $today);
+                // The cumulative limit of the original, checked under its row lock before a number is drawn.
+                $state = $original instanceof Invoice ? $this->rectify($original, $invoice, $totals->totalMinor, $context) : null;
+                $value = $this->kit->store->nextValue($context->tenant, $type, $series->key, NumberFormat::scope($series->format, $today, $series->key), $today);
                 if ($value === null) {
                     throw new ConflictException(ConflictException::CHRONOLOGY, null, null, ['series' => $series->key]);
                 }
@@ -181,14 +212,42 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 foreach ($totals->groups as $group) {
                     $this->kit->store->add(new InvoiceTaxGroup($invoice->getId(), $context->tenant->value, $group->key, $group)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
                 }
-                if ($this->participant instanceof InvoiceIssueParticipantInterface) {
-                    $status = $this->participant->participate(new IssuedInvoiceRecord($context->tenant, $invoice->getId(), $invoice->getDocumentType(), $number->value, $series->key, $today, $invoice->getOperationDate(), $fields, $snapshot, $scenario, $totals->groups, $invoice->getCurrency(), $totals->netMinor, $totals->taxMinor, $totals->totalMinor, $totals->totalEurMinor));
+                // A pro-forma has no fiscal value: never a VeriFactu record.
+                if ($type !== DocumentType::Proforma && $this->participant instanceof InvoiceIssueParticipantInterface) {
+                    $kind   = $invoice->getRectificationKind();
+                    $status = $this->participant->participate(new IssuedInvoiceRecord(
+                        $context->tenant,
+                        $invoice->getId(),
+                        $type,
+                        $number->value,
+                        $series->key,
+                        $today,
+                        $invoice->getOperationDate(),
+                        $fields,
+                        $snapshot,
+                        $scenario,
+                        $totals->groups,
+                        $invoice->getCurrency(),
+                        $totals->netMinor,
+                        $totals->taxMinor,
+                        $totals->totalMinor,
+                        $totals->totalEurMinor,
+                        $kind?->verifactuType(),
+                        $invoice->getRectificationCause(),
+                        $original instanceof Invoice ? [new RectifiedInvoiceRef((string) $invoice->getRectifiedNumber(), $invoice->getRectifiedIssueDate() ?? $today)] : [],
+                    ));
                     if ($status !== VerifactuStatus::Off) {
                         $invoice->markVerifactu($status, $context->now);
                     }
                 }
-                $this->kit->audit($effects, $context, 'invoice.issued', $invoice->getId(), $number->value, ['series' => $series->key, 'lines' => count($lines)]);
-                $effects->event(new InvoiceIssued($context->tenant, $context->actor, $context->now, $invoice->getId(), $number->value, $invoice->getDocumentType(), $source, $invoice->getCustomerRef()));
+                $this->kit->audit($effects, $context, 'invoice.issued', $invoice->getId(), $number->value, ['series' => $series->key, 'lines' => count($lines), 'type' => $type->value]);
+                $effects->event(new InvoiceIssued($context->tenant, $context->actor, $context->now, $invoice->getId(), $number->value, $type, $source, $invoice->getCustomerRef()));
+                if ($original instanceof Invoice && $state instanceof Lifecycle) {
+                    $kind  = $invoice->getRectificationKind() ?? RectificationKind::Differences;
+                    $cause = $invoice->getRectificationCause() ?? RectificationCause::R4;
+                    $this->kit->audit($effects, $context, 'invoice.rectified', $invoice->getId(), $number->value, ['original' => $original->getId(), 'original_number' => (string) $original->getNumber(), 'kind' => $kind->value, 'cause' => $cause->value]);
+                    $effects->event(new InvoiceRectified($context->tenant, $context->actor, $context->now, $invoice->getId(), $number->value, $original->getId(), (string) $original->getNumber(), $kind, $cause, $state));
+                }
 
                 return [$number->value, $invoice->getVersion(), $warnings];
             });
@@ -215,6 +274,57 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
         }
 
         return new IssueOutcome($invoiceId, $number, $pdf === PdfStatus::Stored || $pdf === PdfStatus::Failed ? $version + 1 : $version, $pdf, warnings: $warnings);
+    }
+
+    /**
+     * Whether the intra-EU reverse charge applies at the issue (block B, FR-023), under the draft's lock: a valid VIES
+     * answer, or a failed one with `confirmViesFailure` (stored as overridden, audited `invoice.vies_overridden` with the
+     * status). The answer must not change the draft's scenario silently: a reverse charge that appears (without the
+     * confirmation) or disappears answers 422 `INV_016`; a failed answer on a domestic draft keeps the domestic VAT with
+     * the warning `vies_invalid` / `vies_unavailable`.
+     *
+     * @param list<string> $warnings
+     *
+     * @throws InvalidInputException `INV_016`
+     */
+    private function reverseCharge(Effects $effects, InvoiceContext $context, Invoice $invoice, ?ViesResult $vies, IssueOptions $options, array &$warnings): bool
+    {
+        $failed   = $vies instanceof ViesResult && !$vies->isValid();
+        $override = $failed && $options->confirmViesFailure;
+        $reverse  = ($vies instanceof ViesResult && $vies->isValid()) || $override;
+        if ($reverse !== ($invoice->getTaxScenario() === TaxScenario::IntraEuB2b) && (!$reverse || !$options->confirmViesFailure)) {
+            throw InvalidInputException::field('confirm_vies_failure', 'error.vies_changed', InvalidInputException::VIES_CHANGED);
+        }
+        $invoice->recordVies($vies, $override, $context->now);
+        if ($vies instanceof ViesResult && $failed) {
+            if ($override) {
+                $this->kit->audit($effects, $context, 'invoice.vies_overridden', $invoice->getId(), null, ['status' => $vies->status->value]);
+            } else {
+                $warnings[] = 'vies_' . $vies->status->value;
+            }
+        }
+
+        return $reverse;
+    }
+
+    /**
+     * Records the rectifying invoice on its original (locked and re-read in this unit): the original must still be
+     * rectifiable and the cumulative limit hold (contract §9b). The rectifying draft is in the original's currency (its
+     * draft refuses another), so the limit is per currency by construction.
+     *
+     * @throws InvalidInputException `INV_014` the limit (a voided original included)
+     * @throws ConflictException `INV_002` the original is not rectifiable any more
+     */
+    private function rectify(Invoice $original, Invoice $rectifying, int $total, InvoiceContext $context): Lifecycle
+    {
+        if ($original->getLifecycle() === Lifecycle::Voided) {
+            throw InvalidInputException::field('lines', 'error.rectification_limit', InvalidInputException::RECTIFICATION_LIMIT);
+        }
+        try {
+            return $original->recordRectification($total, $rectifying->getRectificationKind() === RectificationKind::Full, $context->now);
+        } catch (InvoiceLockedException $e) {
+            throw new ConflictException(ConflictException::STATE, null, $e);
+        }
     }
 
     /**

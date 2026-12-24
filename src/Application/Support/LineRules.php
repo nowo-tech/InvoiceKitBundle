@@ -97,7 +97,7 @@ final class LineRules
      */
     public static function input(DraftLineInput $line): LineInput
     {
-        return new LineInput($line->quantityE4, $line->unitPriceMinor, $line->taxCategory === TaxCategory::Exempt ? 0 : $line->taxRateE4, $line->taxCategory, $line->discountPercentE4, $line->discountMinor, 0, $line->taxCategory === TaxCategory::Exempt ? $line->exemptionCode : null, false, $line->supplyKind);
+        return new LineInput($line->quantityE4, $line->unitPriceMinor, $line->taxCategory === TaxCategory::Exempt ? 0 : $line->taxRateE4, $line->taxCategory, $line->discountPercentE4, $line->discountMinor, 0, $line->taxCategory === TaxCategory::Exempt ? $line->exemptionCode : null, $line->subjectToWithholding, $line->supplyKind);
     }
 
     /**

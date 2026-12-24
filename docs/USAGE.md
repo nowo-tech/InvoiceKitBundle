@@ -34,6 +34,40 @@ $delivery->send($id, new SendInput(['buyer@example.com']));
 
 Quantities and rates are integers in ten-thousandths (`e4`); amounts are integers in the currency's minor units.
 
+Block B (0.4.0):
+
+```php
+use Nowo\InvoiceKitBundle\Application\Input\IssueOptions;
+use Nowo\InvoiceKitBundle\Application\Input\RectificationInput;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceId;
+use Nowo\InvoiceKitBundle\Domain\Value\Percent;
+
+// A rectifying invoice by differences (a 20.00 discount at 21 %), issued like any draft: 422 INV_014 over the limit.
+$draft = $rectification->createDraft(new InvoiceId($id), new RectificationInput(
+    RectificationKind::Differences, RectificationCause::R1, null,
+    [new DraftLineInput('Agreed discount', 10_000, -2_000, 210_000)],
+));
+$issuer->issue($draft->id, $draft->version);
+// Full: the original's lines negated, the original becomes voided.
+$rectification->createDraft(new InvoiceId($id), new RectificationInput(RectificationKind::Full, RectificationCause::R4));
+
+// A pro-forma, then the invoice draft made from it (or withdraw it).
+$proforma = $drafts->createBlank(new DraftInput(customer: $customer, lines: $lines, type: DocumentType::Proforma));
+$issuer->issue($proforma, $version);
+$invoiceDraft = $proformas->convertToInvoice(new InvoiceId($proforma));
+
+// IRPF 15 % on the lines marked subject to it; recargo de equivalencia on.
+$drafts->update($id, new DraftInput(withholdingRate: new Percent(150_000), recargo: true), $version);
+// Reverse charge although VIES did not validate the VAT number (audited invoice.vies_overridden).
+$issuer->issue($id, $version, new IssueOptions(confirmViesFailure: true));
+```
+
+`$rectification` is `RectificationServiceInterface`, `$proformas` `ProformaServiceInterface`. The issue outcome's
+`warnings` may carry `vies_invalid` / `vies_unavailable` (domestic VAT applied) and `over_invoicing`.
+
 ## Sources
 
 Implement `InvoiceSourceProviderInterface` (autoconfigured) to let users create drafts from your documents:

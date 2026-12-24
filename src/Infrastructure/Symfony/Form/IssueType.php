@@ -12,7 +12,8 @@ use Symfony\Component\Form\FormBuilderInterface;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 /**
- * Confirms an issue: the draft's version and the confirmation of invoicing more than the source (Q-IK-22).
+ * Confirms an issue: the draft's version, the confirmation of invoicing more than the source (Q-IK-22) and that of the
+ * intra-EU reverse charge despite a failed VIES answer (block B).
  *
  * @extends AbstractType<mixed>
  */
@@ -28,6 +29,7 @@ final class IssueType extends AbstractType
     {
         $builder
             ->add('confirm_over_invoicing', CheckboxType::class, ['label' => 'issue.confirm_over_invoicing', 'required' => false])
+            ->add('confirm_vies_failure', CheckboxType::class, ['label' => 'issue.confirm_vies_failure', 'help' => 'issue.confirm_vies_failure_help', 'required' => false])
             ->add('version', HiddenType::class);
     }
 
