@@ -79,6 +79,7 @@ invoice lock and commits before the mail leaves: a concurrent or retried sweep r
 and finds nothing due (the unique `(tenant_id, invoice_id, step)` row is the backstop). A mail that fails leaves the
 step `failed` (not retried); a process that dies between the units leaves it `pending`, never re-sent:
 `InvoiceReminderServiceInterface::stuckCount()` and the sweep command report those older than the grace period
-(`--stuck-minutes`, default 30; exit 1) so someone can check the mail log. The candidates of a sweep are filtered in the
+(`--stuck-minutes`, default 30; exit 1) and claimed within the 7 days before it, so someone can check the mail log and a
+single crash does not fail every later sweep. The candidates of a sweep are filtered in the
 query by the step windows (no page of invoices waiting for their next interval can starve the ones due). The record unit's final lock
 conflict answers `CONFLICT_002` (the mail left).

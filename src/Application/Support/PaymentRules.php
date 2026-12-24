@@ -53,23 +53,19 @@ final class PaymentRules
     /**
      * Best-effort detection of a payment card number in a text (a reference holding one is refused; no card data
      * should ever be typed): every run of digits broken only by one or two separators (spaces, no-break spaces, dots,
-     * dashes, underscores, slashes) is read as one digit string, valid IBANs are left out first, and each window of 13
-     * to 19 digits of it that starts with a known card prefix for its length and passes the Luhn check counts.
+     * dashes, underscores, slashes) is read as one digit string, IBANs of a listed country at the start of a word are
+     * left out first, and a whole run of 13 to 19 digits with a known card prefix for its length that passes the Luhn
+     * check counts. Not detected: a card glued to other digits (a longer run) or dressed as a valid IBAN; ordinary
+     * references (longer runs, dates, invoice and order numbers) are never refused for the digits around them.
      */
     public static function hasCardNumber(string $text): bool
     {
-        $text = self::withoutIbans($text);
-        preg_match_all('/\d(?:[ .\-_\/\x{00A0}\x{202F}]{0,2}\d)*/u', $text, $runs);
+        preg_match_all('/\d(?:[ .\-_\/]{0,2}\d)*/', self::withoutIbans($text), $runs);
         foreach ($runs[0] as $run) {
             $digits = (string) preg_replace('/\D/', '', $run);
             $length = strlen($digits);
-            for ($size = 13; $size <= 19 && $size <= $length; ++$size) {
-                for ($start = 0; $start + $size <= $length; ++$start) {
-                    $window = substr($digits, $start, $size);
-                    if (self::cardPrefix($window) && self::luhn($window)) {
-                        return true;
-                    }
-                }
+            if ($length >= 13 && $length <= 19 && self::cardPrefix($digits) && self::luhn($digits)) {
+                return true;
             }
         }
 
@@ -96,30 +92,32 @@ final class PaymentRules
     }
 
     /**
-     * The text with every valid IBAN (letters upper-cased, single spaces allowed between its characters) blanked out:
-     * an account number is not a card.
+     * The text with every valid IBAN blanked out (an account number is not a card): only a listed country code at the
+     * start of a word, with that country's exact length (letters upper-cased, single spaces allowed between its
+     * characters).
      */
     private static function withoutIbans(string $text): string
     {
         $text = strtoupper(str_replace(["\u{00A0}", "\u{202F}"], ' ', $text));
-        preg_match_all('/[A-Z]{2}[0-9]{2}/', $text, $starts, PREG_OFFSET_CAPTURE);
-        foreach ($starts[0] as [, $offset]) {
+        preg_match_all('/\b([A-Z]{2})[0-9]{2}/', $text, $starts, PREG_OFFSET_CAPTURE);
+        foreach ($starts[0] as $n => [, $offset]) {
+            $length = Iban::lengthOf($starts[1][$n][0]);
+            if ($length === null) {
+                continue;
+            }
             $compact = '';
-            $ends    = [];
-            for ($i = $offset, $n = strlen($text); $i < $n && strlen($compact) < 34; ++$i) {
+            $end     = $offset;
+            for ($i = $offset, $all = strlen($text); $i < $all && strlen($compact) < $length; ++$i) {
                 $c = $text[$i];
                 if (ctype_alnum($c)) {
                     $compact .= $c;
-                    $ends[strlen($compact)] = $i;
+                    $end = $i;
                 } elseif ($c !== ' ' || $text[$i - 1] === ' ') {
                     break;
                 }
             }
-            for ($length = strlen($compact); $length >= 15; --$length) {
-                if (Iban::isValid(substr($compact, 0, $length))) {
-                    $text = substr_replace($text, str_repeat(' ', $ends[$length] - $offset + 1), $offset, $ends[$length] - $offset + 1);
-                    break;
-                }
+            if (strlen($compact) === $length && Iban::isValid($compact)) {
+                $text = substr_replace($text, str_repeat(' ', $end - $offset + 1), $offset, $end - $offset + 1);
             }
         }
 

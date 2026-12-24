@@ -352,8 +352,11 @@ has nothing to collect, a voided invoice is annulled).
 `error.payment_currency`), dated in the tenant's zone, not after today and not before the invoice's issue date (422
 `INPUT_001` `paid_on` `error.payment_date_before_issue`: an advance belongs on a pro-forma), with a method, an optional
 reference (one line ≤ 140; **best-effort detection, do not enter card data**: digit runs broken only by one or two
-spaces, no-break spaces, dots, dashes, underscores or slashes are read as one, valid IBANs are left out, and any window
-of 13 – 19 digits with a known card prefix for its length that passes the Luhn check refuses the reference) and an
+spaces, no-break spaces, dots, dashes, underscores or slashes are read as one; IBANs are left out (a listed country
+code at the start of a word, with that country's exact length, passing mod-97); a whole run of 13 – 19 digits with a
+known card prefix for its length that passes the Luhn check refuses the reference. Not detected, by design so ordinary
+bank, SEPA and invoice references are never refused: a card glued to other digits, and a card dressed as a valid
+IBAN) and an
 idempotency key (1 – 128 visible ASCII characters), unique per tenant **and origin** (a manual key never meets a gateway
 event's; the payment pages only accept their own `ui-` + 32 hex digit keys). One write unit:
 
@@ -394,6 +397,8 @@ already been captured, so the webhook must act on each refusal (nothing is recor
 | 422 `INV_017` | less or nothing outstanding (a double payment, a Pay link from an old e-mail, a manual payment recorded meanwhile) | refund the difference at the gateway, or alert finance |
 | 409 `INV_002` | the invoice takes no payment (voided, rectified in full, a pro-forma) | refund at the gateway |
 | 422 `INPUT_001` `amount` `error.payment_currency` | another currency than the invoice's | refund at the gateway |
+| 422 `INPUT_001` `reference` | the gateway reference is not one line ≤ 100, or reads as a card number | send the gateway's own id (never card data); if it is one, record it under another reference, or refund |
+| 422 `INPUT_001` `paid_on` | the event date is after today or before the invoice's issue date (in the tenant's zone; the kit never moves it) | convert the event's instant to the tenant's date; else record it with the issue date by hand or refund |
 | 422 `IDEMP_002` | the event id was used for another request | a bug on the host (two events under one id): alert |
 | 404 | gate off, or no such invoice in the tenant | alert; never retry blindly |
 
@@ -424,7 +429,8 @@ range per last recorded step), so invoices waiting for their next interval never
 ```
 
 A process that dies between the claim and the record unit leaves the reminder `pending`: it is never re-sent (at most
-once per step) and `stuckCount()` reports those older than a grace period. The console command
+once per step) and `stuckCount()` reports those older than a grace period, for 7 days (one crash does not fail every
+later sweep). The console command
 `nowo:invoice-kit:reminders:send --tenant=<id> [--limit=100] [--dry-run] [--stuck-minutes=30]` sweeps one tenant
 (schedule it daily per tenant); it prints counts only and exits 1 when a reminder failed or reminders are stuck pending. Tokens of the reminder
 templates: those of the send e-mail plus `{outstanding}` and `{pay_link}`.

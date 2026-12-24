@@ -39,9 +39,10 @@ interface InvoiceReminderServiceInterface
     public function send(TenantRef $tenant, InvoiceId $invoice): ReminderOutcome;
 
     /**
-     * How many reminders of the tenant stay `pending` longer than `$minutes` (1 – 10080): the process stopped between
-     * the claim and the record (the mail may or may not have left). They are never re-sent (at most once per step);
-     * the sweep reports them so someone can check.
+     * How many reminders of the tenant stay `pending` longer than `$minutes` (1 – 10080), counting only those claimed
+     * in the 7 days before that (a single crash is reported for a week, not by every sweep for ever): the process
+     * stopped between the claim and the record (the mail may or may not have left). They are never re-sent (at most
+     * once per step); the sweep reports them so someone can check.
      *
      * @throws NotAvailableException the gate is off for the tenant
      */

@@ -46,6 +46,14 @@ final readonly class Iban
     }
 
     /**
+     * The IBAN length of a listed country code, or null.
+     */
+    public static function lengthOf(string $country): ?int
+    {
+        return self::LENGTHS[$country] ?? null;
+    }
+
+    /**
      * Whether a normalised IBAN passes the country length and mod-97 checks.
      */
     public static function isValid(string $normal): bool

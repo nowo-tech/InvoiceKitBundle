@@ -44,7 +44,6 @@ use Nowo\InvoiceKitBundle\Domain\Value\Text;
 use function array_filter;
 use function array_map;
 use function array_values;
-use function count;
 use function implode;
 use function in_array;
 use function is_array;
@@ -640,8 +639,9 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         }
         $query = $this->em()->createQueryBuilder()->select('i')->from(Invoice::class, 'i')
             ->where('i.tenantId = :tenant')->andWhere('i.documentType = :type')->andWhere('i.lifecycle IN (:open)')
-            ->andWhere('i.outstandingMinor > 0')->andWhere('i.dueDate IS NOT NULL')
+            ->andWhere('i.paymentStatus IN (:owing)')->andWhere('i.outstandingMinor > 0')->andWhere('i.dueDate IS NOT NULL')
             ->andWhere('i.pdfStatus = :stored')->andWhere('i.redactedAt IS NULL')
+            ->setParameter('owing', [PaymentStatus::Unpaid->value, PaymentStatus::PartiallyPaid->value])
             ->setParameter('tenant', $tenant->value)->setParameter('type', DocumentType::Invoice->value)->setParameter('open', [Lifecycle::Issued->value, Lifecycle::RectifiedPartially->value])
             ->setParameter('stored', PdfStatus::Stored->value);
         $any = $query->expr()->orX();
@@ -666,15 +666,14 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     /**
      * {@inheritDoc}
      */
-    public function stuckReminders(TenantRef $tenant, DateTimeImmutable $before): int
+    public function stuckReminders(TenantRef $tenant, DateTimeImmutable $from, DateTimeImmutable $before): int
     {
-        $rows = $this->em()->createQueryBuilder()->select('r')->from(InvoiceReminder::class, 'r')
-            ->where('r.tenantId = :tenant')->andWhere('r.status = :pending')->andWhere('r.createdAt < :before')
+        // tenant_id compares exactly (binary collation on MySQL / MariaDB): a COUNT needs no re-check in PHP.
+        return $this->int($this->em()->createQueryBuilder()->select('COUNT(r.id)')->from(InvoiceReminder::class, 'r')
+            ->where('r.tenantId = :tenant')->andWhere('r.status = :pending')->andWhere('r.createdAt >= :from')->andWhere('r.createdAt < :before')
             ->setParameter('tenant', $tenant->value)->setParameter('pending', ReminderStatus::Pending->value)
-            ->setParameter('before', $before, Type\UtcDateTimeType::NAME)->setMaxResults(10_000)
-            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
-
-        return count($this->exact($rows, InvoiceReminder::class, $tenant));
+            ->setParameter('from', $from, Type\UtcDateTimeType::NAME)->setParameter('before', $before, Type\UtcDateTimeType::NAME)
+            ->getQuery()->getSingleScalarResult());
     }
 
     /**

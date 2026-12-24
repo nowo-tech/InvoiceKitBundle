@@ -230,6 +230,9 @@ final class ReminderServiceTest extends InvoiceTestCase
         self::assertSame(0, $this->reminders()->stuckCount(TenantRef::default(), 60));
         self::assertSame(0, $this->reminders()->stuckCount(new TenantRef('other')));
         self::assertNull($this->reminders()->send(TenantRef::default(), new InvoiceId($id))->step);
+        // Reported for a week only: one crash does not fail every later sweep.
+        $this->clock()->modify('+8 days');
+        self::assertSame(0, $this->reminders()->stuckCount(TenantRef::default()));
     }
 
     private function invoiceDue(?string $due, bool $send = true): string

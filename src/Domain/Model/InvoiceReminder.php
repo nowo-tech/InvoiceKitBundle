@@ -80,7 +80,8 @@ class InvoiceReminder
     /** The date the step became due. */
     public function getDueOn(): DateImmutable
     {
-        return DateImmutable::of($this->dueOn, 'UTC');
+        // The DATE as stored: Doctrine hydrates it at midnight in PHP's zone, never shifted to another zone.
+        return new DateImmutable($this->dueOn->format('Y-m-d'));
     }
 
     /** The state. */

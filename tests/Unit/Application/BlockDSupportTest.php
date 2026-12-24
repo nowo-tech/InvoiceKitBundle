@@ -34,7 +34,10 @@ use RuntimeException;
 use Stringable;
 
 use function is_string;
+use function mt_rand;
+use function mt_srand;
 use function preg_match;
+use function sprintf;
 use function str_repeat;
 use function strlen;
 
@@ -62,11 +65,20 @@ final class BlockDSupportTest extends TestCase
         yield 'double spaces' => ['4111  1111 1111 1111', false];
         yield 'no-break space' => ["4111\u{00A0}1111\u{00A0}1111\u{00A0}1111", false];
         yield 'underscores' => ['4111_1111_1111_1111', false];
-        yield 'digit before' => ['04111111111111111', false];
-        yield 'digits after' => ['41111111111111111234', false];
+        yield 'glued to a digit before (not detected)' => ['04111111111111111', true];
+        yield 'glued to digits after (not detected)' => ['41111111111111111234', true];
         yield 'mastercard 2-series' => ['2223 0031 2200 3222', false];
         yield 'iban spaced' => ['ES91 2100 0418 4502 0005 1332 ok', true];
         yield 'iban then a comma' => ['ES9121000418450200051332, paid', true];
+        yield 'iban broken by dashes' => ['ES91-2100-0418-4502-0005-1332', true];
+        yield 'card after a word ending in letters and digits' => ['ref12: 4111 1111 1111 1111', false];
+        yield 'unlisted country code' => ['XX12, 4111 1111 1111 1111', false];
+        yield 'card dressed as an iban (not detected)' => ['DE95 4111 1111 1111 1111 00', true];
+        yield 'twenty digits' => ['20261224000000004242', true];
+        yield 'two ten-digit groups' => ['4111111111 1111111111', true];
+        yield 'invoice and order' => ['F2026/123456 12345678', true];
+        yield 'two iso dates' => ['2026-05-12 2026-06-03', true];
+        yield 'redsys order and authorisation' => ['redsys:000123456789 411111', true];
         yield 'iban lower case' => ['es9121000418450200051332', true];
         yield 'not an iban' => ['ES0021000418450200051332', true];
         yield 'invoice and date' => ['INV F2026-00012 20261224', true];
@@ -80,6 +92,27 @@ final class BlockDSupportTest extends TestCase
     public function testReference(string $reference, bool $ok): void
     {
         self::assertSame($ok, PaymentRules::isReference($reference));
+    }
+
+    public function testOrdinaryReferencesAreNotRefused(): void
+    {
+        // ZPR-v-1: the shapes of SEPA, bank and invoice references (random digits) are never taken for a card.
+        mt_srand(20261224);
+        $digits = static function (int $n): string {
+            $out = '';
+            for ($i = 0; $i < $n; ++$i) {
+                $out .= (string) mt_rand(0, 9);
+            }
+
+            return $out;
+        };
+        $refused = 0;
+        for ($i = 0; $i < 2_000; ++$i) {
+            foreach ([$digits(20), $digits(10) . ' ' . $digits(10), 'F2026/' . $digits(6) . ' ' . $digits(8), sprintf('2026-%02d-%02d 2026-%02d-%02d', mt_rand(1, 12), mt_rand(1, 28), mt_rand(1, 12), mt_rand(1, 28))] as $reference) {
+                $refused += PaymentRules::hasCardNumber($reference) ? 1 : 0;
+            }
+        }
+        self::assertSame(0, $refused);
     }
 
     public function testKeysHashesAndLinks(): void

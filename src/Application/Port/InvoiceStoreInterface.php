@@ -234,9 +234,9 @@ interface InvoiceStoreInterface
     public function reminders(TenantRef $tenant, string $invoiceId): array;
 
     /**
-     * The count of the tenant's reminders still `pending` that were claimed before `$before` (block D2; no lock).
+     * The count of the tenant's reminders still `pending` that were claimed in `[$from, $before)` (block D2; no lock).
      */
-    public function stuckReminders(TenantRef $tenant, DateTimeImmutable $before): int;
+    public function stuckReminders(TenantRef $tenant, DateTimeImmutable $from, DateTimeImmutable $before): int;
 
     /**
      * A stored API outcome.

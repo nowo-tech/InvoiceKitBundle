@@ -36,6 +36,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\ReminderSettings;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 
 use function str_repeat;
 
@@ -293,6 +294,18 @@ final class BlockDModelTest extends TestCase
         self::assertEquals([[null, null, $due->plusDays(-1)], [0, null, $due->plusDays(-1)], [1, null, $due->plusDays(-8)]], (new ReminderSettings(true, 0, 7, 2))->dueWindows($due));
         self::assertSame(-10, $due->daysTo(new DateImmutable('2026-11-30')));
         self::assertSame(21, $due->daysTo(new DateImmutable('2026-12-31')));
+    }
+
+    public function testStoredDatesNeverShiftWithThePhpZone(): void
+    {
+        // CI with TZ=Europe/Madrid: Doctrine hydrates a DATE at midnight in PHP's zone; the business date stays the same.
+        $madrid   = new DateTimeImmutable('2026-11-29 00:00:00', new DateTimeZone('Europe/Madrid'));
+        $payment  = new InvoicePayment('p1', 'default', 'i1', new DateImmutable('2026-11-29'), 100, 'EUR', null, PaymentMethod::Transfer, null, 'alice', PaymentOrigin::Manual, 'k1', 'h1', self::now());
+        $reminder = new InvoiceReminder('r1', 'default', 'i1', 0, new DateImmutable('2026-11-29'), ReminderStatus::Pending, 1, self::now());
+        (new ReflectionProperty(InvoicePayment::class, 'paidOn'))->setValue($payment, $madrid);
+        (new ReflectionProperty(InvoiceReminder::class, 'dueOn'))->setValue($reminder, $madrid);
+        self::assertSame('2026-11-29', $payment->getPaidOn()->value);
+        self::assertSame('2026-11-29', $reminder->getDueOn()->value);
     }
 
     public function testReminderSettingsRefuseOutOfRange(): void

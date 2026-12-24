@@ -20,3 +20,11 @@
       windows filtered in SQL; stuck pending reminders reported; payments in the customer export and the reference
       redaction; exact actor columns; no payment before the issue date; `InvoicePaid` on the void of a refund and the EUR
       basis documented; step 0 counted in M.
+- [x] T10 Audit ZPR-v (2d88b52): the card check tests only the whole joined run (13 – 19 digits, prefix + Luhn; Maestro
+      13 – 19), with a false-positive regression test; IBAN blanking only for listed countries at the start of a word
+      with the exact length; stuck reminders counted with COUNT() over the last 7 days; `INPUT_001` `reference` /
+      `paid_on` in the webhook table (no silent date clamp); reminder candidates filtered on the owing payment statuses.
+      CI TZ=Europe/Madrid: payment and reminder DATE columns read back by their stored date (not shifted to UTC from PHP's
+      zone), with a unit test of a Madrid-midnight hydration.
+- [ ] Follow-up (ZPR-7): the retention redaction command (a later release) must call `InvoicePayment::redactReference()`
+      with the customer snapshot redaction.

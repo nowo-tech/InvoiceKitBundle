@@ -123,7 +123,7 @@ ALTER TABLE nowo_invoice_settings ADD COLUMN reminder_body CLOB DEFAULT NULL;
    re-read the outstanding amount before it charges.
 4. **Reminders (optional).** Enable them per tenant on the settings page (off by default) and schedule
    `bin/console nowo:invoice-kit:reminders:send --tenant=<id>` daily for each tenant (it exits 1 when a reminder
-   failed or reminders stay `pending` longer than `--stuck-minutes`, default 30). "At most M" counts the reminder
+   failed or reminders stay `pending` longer than `--stuck-minutes`, default 30, reported for 7 days). "At most M" counts the reminder
    before the due date. Reminders need a mail sender (`mail.sender` or `mail.symfony_mailer`) and go to the recipients of the
    invoice's last send.
 5. **Constructors.** `InvoiceController` and `DeliveryService` (final, wired by the bundle) take a new trailing

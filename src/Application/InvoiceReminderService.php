@@ -57,6 +57,9 @@ use function preg_replace;
  */
 final readonly class InvoiceReminderService implements InvoiceReminderServiceInterface
 {
+    /** How many days a stuck `pending` reminder keeps being reported (one crash does not fail every sweep for ever). */
+    public const STUCK_DAYS = 7;
+
     /**
      * Wires the collaborators (`$sender` null: reminders are unavailable; `$systemActor`: the actor of the sweep).
      */
@@ -101,8 +104,9 @@ final readonly class InvoiceReminderService implements InvoiceReminderServiceInt
         $kit     = $this->kit($tenant);
         $context = $kit->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $before  = $context->now->modify('-' . max(1, min(10_080, $minutes)) . ' minutes');
+        $from    = $before->modify('-' . self::STUCK_DAYS . ' days');
 
-        return $kit->runner->read(static fn (): int => $kit->store->stuckReminders($context->tenant, $before));
+        return $kit->runner->read(static fn (): int => $kit->store->stuckReminders($context->tenant, $from, $before));
     }
 
     /**

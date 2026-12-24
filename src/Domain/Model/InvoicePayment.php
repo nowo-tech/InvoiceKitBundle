@@ -104,7 +104,8 @@ class InvoicePayment
     /** The payment date in the tenant's zone. */
     public function getPaidOn(): DateImmutable
     {
-        return DateImmutable::of($this->paidOn, 'UTC');
+        // The DATE as stored: Doctrine hydrates it at midnight in PHP's zone, never shifted to another zone.
+        return new DateImmutable($this->paidOn->format('Y-m-d'));
     }
 
     /** The signed amount in minor units (a refund is negative). */
