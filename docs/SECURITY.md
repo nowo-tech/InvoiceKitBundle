@@ -32,11 +32,19 @@ How InvoiceKit protects invoices, money and personal data. Reporting a vulnerabi
   can therefore redirect payments, so map `manage` only to trusted staff. Hosts should alert on the audit entry
   `invoice.issuer.changed` when its `fields` contain `iban` (the audit lists field names only, never the value).
 - `InvoiceSettingsService::get()` never returns the full issuer IBAN: the view carries the masked one only.
+- Block B writes (rectify, convert, withdraw) need `issue` + `amounts_view` like any other invoice write, and answer 404
+  for another tenant's or a missing invoice. Confirming the reverse charge despite a failed VIES answer is a fiscal
+  decision of the person: it is stored on the invoice (`vies_overridden`) and audited `invoice.vies_overridden` with the
+  status and the actor; hosts should review those entries.
 
 ## Integrity of issued invoices
 
 - Gapless numbers: drawn under the sequence row lock inside the issue unit; unique keys on `(tenant, number)` and
   `(tenant, type, series, period, value)`; a chronology guard per counter scope.
+- Rectifying invoices never change their original's fiscal columns: the persistence guard lets an issued invoice move
+  only along the block B lifecycle moves (rectified partially, voided, converted, withdrawn) with its rectified and
+  outstanding amounts. The cumulative limit is checked under the original's row lock, so two rectifying invoices issued
+  at the same time cannot exceed the original; a rectifying invoice cannot itself be rectified.
 - Immutability in three layers: domain mutators, the `onFlush` persistence guard on the kit's entity manager, and the
   SHA-256 of the stored PDF re-checked on every download and before every send (a mismatch is never served, it is
   logged critically and audited `invoice.document_tampered`).
@@ -72,8 +80,9 @@ fiscal tick. Errors carry static messages without ids, names or amounts.
 
 ## Audit and privacy
 
-Audit entries carry ids, numbers, codes, counts and field names only: never line texts, amounts, IBANs or customer
-data. GDPR: issued invoices are kept for the legal retention period (art. 17.3.b); erasure deletes drafts, forgets the
+Audit entries carry ids, numbers, codes, counts and field names only: never line texts, amounts, IBANs, VAT numbers
+or customer data (`invoice.rectified` carries ids, numbers, kind and cause; `invoice.vies_overridden` the VIES status).
+The VAT number reaches the host's VIES adapter only, never a log of the kit. GDPR: issued invoices are kept for the legal retention period (art. 17.3.b); erasure deletes drafts, forgets the
 customer reference and redacts delivery recipients; actor ids can be pseudonymised. The retention redaction command
 ships in a later release (no 0.1.0 invoice reaches the end of its retention before then).
 

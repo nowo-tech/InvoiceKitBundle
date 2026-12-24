@@ -16,12 +16,13 @@ use Nowo\InvoiceKitBundle\Domain\Model\StoredDocument;
 
 use function array_diff;
 use function array_keys;
+use function in_array;
 use function is_string;
 
 /**
  * The persistence guard of issued invoices (contract §11, defence in depth behind the domain): on every flush of the
  * kit's entity manager it refuses a change of any column of an invoice that was issued before the flush except the
- * delivery, document, payment and note columns; any insert, update or delete of the lines or tax groups of such an
+ * delivery, document, payment, rectification total and note columns (and the lifecycle along the block B moves); any insert, update or delete of the lines or tax groups of such an
  * invoice (an issue flush, whose invoice was still a draft, inserts its groups); the deletion of an issued invoice; and
  * any update or deletion of a stored document (insert-only). The two exceptions: the customer redaction (the snapshot
  * columns, only with `redactedAt` in the same change set) and the document removal (a stored document deleted in the
@@ -34,8 +35,14 @@ final readonly class ImmutabilityGuard
     /** Customer snapshot columns the retention redaction may clear (with `redactedAt` in the same change set). */
     public const REDACTION = ['customerName', 'customerTaxId', 'customerTaxIdKey', 'customerTaxIdKind', 'customerAddressLine1', 'customerAddressLine2', 'customerPostalCode', 'customerCity', 'customerRegion', 'customerEmail', 'customerEmailKey'];
 
-    /** Columns an issued invoice may still change (properties). */
-    public const WRITABLE = ['deliveryStatus', 'lastSentAt', 'sendCount', 'internalNotes', 'pdfStatus', 'documentHash', 'paymentStatus', 'paidMinor', 'outstandingMinor', 'rectifiedTotalMinor', 'verifactuStatus', 'redactedAt', 'customerRefType', 'customerRefId', 'version', 'updatedAt'];
+    /** Columns an issued invoice may still change (properties); `lifecycle` only along {@see self::TRANSITIONS}. */
+    public const WRITABLE = ['deliveryStatus', 'lastSentAt', 'sendCount', 'internalNotes', 'pdfStatus', 'documentHash', 'paymentStatus', 'paidMinor', 'outstandingMinor', 'rectifiedTotalMinor', 'verifactuStatus', 'redactedAt', 'customerRefType', 'customerRefId', 'convertedInvoiceId', 'version', 'updatedAt'];
+
+    /**
+     * The lifecycle moves of an issued document (block B): an invoice rectified (partially, then voided), a pro-forma
+     * converted or withdrawn. Any other change of `lifecycle` after the issue is refused.
+     */
+    public const TRANSITIONS = ['issued>rectified_partially', 'issued>voided', 'rectified_partially>rectified_partially', 'rectified_partially>voided', 'issued>converted', 'issued>withdrawn'];
 
     /**
      * Doctrine `onFlush` listener.
@@ -50,7 +57,9 @@ final readonly class ImmutabilityGuard
             if ($entity instanceof Invoice && $this->wasIssued($manager, $entity->getId())) {
                 $changes  = $uow->getEntityChangeSet($entity);
                 $writable = isset($changes['redactedAt']) ? [...self::WRITABLE, ...self::REDACTION] : self::WRITABLE;
-                if (array_diff(array_keys($changes), $writable) !== []) {
+                $move     = $changes['lifecycle'] ?? null;
+                $moved    = $move !== null && is_string($move[0]) && is_string($move[1]) && in_array($move[0] . '>' . $move[1], self::TRANSITIONS, true);
+                if (array_diff(array_keys($changes), $moved ? [...$writable, 'lifecycle'] : $writable) !== []) {
                     throw new InvoiceLockedException();
                 }
             }

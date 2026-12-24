@@ -11,8 +11,10 @@ use Nowo\InvoiceKitBundle\Application\InvoiceSettingsServiceInterface;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceSettingsView;
+use Nowo\InvoiceKitBundle\Domain\Value\Decimal;
 use Nowo\InvoiceKitBundle\Domain\Value\Iban;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
+use Nowo\InvoiceKitBundle\Domain\Value\Percent;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\IssuerType;
@@ -113,7 +115,8 @@ final readonly class SettingsController
     /**
      * Saves the issuer form; whether it was saved.
      *
-     * The form has no field for the default withholding and the logo: the stored ones are carried over.
+     * The form has no field for the logo: the stored one is carried over. The default withholding (block B) is typed in
+     * percent; empty means none.
      *
      * @param FormInterface<mixed> $form
      */
@@ -121,11 +124,12 @@ final readonly class SettingsController
     {
         $data = $this->data($form);
         try {
-            $country = $this->text($data, 'country');
-            $country = $country === null ? null : strtoupper($country);
-            $taxId   = $this->text($data, 'tax_id');
-            $iban    = $this->text($data, 'iban');
-            $profile = new IssuerProfile(
+            $withholding = $this->text($data, 'default_withholding');
+            $country     = $this->text($data, 'country');
+            $country     = $country === null ? null : strtoupper($country);
+            $taxId       = $this->text($data, 'tax_id');
+            $iban        = $this->text($data, 'iban');
+            $profile     = new IssuerProfile(
                 $this->text($data, 'legal_name'),
                 $taxId === null ? null : new TaxId($taxId, $country),
                 $country === null ? null : new PostalAddress($country, $this->text($data, 'address_line1'), $this->text($data, 'address_line2'), $this->text($data, 'postal_code'), $this->text($data, 'city'), $this->text($data, 'region')),
@@ -138,7 +142,7 @@ final readonly class SettingsController
                 is_int($data['payment_terms_days'] ?? null) ? $data['payment_terms_days'] : 30,
                 $this->text($data, 'default_notes'),
                 $this->text($data, 'legal_footer'),
-                $stored?->defaultWithholding,
+                $withholding === null ? null : new Percent(Decimal::parse($withholding, 4)),
                 $stored?->logoDataUri,
             );
         } catch (InvalidArgumentException) {
@@ -168,23 +172,24 @@ final readonly class SettingsController
         $address = $issuer?->address;
 
         return [
-            'legal_name'         => $issuer?->legalName,
-            'trade_name'         => $issuer?->tradeName,
-            'tax_id'             => $issuer?->taxId?->value,
-            'country'            => $address?->country,
-            'address_line1'      => $address?->line1,
-            'address_line2'      => $address?->line2,
-            'postal_code'        => $address?->postalCode,
-            'city'               => $address?->city,
-            'region'             => $address?->region,
-            'email'              => $issuer?->email,
-            'phone'              => $issuer?->phone,
-            'bic'                => $issuer?->bic,
-            'account_holder'     => $issuer?->accountHolder,
-            'payment_terms_days' => $issuer->paymentTermsDays ?? 30,
-            'default_notes'      => $issuer?->defaultNotes,
-            'legal_footer'       => $issuer?->legalFooter,
-            'version'            => (string) $view->issuerVersion,
+            'legal_name'          => $issuer?->legalName,
+            'trade_name'          => $issuer?->tradeName,
+            'tax_id'              => $issuer?->taxId?->value,
+            'country'             => $address?->country,
+            'address_line1'       => $address?->line1,
+            'address_line2'       => $address?->line2,
+            'postal_code'         => $address?->postalCode,
+            'city'                => $address?->city,
+            'region'              => $address?->region,
+            'email'               => $issuer?->email,
+            'phone'               => $issuer?->phone,
+            'bic'                 => $issuer?->bic,
+            'account_holder'      => $issuer?->accountHolder,
+            'payment_terms_days'  => $issuer->paymentTermsDays ?? 30,
+            'default_notes'       => $issuer?->defaultNotes,
+            'legal_footer'        => $issuer?->legalFooter,
+            'default_withholding' => $issuer?->defaultWithholding instanceof Percent ? Decimal::format($issuer->defaultWithholding->e4, 4) : null,
+            'version'             => (string) $view->issuerVersion,
         ];
     }
 

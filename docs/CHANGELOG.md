@@ -14,6 +14,35 @@
 
 ## [Unreleased]
 
+### Added
+
+- Block B (0.4.0). **Rectifying invoices**: `RectificationServiceInterface::createDraft()` makes a rectifying draft of
+  an issued invoice, by differences (corrective lines, negative prices allowed) or full (the original's lines negated),
+  with the cause `R1` – `R4`, in the rectifying series; the issue locks the original, re-reads it and checks the
+  cumulative limit per currency (422 `INV_014`), moving it to `rectified_partially` or `voided`. A rectifying invoice
+  or a pro-forma cannot be rectified (422 `INV_015`). Audit `invoice.rectified`, event `InvoiceRectified`.
+- **Pro-formas**: drafts of type `proforma` (own series), issued without the issue participant, with the "no fiscal
+  value" legend; `ProformaServiceInterface::convertToInvoice()` and `withdraw()`.
+- **VIES and the intra-EU reverse charge**: the port `InvoiceViesCheckerInterface` (`tax.vies_checker`; default
+  `NullViesChecker`, always unavailable); a valid answer applies the reverse charge (goods `E5`, services `N2`, with
+  the legal mention per supply kind); a failed one keeps domestic VAT unless the issue confirms the reverse charge
+  (`IssueOptions::$confirmViesFailure`, audited `invoice.vies_overridden`); a changed answer at the issue answers 422
+  `INV_016`.
+- **IRPF withholding** (draft rate or the issuer's default, lines marked subject to it; Spanish issuer and Spanish
+  business customer) and **recargo de equivalencia** (the draft's choice or the customer's flag, at the catalogue's
+  recargo rate), on the page and the PDF (withholding line with its rate, recargo column).
+- `IssuedInvoiceRecord::$rectificationKind`, `$rectificationCause`, `$rectifiedInvoices` for the VeriFactu participant
+  (D-20261201-13 C7).
+- UI: the rectify page, convert / withdraw actions, a new pro-forma, the VIES confirmation on the issue form, the
+  withholding rate and the recargo on the draft form, the withholding flag on the lines, the default withholding on the
+  issuer form; texts in the 7 locales.
+
+### Changed
+
+- Draft lines are stored as typed; the scenario's rules are applied when priced and shown. `invoice.draft.created` and
+  `invoice.issued` carry `type`. `counts()` keeps pro-formas out of the payments and the amounts. Schema: new columns on
+  `<p>invoice` (UPGRADING "To 0.4.0").
+
 ## [0.3.1] - 2026-12-14
 
 ### Fixed

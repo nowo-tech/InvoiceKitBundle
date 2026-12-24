@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
 use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
 use Nowo\InvoiceKitBundle\Domain\Enum\CustomerKind;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\ExemptionCode;
 use Nowo\InvoiceKitBundle\Domain\Enum\SupplyKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
@@ -18,9 +19,11 @@ use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\Decimal;
 use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
+use Nowo\InvoiceKitBundle\Domain\Value\Percent;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 
+use function array_key_exists;
 use function is_array;
 use function is_scalar;
 use function strtoupper;
@@ -68,6 +71,7 @@ final class DraftForms
                 'exemption_code'   => $line->exemptionCode?->value,
                 'exemption_reason' => $line->exemptionReason,
                 'supply_kind'      => $line->supplyKind->value,
+                'withholding'      => $line->subjectToWithholding,
             ];
         }
 
@@ -83,6 +87,8 @@ final class DraftForms
             'customer_email'         => $customer?->email,
             'currency'               => $view->currency,
             'rate'                   => $detail->rate?->decimal(),
+            'withholding_rate'       => $detail->withholdingRateE4 === null ? null : Decimal::format($detail->withholdingRateE4, 4),
+            'recargo'                => $detail->recargoChoice === null ? null : ($detail->recargoChoice ? '1' : '0'),
             'locale'                 => $detail->locale,
             'operation_date'         => $detail->operationDate?->value,
             'due_date'               => $view->dueDate?->value,
@@ -94,16 +100,17 @@ final class DraftForms
     }
 
     /**
-     * The input of submitted form data.
+     * The input of submitted form data: a draft of `$type`; with `$fixedCurrency`, a rectifying draft (no customer,
+     * currency, rate nor tax choices; no `lines` key: a full one, its lines kept).
      *
      * @param array<string, mixed> $data
      *
      * @throws InvalidInputException
      */
-    public static function input(array $data, DateImmutable $today): DraftInput
+    public static function input(array $data, DateImmutable $today, DocumentType $type = DocumentType::Invoice, ?string $fixedCurrency = null): DraftInput
     {
         $errors   = [];
-        $currency = strtoupper(self::text($data, 'currency') ?? '');
+        $currency = strtoupper($fixedCurrency ?? self::text($data, 'currency') ?? '');
         try {
             $exponent = Currency::of($currency)->exponent;
         } catch (InvalidArgumentException) {
@@ -139,7 +146,21 @@ final class DraftForms
                 $dates[$field]  = null;
             }
         }
-        $lines = [];
+        $withholding = null;
+        $typedRate   = self::text($data, 'withholding_rate');
+        if ($typedRate !== null) {
+            try {
+                $withholding = new Percent(Decimal::parse($typedRate, 4));
+            } catch (InvalidArgumentException) {
+                $errors['withholding_rate'] = 'error.withholding_rate';
+            }
+        }
+        $recargo = match (self::text($data, 'recargo')) {
+            '1'     => true,
+            '0'     => false,
+            default => null,
+        };
+        $lines = array_key_exists('lines', $data) ? [] : null;
         foreach (is_array($data['lines'] ?? null) ? $data['lines'] : [] as $n => $row) {
             if (!is_array($row) || self::text($row, 'description') === null) {
                 continue;
@@ -152,6 +173,9 @@ final class DraftForms
         }
         if ($errors !== []) {
             throw new InvalidInputException($errors);
+        }
+        if ($fixedCurrency !== null) {
+            return new DraftInput(null, null, self::text($data, 'series'), null, self::text($data, 'locale'), $dates['operation_date'], $dates['due_date'], self::text($data, 'payment_terms') ?? '', self::text($data, 'customer_notes') ?? '', null, null, $lines, DocumentType::Rectifying, clearOperationDate: !$dates['operation_date'] instanceof DateImmutable);
         }
 
         return new DraftInput(
@@ -167,8 +191,11 @@ final class DraftForms
             null,
             $rate,
             $lines,
+            $type,
             clearOperationDate: !$dates['operation_date'] instanceof DateImmutable,
             clearRate: !$rate instanceof ExchangeRate,
+            withholdingRate: $withholding,
+            recargo: $recargo,
         );
     }
 
@@ -197,6 +224,7 @@ final class DraftForms
             $amount === null ? null : Decimal::parse($amount, $exponent),
             $code === null ? null : ExemptionCode::tryFrom($code),
             self::text($row, 'exemption_reason'),
+            subjectToWithholding: ($row['withholding'] ?? false) === true,
         );
     }
 

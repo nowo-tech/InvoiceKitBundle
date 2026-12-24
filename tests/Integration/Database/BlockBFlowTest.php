@@ -1,0 +1,510 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\InvoiceKitBundle\Tests\Integration\Database;
+
+use Doctrine\DBAL\Driver\AbstractException;
+use Doctrine\DBAL\Exception\LockWaitTimeoutException;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Event\OnFlushEventArgs;
+use Doctrine\ORM\Events;
+use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
+use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
+use Nowo\InvoiceKitBundle\Application\Input\IssueOptions;
+use Nowo\InvoiceKitBundle\Application\Input\RectificationInput;
+use Nowo\InvoiceKitBundle\Application\ProformaServiceInterface;
+use Nowo\InvoiceKitBundle\Application\RectificationServiceInterface;
+use Nowo\InvoiceKitBundle\Domain\Enum\CustomerKind;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
+use Nowo\InvoiceKitBundle\Domain\Enum\SupplyKind;
+use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
+use Nowo\InvoiceKitBundle\Domain\Enum\TaxScenario;
+use Nowo\InvoiceKitBundle\Domain\Enum\ViesStatus;
+use Nowo\InvoiceKitBundle\Domain\Event\InvoiceRectified;
+use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
+use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
+use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
+use Nowo\InvoiceKitBundle\Domain\Read\InvoiceLineView;
+use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
+use Nowo\InvoiceKitBundle\Domain\Read\RectifyingInvoiceView;
+use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
+use Nowo\InvoiceKitBundle\Domain\Value\Iban;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceId;
+use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
+use Nowo\InvoiceKitBundle\Domain\Value\Percent;
+use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
+use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
+use Nowo\InvoiceKitBundle\Tests\Fixtures\TestSeriesProvider;
+use Nowo\InvoiceKitBundle\Tests\Integration\Kernel\Host;
+use Nowo\TransactionDoctrine\WriteUnit\WriteUnitRetryEvent;
+use RuntimeException;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+
+use function array_column;
+use function array_filter;
+use function array_map;
+use function array_values;
+use function count;
+use function end;
+
+/**
+ * Block B end to end (InvoiceKit 0.4.0): rectifying invoices (by differences and full, the cumulative limit, the
+ * refusals, the record for the issue participant, the audit and the event), pro-formas (issue without participant,
+ * conversion, withdrawal), the VIES check and the intra-EU reverse charge, the IRPF withholding and the recargo de
+ * equivalencia.
+ */
+final class BlockBFlowTest extends InvoiceTestCase
+{
+    public function testRectificationByDifferences(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $original = $this->draft();
+        self::assertSame('F2026-00001', $this->issue($original)->number);
+        /** @var list<InvoiceRectified> $events */
+        $events = [];
+        $this->inner(EventDispatcherInterface::class)->addListener(InvoiceRectified::class, static function (InvoiceRectified $event) use (&$events): void {
+            $events[] = $event;
+        });
+
+        $draft = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R1, null, [new DraftLineInput('Discount', 10_000, -2_000, 210_000)], 'Agreed discount'));
+        self::assertSame(DocumentType::Rectifying, $draft->type);
+        self::assertSame(-2_420, $draft->totalMinor);
+        $detail = $this->reader()->get($draft->id);
+        self::assertSame('F2026-00001', $detail->rectifies?->number);
+        self::assertSame(RectificationKind::Differences, $detail->rectifies->kind);
+        self::assertSame(RectificationCause::R1, $detail->rectifies->cause);
+        self::assertSame($original, $detail->rectifies->invoiceId);
+        self::assertSame('Agreed discount', $detail->customerNotes);
+        // The original's customer stays: a rectifying draft refuses another one, its currency and its tax choices.
+        try {
+            $this->drafts()->update($draft->id, new DraftInput(customer: self::customer('ES', '28002')), $this->version($draft->id));
+            self::fail('The customer of a rectifying draft is fixed.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(['customer' => 'error.rectifying_fixed'], $e->errors);
+        }
+        $this->drafts()->update($draft->id, new DraftInput(lines: [new DraftLineInput('Discount', 10_000, -2_000, 210_000), new DraftLineInput('Return', 10_000, -1_000, 210_000)]), $this->version($draft->id));
+
+        $outcome = $this->issue($draft->id);
+        self::assertSame('R2026-00001', $outcome->number);
+        $original_ = $this->reader()->get($original);
+        self::assertSame(Lifecycle::RectifiedPartially, $original_->invoice->lifecycle);
+        self::assertSame(12_100 - 3_630, $original_->invoice->outstandingMinor);
+        self::assertCount(1, $original_->rectifiedBy);
+        self::assertSame('R2026-00001', $original_->rectifiedBy[0]->number);
+        self::assertSame(-3_630, $original_->rectifiedBy[0]->total->minor);
+        self::assertSame(Lifecycle::Issued, $original_->rectifiedBy[0]->lifecycle);
+        $issued = $this->reader()->get($draft->id);
+        self::assertSame(0, $issued->invoice->outstandingMinor);
+        self::assertSame(Lifecycle::Issued, $issued->invoice->lifecycle);
+
+        $record = $this->lastRecord();
+        self::assertSame(DocumentType::Rectifying, $record->type);
+        self::assertSame('I', $record->rectificationKind);
+        self::assertSame(RectificationCause::R1, $record->rectificationCause);
+        self::assertCount(1, $record->rectifiedInvoices);
+        self::assertSame('F2026-00001', $record->rectifiedInvoices[0]->number);
+        self::assertSame('2026-11-29', $record->rectifiedInvoices[0]->issueDate->value);
+        self::assertSame(-3_630, $record->totalMinor);
+        self::assertNull($this->st()->participations[0]->rectificationKind);
+
+        $audit = $this->audit('invoice.rectified');
+        self::assertCount(1, $audit);
+        self::assertSame($draft->id, $audit[0]->invoiceId);
+        self::assertSame('R2026-00001', $audit[0]->number);
+        self::assertSame(['original' => $original, 'original_number' => 'F2026-00001', 'kind' => 'differences', 'cause' => 'R1'], $audit[0]->data);
+        self::assertCount(1, $events);
+        self::assertSame($original, $events[0]->originalId);
+        self::assertSame('F2026-00001', $events[0]->originalNumber);
+        self::assertSame(Lifecycle::RectifiedPartially, $events[0]->originalLifecycle);
+        self::assertSame(RectificationKind::Differences, $events[0]->kind);
+
+        // Over the cumulative limit: refused at the issue, nothing drawn; a rectifying invoice is not rectifiable.
+        $over = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R4, null, [new DraftLineInput('Too much', 10_000, -9_000, 210_000)]));
+        try {
+            $this->issue($over->id);
+            self::fail('The cumulative limit holds.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::RECTIFICATION_LIMIT, $e->inputCode);
+        }
+        self::assertSame(Lifecycle::Draft, $this->reader()->get($over->id)->invoice->lifecycle);
+        try {
+            $this->rectification()->createDraft(new InvoiceId($draft->id), new RectificationInput(RectificationKind::Full, RectificationCause::R1));
+            self::fail('A rectifying invoice cannot be rectified in v1.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::NOT_RECTIFIABLE, $e->inputCode);
+        }
+        try {
+            $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R1, null, null, "\x01"));
+            self::fail('Customer notes are text.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(['customer_notes' => 'error.text'], $e->errors);
+        }
+        try {
+            $this->rectification()->createDraft(new InvoiceId($over->id), new RectificationInput(RectificationKind::Full, RectificationCause::R1));
+            self::fail('A rectifying draft is not rectifiable.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::NOT_RECTIFIABLE, $e->inputCode);
+        }
+        try {
+            $this->rectification()->createDraft(new InvoiceId($this->draft()), new RectificationInput(RectificationKind::Full, RectificationCause::R1));
+            self::fail('A draft is not rectifiable.');
+        } catch (ConflictException $e) {
+            self::assertSame(ConflictException::STATE, $e->conflictCode);
+        }
+        $next = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R4, null, [new DraftLineInput('Last', 10_000, -1_000, 210_000)]));
+        self::assertSame('R2026-00002', $this->issue($next->id)->number);
+    }
+
+    public function testFullRectificationVoidsTheOriginal(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $original = $this->draft(null, [new DraftLineInput('Consulting', 15_000, 3_333, 210_000, supplyKind: SupplyKind::Services, discountMinor: 333), new DraftLineInput('Book', 10_000, 2_000, 40_000, supplyKind: SupplyKind::Goods)]);
+        $this->issue($original);
+        $total = $this->reader()->get($original)->invoice->totalMinor;
+
+        $draft = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Full, RectificationCause::R2));
+        self::assertSame(-$total, $draft->totalMinor);
+        $lines = $this->reader()->get($draft->id)->lines;
+        self::assertSame([-3_333, -2_000], array_column(array_map(static fn (InvoiceLineView $l): array => ['p' => $l->unitPriceMinor], $lines), 'p'));
+        self::assertSame(-333, $lines[0]->discountMinor);
+        try {
+            $this->drafts()->update($draft->id, new DraftInput(lines: [new DraftLineInput('Other', 10_000, -100, 210_000)]), $this->version($draft->id));
+            self::fail('A full rectifying draft keeps the original lines.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(['lines' => 'error.rectifying_full_lines'], $e->errors);
+        }
+        try {
+            $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Full, RectificationCause::R2, null, [new DraftLineInput('Other', 10_000, -100, 210_000)]));
+            self::fail('A full rectifying draft takes no lines.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(['lines' => 'error.rectifying_full_lines'], $e->errors);
+        }
+        $this->drafts()->update($draft->id, new DraftInput(customerNotes: 'Cancelled order'), $this->version($draft->id));
+
+        $this->issue($draft->id);
+        $detail = $this->reader()->get($original);
+        self::assertSame(Lifecycle::Voided, $detail->invoice->lifecycle);
+        self::assertSame(0, $detail->invoice->outstandingMinor);
+        self::assertSame('full', $this->audit('invoice.rectified')[0]->data['kind']);
+        self::assertSame('R2', $this->lastRecord()->rectificationCause?->value);
+        try {
+            $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R4));
+            self::fail('A voided invoice is fully rectified.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::RECTIFICATION_LIMIT, $e->inputCode);
+        }
+        // A draft made before the original was voided is refused at its issue.
+        self::assertNotEmpty($this->reader()->get($draft->id)->invoice->number);
+    }
+
+    public function testRectifyingDraftOfAVoidedOriginalIsRefusedAtTheIssue(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $original = $this->draft();
+        $this->issue($original);
+        $late = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R4, null, [new DraftLineInput('Late', 10_000, -100, 210_000)]));
+        $full = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Full, RectificationCause::R1));
+        $this->issue($full->id);
+        try {
+            $this->issue($late->id);
+            self::fail('The original is voided.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::RECTIFICATION_LIMIT, $e->inputCode);
+        }
+        self::assertSame(Lifecycle::Draft, $this->reader()->get($late->id)->invoice->lifecycle);
+        // The rectifying draft of a full one stays editable in its notes only; it can be deleted.
+        $this->drafts()->delete($late->id, $this->version($late->id));
+        self::assertSame([], array_values(array_filter($this->reader()->get($original)->rectifiedBy, static fn (RectifyingInvoiceView $r): bool => $r->lifecycle === Lifecycle::Draft)));
+    }
+
+    public function testProformaIssueConversionAndWithdrawal(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $ref                                     = new CustomerRef('crm.company', '7');
+        $this->st()->customers[$ref->toString()] = self::customer();
+        $proforma                                = $this->drafts()->createBlank(new DraftInput(customerRef: $ref, lines: [new DraftLineInput('Estimate', 10_000, 10_000, 210_000)], type: DocumentType::Proforma));
+        $outcome                                 = $this->issue($proforma);
+        self::assertSame('P2026-00001', $outcome->number);
+        self::assertSame([], $this->st()->participations);
+        $view = $this->reader()->get($proforma)->invoice;
+        self::assertSame(DocumentType::Proforma, $view->type);
+        self::assertSame(0, $view->outstandingMinor);
+        $counts = $this->reader()->counts($ref);
+        self::assertSame(['issued' => 1], $counts->byLifecycle);
+        self::assertSame([], $counts->byPayment);
+        self::assertSame([], $counts->amounts);
+
+        $invoice = $this->proformas()->convertToInvoice(new InvoiceId($proforma));
+        self::assertSame(DocumentType::Invoice, $invoice->type);
+        self::assertSame(Lifecycle::Draft, $invoice->lifecycle);
+        self::assertSame(12_100, $invoice->totalMinor);
+        $converted = $this->reader()->get($proforma);
+        self::assertSame(Lifecycle::Converted, $converted->invoice->lifecycle);
+        self::assertSame($invoice->id, $converted->convertedInvoiceId);
+        self::assertSame($proforma, $this->reader()->get($invoice->id)->proformaId);
+        self::assertSame('F2026-00001', $this->issue($invoice->id)->number);
+        self::assertSame(['invoice' => $invoice->id], $this->audit('invoice.proforma.converted')[0]->data);
+        try {
+            $this->proformas()->convertToInvoice(new InvoiceId($proforma));
+            self::fail('A converted pro-forma is not converted again.');
+        } catch (ConflictException $e) {
+            self::assertSame(ConflictException::STATE, $e->conflictCode);
+        }
+        try {
+            $this->proformas()->withdraw(new InvoiceId($proforma));
+            self::fail('A converted pro-forma is not withdrawn.');
+        } catch (ConflictException $e) {
+            self::assertSame(ConflictException::STATE, $e->conflictCode);
+        }
+        try {
+            $this->rectification()->createDraft(new InvoiceId($proforma), new RectificationInput(RectificationKind::Full, RectificationCause::R1));
+            self::fail('A pro-forma is not rectifiable.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::NOT_RECTIFIABLE, $e->inputCode);
+        }
+
+        $other = $this->drafts()->createBlank(new DraftInput(customer: self::customer(), lines: [new DraftLineInput('Estimate', 10_000, 5_000, 210_000)], type: DocumentType::Proforma));
+        $this->issue($other);
+        $this->proformas()->withdraw(new InvoiceId($other));
+        self::assertSame(Lifecycle::Withdrawn, $this->reader()->get($other)->invoice->lifecycle);
+        self::assertCount(1, $this->audit('invoice.proforma.withdrawn'));
+        try {
+            $this->proformas()->convertToInvoice(new InvoiceId($other));
+            self::fail('A withdrawn pro-forma is not converted.');
+        } catch (ConflictException $e) {
+            self::assertSame(ConflictException::STATE, $e->conflictCode);
+        }
+        try {
+            $this->proformas()->withdraw(new InvoiceId($invoice->id));
+            self::fail('An invoice is not withdrawn.');
+        } catch (ConflictException $e) {
+            self::assertSame(ConflictException::STATE, $e->conflictCode);
+        }
+        try {
+            $this->drafts()->createBlank(new DraftInput(type: DocumentType::Rectifying));
+            self::fail('A rectifying draft is made from its original.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(['type' => 'error.document_type'], $e->errors);
+        }
+    }
+
+    public function testViesDecidesTheReverseCharge(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $this->st()->vies = ViesStatus::Valid;
+        $id               = $this->draft(new DraftInput(customer: self::french(), lines: [new DraftLineInput('Consulting', 10_000, 10_000, 210_000), new DraftLineInput('Machine', 10_000, 5_000, 210_000, supplyKind: SupplyKind::Goods)]));
+        self::assertSame(['FR:40303265045'], $this->st()->viesChecks);
+        $draft = $this->reader()->get($id);
+        self::assertSame(TaxScenario::IntraEuB2b, $draft->scenario);
+        self::assertSame(0, $draft->invoice->taxMinor);
+        self::assertSame(ViesStatus::Valid, $draft->vies?->status);
+
+        $this->issue($id);
+        $issued = $this->reader()->get($id);
+        self::assertSame(TaxScenario::IntraEuB2b, $issued->scenario);
+        self::assertSame([TaxCategory::ReverseCharge, TaxCategory::ReverseCharge], [$issued->groups[0]->category, $issued->groups[1]->category]);
+        self::assertSame([TaxCategory::ReverseCharge, TaxCategory::ReverseCharge], [$issued->lines[0]->taxCategory, $issued->lines[1]->taxCategory]);
+        self::assertCount(2, $issued->mentions);
+        self::assertSame(TaxScenario::IntraEuB2b, $this->lastRecord()->scenario);
+        self::assertCount(2, $this->st()->viesChecks);
+
+        // The answer changed between the draft and the issue: refused unless confirmed (and the confirmation audited).
+        $changed          = $this->draft(new DraftInput(customer: self::french(), lines: [new DraftLineInput('Consulting', 10_000, 10_000, 210_000)]));
+        $this->st()->vies = ViesStatus::Invalid;
+        try {
+            $this->issue($changed);
+            self::fail('The VIES answer changed.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::VIES_CHANGED, $e->inputCode);
+        }
+        $outcome = $this->issuerService()->issue($changed, $this->version($changed), new IssueOptions(false, true));
+        self::assertSame([], $outcome->warnings);
+        self::assertTrue($this->reader()->get($changed)->viesOverridden);
+        self::assertSame(TaxScenario::IntraEuB2b, $this->reader()->get($changed)->scenario);
+        $overridden = $this->audit('invoice.vies_overridden');
+        self::assertCount(1, $overridden);
+        self::assertSame(['status' => 'invalid'], $overridden[0]->data);
+
+        // Unavailable on the draft and at the issue: domestic VAT with a warning, or the reverse charge when confirmed.
+        $this->st()->vies = new RuntimeException('VIES down');
+        $domestic         = $this->draft(new DraftInput(customer: self::french(), lines: [new DraftLineInput('Consulting', 10_000, 10_000, 210_000)]));
+        self::assertSame(TaxScenario::Domestic, $this->reader()->get($domestic)->scenario);
+        self::assertSame(ViesStatus::Unavailable, $this->reader()->get($domestic)->vies?->status);
+        self::assertSame(['vies_unavailable'], $this->issue($domestic)->warnings);
+        self::assertSame(2_100, $this->reader()->get($domestic)->invoice->taxMinor);
+        $confirmed = $this->draft(new DraftInput(customer: self::french(), lines: [new DraftLineInput('Consulting', 10_000, 10_000, 210_000)]));
+        $this->issuerService()->issue($confirmed, $this->version($confirmed), new IssueOptions(false, true));
+        self::assertSame(TaxScenario::IntraEuB2b, $this->reader()->get($confirmed)->scenario);
+        // A valid answer at the issue of a domestic draft (the draft was saved while VIES was down): refused.
+        $this->st()->vies = ViesStatus::Unavailable;
+        $late             = $this->draft(new DraftInput(customer: self::french(), lines: [new DraftLineInput('Consulting', 10_000, 10_000, 210_000)]));
+        $this->st()->vies = ViesStatus::Valid;
+        try {
+            $this->issue($late);
+            self::fail('The VIES answer changed.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::VIES_CHANGED, $e->inputCode);
+        }
+        // An edit checks again.
+        $this->drafts()->update($late, new DraftInput(paymentTerms: '30 days'), $this->version($late));
+        self::assertSame(TaxScenario::IntraEuB2b, $this->reader()->get($late)->scenario);
+        $this->issue($late);
+
+        // A rectifying invoice keeps its original's treatment, whatever VIES answers now.
+        $this->st()->vies = ViesStatus::Invalid;
+        $checks           = count($this->st()->viesChecks);
+        $rectifying       = $this->rectification()->createDraft(new InvoiceId($id), new RectificationInput(RectificationKind::Full, RectificationCause::R1));
+        $this->issue($rectifying->id);
+        self::assertSame(TaxScenario::IntraEuB2b, $this->reader()->get($rectifying->id)->scenario);
+        self::assertSame(0, $this->reader()->get($rectifying->id)->invoice->taxMinor);
+        self::assertCount($checks, $this->st()->viesChecks);
+    }
+
+    public function testWithholdingAndRecargo(): void
+    {
+        $this->kit();
+        $this->issuer(new IssuerProfile('Seller SL', new TaxId('A58818501', 'ES'), new PostalAddress('ES', 'Gran Via 1', null, '28013', 'Madrid'), 'Seller', 'seller@example.com', '+34 600', new Iban('ES9121000418450200051332'), 'CAIXESBBXXX', 'Seller SL', 15, null, null, new Percent(150_000)));
+        $lines = [new DraftLineInput('Consulting', 10_000, 10_000, 210_000, subjectToWithholding: true), new DraftLineInput('Travel', 10_000, 5_000, 210_000)];
+        $id    = $this->draft(new DraftInput(customer: self::customer(), lines: $lines));
+        $draft = $this->reader()->get($id);
+        self::assertSame(1_500, $draft->withholdingMinor);
+        self::assertSame(15_000 + 3_150 - 1_500, $draft->invoice->totalMinor);
+        self::assertTrue($draft->withholdingOffered);
+        self::assertTrue($draft->lines[0]->subjectToWithholding);
+
+        $this->drafts()->update($id, new DraftInput(withholdingRate: new Percent(70_000), recargo: true), $this->version($id));
+        $draft = $this->reader()->get($id);
+        self::assertSame(700, $draft->withholdingMinor);
+        self::assertSame(70_000, $draft->withholdingRateE4);
+        self::assertSame(780, $draft->surchargeMinor);
+        self::assertTrue($draft->recargo);
+        self::assertTrue($draft->recargoChoice);
+        self::assertSame(15_000 + 3_150 + 780 - 700, $draft->invoice->totalMinor);
+        $this->issue($id);
+        $issued = $this->reader()->get($id);
+        self::assertSame(780, $issued->surchargeMinor);
+        self::assertSame(52_000, $issued->groups[0]->surchargeRateE4);
+        self::assertSame(15_000 + 3_150 + 780 - 700, $issued->invoice->outstandingMinor);
+
+        // No withholding for a consumer; the recargo from the customer's flag.
+        $consumer = new CustomerSnapshot('Ana', new PostalAddress('ES', 'Calle 2', null, '28001', 'Madrid'), null, null, CustomerKind::Consumer, true, true);
+        $other    = $this->reader()->get($this->draft(new DraftInput(customer: $consumer, lines: $lines)));
+        self::assertSame(0, $other->withholdingMinor);
+        self::assertFalse($other->withholdingOffered);
+        self::assertSame(780, $other->surchargeMinor);
+        self::assertNull($other->recargoChoice);
+
+        // The rectifying invoice of a withheld invoice withholds the same rate on its negated lines.
+        $rectifying = $this->rectification()->createDraft(new InvoiceId($id), new RectificationInput(RectificationKind::Full, RectificationCause::R1));
+        self::assertSame(-$issued->invoice->totalMinor, $rectifying->totalMinor);
+        $this->issue($rectifying->id);
+        self::assertSame(-700, $this->reader()->get($rectifying->id)->withholdingMinor);
+    }
+
+    public function testRectifyingIssueRefusesAnOriginalThatLeftTheRectifiableStates(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $original = $this->draft();
+        $this->issue($original);
+        $draft = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R4, null, [new DraftLineInput('Fix', 10_000, -100, 210_000)]));
+        // Block C cancels issued invoices; a cancelled original is not rectifiable any more (409 INV_002).
+        $em = $this->c->get('nowo_invoice_kit.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        $em->getConnection()->executeStatement("UPDATE nowo_invoice SET lifecycle = 'cancelled' WHERE id = ?", [$original]);
+        try {
+            $this->issue($draft->id);
+            self::fail('A cancelled original is not rectifiable.');
+        } catch (ConflictException $e) {
+            self::assertSame(ConflictException::STATE, $e->conflictCode);
+        }
+        self::assertSame(Lifecycle::Draft, $this->reader()->get($draft->id)->invoice->lifecycle);
+    }
+
+    public function testConcurrentConversionIsRefusedUnderTheProformaLock(): void
+    {
+        $a       = $this->boot(['series' => ['provider' => TestSeriesProvider::class]], Host::standard());
+        $this->c = $a;
+        $this->issuer();
+        $proforma = $this->drafts()->createBlank(new DraftInput(customer: self::customer(), lines: [new DraftLineInput('Estimate', 10_000, 10_000, 210_000)], type: DocumentType::Proforma));
+        $this->issue($proforma);
+        $b = $this->boot(['series' => ['provider' => TestSeriesProvider::class]], Host::standard(), [], false);
+        // A's first conversion attempt fails at its first flush (the new draft); before its replay B converts.
+        $failed = new class {
+            public bool $done = false;
+
+            public function onFlush(OnFlushEventArgs $args): void
+            {
+                foreach ($args->getObjectManager()->getUnitOfWork()->getScheduledEntityInsertions() as $entity) {
+                    if (!$this->done && $entity instanceof Invoice) {
+                        $this->done = true;
+
+                        throw new LockWaitTimeoutException(new class('Lock wait timeout exceeded', 'HY000', 1205) extends AbstractException {}, null);
+                    }
+                }
+            }
+        };
+        $em = $a->get('nowo_invoice_kit.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+        $em->getEventManager()->addEventListener(Events::onFlush, $failed);
+        $other = null;
+        $this->inner(EventDispatcherInterface::class)->addListener(WriteUnitRetryEvent::class, function () use ($b, $proforma, &$other): void {
+            $other ??= $this->service($b, ProformaServiceInterface::class)->convertToInvoice(new InvoiceId($proforma))->id;
+        });
+        try {
+            $this->proformas()->convertToInvoice(new InvoiceId($proforma));
+            self::fail('The pro-forma was converted meanwhile.');
+        } catch (ConflictException $e) {
+            self::assertSame(ConflictException::STATE, $e->conflictCode);
+        }
+        self::assertTrue($failed->done);
+        $detail = $this->reader()->get($proforma);
+        self::assertSame(Lifecycle::Converted, $detail->invoice->lifecycle);
+        self::assertSame($other, $detail->convertedInvoiceId);
+        // Only B's invoice draft exists: A's insert was rolled back with its refusal.
+        self::assertEquals(2, $em->getConnection()->fetchOne('SELECT COUNT(*) FROM nowo_invoice'));
+    }
+
+    private function rectification(): RectificationServiceInterface
+    {
+        return $this->service($this->c, RectificationServiceInterface::class);
+    }
+
+    private function proformas(): ProformaServiceInterface
+    {
+        return $this->service($this->c, ProformaServiceInterface::class);
+    }
+
+    private static function french(): CustomerSnapshot
+    {
+        return new CustomerSnapshot('Acheteur SARL', new PostalAddress('FR', '1 rue de Rivoli', null, '75001', 'Paris'), new TaxId('FR40303265045', 'FR'), 'achat@example.com');
+    }
+
+    private function lastRecord(): IssuedInvoiceRecord
+    {
+        $records = $this->st()->participations;
+        $last    = end($records);
+        self::assertInstanceOf(IssuedInvoiceRecord::class, $last);
+
+        return $last;
+    }
+
+    /**
+     * @return list<AuditEntry>
+     */
+    private function audit(string $action): array
+    {
+        return array_values(array_filter($this->st()->audit, static fn (AuditEntry $e): bool => $e->action === $action));
+    }
+}

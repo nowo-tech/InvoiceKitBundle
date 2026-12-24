@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Domain\Read;
 
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxScenario;
 use Nowo\InvoiceKitBundle\Domain\Tax\TaxGroupTotal;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
@@ -12,15 +14,23 @@ use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 
 /**
- * An invoice as it is frozen inside the issue unit (contract §9 step 7), the input of the issue participant: tenant,
+ * An invoice as it is frozen inside the issue unit (contract §9 step 6), the input of the issue participant: tenant,
  * id, type, number, dates, the issuer snapshot fields (no IBAN), the customer snapshot, the tax groups with EUR
  * counter-values, the totals in minor units of the currency and in EUR.
+ *
+ * A rectifying invoice (block B; block C request 2) also carries the VeriFactu `TipoRectificativa`
+ * (`$rectificationKind`: `I` by differences, `S` by substitution; v1 issues `I` only, see
+ * {@see RectificationKind::verifactuType()}), the cause (`R1` – `R4`, the record's
+ * `TipoFactura`) and the rectified invoices (number and issue date; one in v1). Every other type has them null / empty.
+ * Pro-formas never reach the participant.
  */
 final readonly class IssuedInvoiceRecord
 {
     /**
      * @param array<string, string|null> $issuer issuer snapshot fields
      * @param list<TaxGroupTotal> $groups
+     * @param 'I'|'S'|null $rectificationKind
+     * @param list<RectifiedInvoiceRef> $rectifiedInvoices
      */
     public function __construct(
         public TenantRef $tenant,
@@ -39,6 +49,9 @@ final readonly class IssuedInvoiceRecord
         public int $taxMinor,
         public int $totalMinor,
         public ?int $totalEurMinor,
+        public ?string $rectificationKind = null,
+        public ?RectificationCause $rectificationCause = null,
+        public array $rectifiedInvoices = [],
     ) {
     }
 }

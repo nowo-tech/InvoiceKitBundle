@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Application\Support;
 
+use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
 use Nowo\InvoiceKitBundle\Domain\Enum\TaxScenario;
 use Nowo\InvoiceKitBundle\Domain\Exception\AmountOverflowException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
@@ -17,7 +18,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
 /**
  * The totals of a set of lines for an issuer country, a customer address, a currency and an optional exchange rate:
  * the scenario's rules applied to each line, the pure calculator, and EUR counter-values for a non-euro invoice of a
- * Spanish issuer (Q-IK-11). An overflow is the invalid input `error.total_too_large`. Stateless.
+ * Spanish issuer (Q-IK-11). An overflow is the invalid input `error.total_too_large`. Block B ({@see TaxOptions}): a
+ * forced scenario, the intra-EU reverse charge, the withholding rate and the recargo de equivalencia, which applies to
+ * the standard lines of a domestic invoice at the catalogue's recargo rate of their VAT rate. Stateless.
  *
  * @internal
  */
@@ -32,15 +35,17 @@ final class Pricing
      *
      * @return array{0: TaxScenario, 1: list<LineInput>, 2: InvoiceTotals}
      */
-    public static function price(?string $issuerCountry, ?PostalAddress $customer, array $lines, string $currency, int $exponent, ?ExchangeRate $rate): array
+    public static function price(?string $issuerCountry, ?PostalAddress $customer, array $lines, string $currency, int $exponent, ?ExchangeRate $rate, TaxOptions $tax = new TaxOptions()): array
     {
-        $scenario = $customer instanceof PostalAddress ? TaxRuleResolver::scenario($issuerCountry, $customer) : TaxScenario::Domestic;
+        $scenario = $tax->scenario ?? ($customer instanceof PostalAddress ? TaxRuleResolver::scenario($issuerCountry, $customer, $tax->reverseCharge) : TaxScenario::Domestic);
         $applied  = [];
         foreach ($lines as $line) {
-            $applied[] = TaxRuleResolver::apply($scenario, $line);
+            $line      = TaxRuleResolver::apply($scenario, $line);
+            $surcharge = $scenario === TaxScenario::Domestic && $line->category === TaxCategory::Standard ? $tax->surcharges[$line->taxRateE4] ?? 0 : 0;
+            $applied[] = $line->surchargeRateE4 === $surcharge ? $line : $line->withTax($line->category, $line->taxRateE4, $surcharge, $line->exemptionCode);
         }
         try {
-            $totals = InvoiceTotalsCalculator::compute($applied);
+            $totals = InvoiceTotalsCalculator::compute($applied, $tax->withholding);
             if ($issuerCountry === 'ES' && $currency !== 'EUR' && $rate instanceof ExchangeRate) {
                 $totals = InvoiceTotalsCalculator::withEur($totals, $exponent, $rate->perEurE6);
             }

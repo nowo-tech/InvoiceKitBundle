@@ -86,6 +86,7 @@ final class ConfigurationTree
             ->scalarNode('rate_catalogue')->defaultNull()->info('Service id of an InvoiceTaxRateCatalogueInterface; null = the bundled Spanish rates.')->end()
             ->scalarNode('tax_id_validator')->defaultNull()->info('Service id of an InvoiceTaxIdValidatorInterface; null = the bundled validator.')->end()
             ->scalarNode('exchange_rates')->defaultNull()->info('Service id of an InvoiceExchangeRateProviderInterface; null = the rate is typed on the draft.')->end()
+            ->scalarNode('vies_checker')->defaultNull()->info('Service id of an InvoiceViesCheckerInterface (block B); null = every answer "unavailable" (no reverse charge without a confirmation).')->end()
         ->end()->end();
         $c->arrayNode('documents')->addDefaultsIfNotSet()->children()
             ->scalarNode('renderer')->defaultNull()->info('Service id of an InvoiceDocumentRendererInterface; null = ReportKit with report_kit: true, else none (documents stay failed until a renderer exists).')->end()

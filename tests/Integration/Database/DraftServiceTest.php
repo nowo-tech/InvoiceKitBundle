@@ -112,7 +112,7 @@ final class DraftServiceTest extends InvoiceTestCase
             self::assertSame(['currency' => 'error.currency', 'locale' => 'error.locale', 'payment_terms' => 'error.text', 'rate' => 'error.rate_currency'], $e->errors);
         }
         try {
-            $this->drafts()->createBlank(new DraftInput(type: DocumentType::Proforma));
+            $this->drafts()->createBlank(new DraftInput(type: DocumentType::Rectifying));
             self::fail('422 expected.');
         } catch (InvalidInputException $e) {
             self::assertSame(['type' => 'error.document_type'], $e->errors);

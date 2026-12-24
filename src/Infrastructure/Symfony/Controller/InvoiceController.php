@@ -8,11 +8,14 @@ use InvalidArgumentException;
 use Nowo\InvoiceKitBundle\Application\DeliveryServiceInterface;
 use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
 use Nowo\InvoiceKitBundle\Application\Input\IssueOptions;
+use Nowo\InvoiceKitBundle\Application\Input\RectificationInput;
 use Nowo\InvoiceKitBundle\Application\Input\SendInput;
 use Nowo\InvoiceKitBundle\Application\InvoiceAccess;
 use Nowo\InvoiceKitBundle\Application\InvoiceDraftServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceIssuerServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceReaderInterface;
+use Nowo\InvoiceKitBundle\Application\ProformaServiceInterface;
+use Nowo\InvoiceKitBundle\Application\RectificationServiceInterface;
 use Nowo\InvoiceKitBundle\Domain\Enum\DeliveryStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoiceAction;
@@ -20,6 +23,8 @@ use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Enum\PaymentStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\IssuerIncompleteException;
@@ -28,17 +33,21 @@ use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDetail;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceView;
+use Nowo\InvoiceKitBundle\Domain\Read\RectificationView;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\Decimal;
 use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceId;
 use Nowo\InvoiceKitBundle\Domain\Value\Money;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\Text;
+use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\DraftType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\InvoiceFilterType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\IssueType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\NotesType;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\RectifyType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\SendType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\SourceType;
 use Nowo\UiKitBundle\View\Action;
@@ -70,8 +79,9 @@ use function is_string;
 use function trim;
 
 /**
- * The invoice pages (contract §16): list, new (blank or from a source), page, edit, DRAFT preview, issue, stored PDF,
- * send, delete and internal notes. FormKit forms with CSRF; domain refusals the user can fix are shown on the form,
+ * The invoice pages (contract §16): list, new (blank or from a source; `?type=proforma` a pro-forma), page, edit, DRAFT
+ * preview, issue, stored PDF, send, delete and internal notes; block B: rectify (a rectifying draft of an issued
+ * invoice), convert a pro-forma into an invoice draft and withdraw it. FormKit forms with CSRF; domain refusals the user can fix are shown on the form,
  * the others reach the kit's exception listener (404 / deny status / 409 / 429 / 503). Untrusted text is printed
  * escaped. Stateless.
  */
@@ -88,6 +98,8 @@ final readonly class InvoiceController
         private DeliveryServiceInterface $delivery,
         private InvoiceAccess $access,
         private ClockInterface $clock,
+        private RectificationServiceInterface $rectification,
+        private ProformaServiceInterface $proformas,
         private string $defaultCurrency = 'EUR',
         private string $defaultLocale = 'en',
     ) {
@@ -116,6 +128,7 @@ final readonly class InvoiceController
         }
         $canIssue = $this->access->can(InvoicePermission::Issue, InvoicePermission::AmountsView);
         $create   = $canIssue ? Action::create($this->ui->url('nowo_invoice_kit_new'), UiSupport::label('list.new')) : null;
+        $proforma = $canIssue ? new Action('create', UiSupport::label('list.new_proforma'), $this->ui->url('nowo_invoice_kit_new', ['type' => DocumentType::Proforma->value])) : null;
         $columns  = [
             new Column('number', UiSupport::label('list.col.number'), true, phone: 'primary'),
             new Column('series', UiSupport::label('list.col.series'), priority: 2),
@@ -128,7 +141,7 @@ final readonly class InvoiceController
             new Column('payment', UiSupport::label('list.col.payment'), priority: 2),
         ];
         $page = new ListPage(
-            new PageHeader(UiSupport::label('list.title'), UiSupport::label('list.intro'), $create instanceof Action ? [$create] : []),
+            new PageHeader(UiSupport::label('list.title'), UiSupport::label('list.intro'), array_values(array_filter([$create, $proforma]))),
             $columns,
             $rows,
             $form->createView(),
@@ -177,11 +190,15 @@ final readonly class InvoiceController
 
             return $this->formPage($form, 'new.from_source_title', 'new.from_source_intro', 'new.from_source_submit', $this->ui->url('nowo_invoice_kit_list'), 'invoice-new-source');
         }
+        $type = $request->query->get('type') === DocumentType::Proforma->value ? DocumentType::Proforma : DocumentType::Invoice;
+        if ($type === DocumentType::Proforma) {
+            $series = $this->seriesChoices($type);
+        }
         $form = $this->ui->form(DraftType::class, DraftForms::blank(array_values($series)[0] ?? 'default', $this->defaultCurrency, $this->defaultLocale), ['series' => $series], 'invoice_draft');
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             try {
-                $id = $this->drafts->createBlank(DraftForms::input($this->data($form), $this->today()));
+                $id = $this->drafts->createBlank(DraftForms::input($this->data($form), $this->today(), $type));
                 $this->ui->flash($request, 'success', 'flash.created');
 
                 return $this->ui->redirect('nowo_invoice_kit_show', ['id' => $id]);
@@ -190,7 +207,9 @@ final readonly class InvoiceController
             }
         }
 
-        return $this->formPage($form, 'new.title', 'new.intro', 'form.save', $this->ui->url('nowo_invoice_kit_list'), 'invoice-new');
+        return $type === DocumentType::Proforma
+            ? $this->formPage($form, 'new.proforma_title', 'new.proforma_intro', 'form.save', $this->ui->url('nowo_invoice_kit_list'), 'invoice-new-proforma')
+            : $this->formPage($form, 'new.title', 'new.intro', 'form.save', $this->ui->url('nowo_invoice_kit_list'), 'invoice-new');
     }
 
     /**
@@ -202,6 +221,7 @@ final readonly class InvoiceController
         $view   = $detail->invoice;
         $money  = static fn (int $minor): string => Money::format($minor, $view->exponent) . ' ' . $view->currency;
         $items  = [
+            new DetailItem(UiSupport::label('show.type'), $this->ui->trans('type.' . $view->type->value)),
             new DetailItem(UiSupport::label('show.number'), $view->number ?? '—'),
             new DetailItem(UiSupport::label('show.series'), $view->seriesLabel),
             new DetailItem(UiSupport::label('show.lifecycle'), $this->ui->trans('lifecycle.' . $view->lifecycle->value)),
@@ -214,6 +234,13 @@ final readonly class InvoiceController
             new DetailItem(UiSupport::label('show.tax'), $money($view->taxMinor)),
             new DetailItem(UiSupport::label('show.total'), $money($view->totalMinor)),
         ];
+        if ($detail->surchargeMinor !== 0) {
+            $items[] = new DetailItem(UiSupport::label('show.surcharge'), $money($detail->surchargeMinor));
+        }
+        if ($detail->withholdingMinor !== 0) {
+            $items[] = new DetailItem(UiSupport::label('show.withholding', ['%rate%' => Decimal::format((int) $detail->withholdingRateE4, 4)]), '−' . $money($detail->withholdingMinor));
+        }
+        $items = [...$items, ...$this->blockBItems($detail)];
         if ($detail->rate instanceof ExchangeRate) {
             $items[] = new DetailItem(UiSupport::label('show.rate'), $detail->rate->decimal() . ' ' . $view->currency . ' / EUR (' . $this->ui->trans('rate_source.' . $detail->rate->source) . ')');
         }
@@ -229,8 +256,9 @@ final readonly class InvoiceController
             $notes = $this->ui->form(NotesType::class, ['internal_notes' => $detail->internalNotes, 'version' => (string) $view->version], ['action' => $this->ui->url('nowo_invoice_kit_notes', ['id' => $id])], 'invoice_notes')->createView();
         }
         $status = match ($view->lifecycle) {
-            Lifecycle::Draft => new PageStatus(UiSupport::label('lifecycle.draft'), 'warning'),
-            default          => new PageStatus(UiSupport::label('lifecycle.' . $view->lifecycle->value), 'success'),
+            Lifecycle::Draft                                              => new PageStatus(UiSupport::label('lifecycle.draft'), 'warning'),
+            Lifecycle::Voided, Lifecycle::Withdrawn, Lifecycle::Cancelled => new PageStatus(UiSupport::label('lifecycle.' . $view->lifecycle->value), 'neutral'),
+            default                                                       => new PageStatus(UiSupport::label('lifecycle.' . $view->lifecycle->value), 'success'),
         };
         $page = new ShowPage(
             new PageHeader($view->number ?? $this->ui->trans('show.draft_title'), UiSupport::label('show.intro', ['%series%' => $view->seriesLabel]), $this->actions($detail), status: $status),
@@ -262,6 +290,7 @@ final readonly class InvoiceController
                 'rate'        => Decimal::format($line->taxRateE4, 4),
                 'exemption'   => $line->exemptionCode?->value,
                 'base'        => Money::format($line->baseMinor, $e),
+                'withholding' => $line->subjectToWithholding ? 'yes' : null,
             ];
         }
 
@@ -285,6 +314,8 @@ final readonly class InvoiceController
                 'base'     => Money::format($group->baseMinor, $e),
                 'tax'      => Money::format($group->taxMinor, $e),
                 'tax_eur'  => $group->taxEurMinor === null ? '—' : Money::format($group->taxEurMinor, 2),
+                're_rate'  => $group->surchargeRateE4 === 0 ? null : Decimal::format($group->surchargeRateE4, 4),
+                're'       => $group->surchargeRateE4 === 0 ? null : Money::format($group->surchargeMinor, $e),
             ];
         }
 
@@ -301,12 +332,19 @@ final readonly class InvoiceController
         if (!$detail->invoice->lifecycle->allows(InvoiceAction::Edit)) {
             throw new ConflictException(ConflictException::STATE);
         }
-        $form = $this->ui->form(DraftType::class, DraftForms::data($detail), ['series' => $this->seriesChoices(), 'versioned' => true], 'invoice_draft');
+        $type       = $detail->invoice->type;
+        $rectifying = $type === DocumentType::Rectifying;
+        $full       = $rectifying && $detail->rectifies?->kind === RectificationKind::Full;
+        $data       = DraftForms::data($detail);
+        if ($full) {
+            unset($data['lines']);
+        }
+        $form = $this->ui->form(DraftType::class, $data, ['series' => $this->seriesChoices($type), 'versioned' => true, 'rectifying' => $rectifying, 'lines' => !$full], 'invoice_draft');
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $data = $this->data($form);
-                $this->drafts->update($id, DraftForms::input($data, $this->today()), $this->version($data));
+                $this->drafts->update($id, DraftForms::input($data, $this->today(), $type, $rectifying ? $detail->invoice->currency : null), $this->version($data));
                 $this->ui->flash($request, 'success', 'flash.saved');
 
                 return $this->ui->redirect('nowo_invoice_kit_show', ['id' => $id]);
@@ -338,13 +376,18 @@ final readonly class InvoiceController
         if (!$detail->invoice->lifecycle->allows(InvoiceAction::Issue)) {
             throw new ConflictException(ConflictException::STATE);
         }
-        $form = $this->ui->form(IssueType::class, ['confirm_over_invoicing' => false, 'version' => (string) $detail->invoice->version], [], 'invoice_issue');
+        $form = $this->ui->form(IssueType::class, ['confirm_over_invoicing' => false, 'confirm_vies_failure' => false, 'version' => (string) $detail->invoice->version], [], 'invoice_issue');
         $form->handleRequest($request);
         if ($form->isSubmitted() && $form->isValid()) {
             try {
                 $data    = $this->data($form);
-                $outcome = $this->issuer->issue($id, $this->version($data), new IssueOptions(($data['confirm_over_invoicing'] ?? false) === true));
+                $outcome = $this->issuer->issue($id, $this->version($data), new IssueOptions(($data['confirm_over_invoicing'] ?? false) === true, ($data['confirm_vies_failure'] ?? false) === true));
                 $this->ui->flash($request, $outcome->pdf === PdfStatus::Stored ? 'success' : 'warning', $outcome->pdf === PdfStatus::Stored ? 'flash.issued' : 'flash.issued_pdf_pending', ['%number%' => $outcome->number]);
+                foreach ($outcome->warnings as $warning) {
+                    if (in_array($warning, ['vies_invalid', 'vies_unavailable'], true)) {
+                        $this->ui->flash($request, 'warning', 'flash.' . $warning);
+                    }
+                }
 
                 return $this->ui->redirect('nowo_invoice_kit_show', ['id' => $id]);
             } catch (InvalidInputException|ConflictException|IssuerIncompleteException $e) {
@@ -443,6 +486,104 @@ final readonly class InvoiceController
     }
 
     /**
+     * Starts a rectifying invoice of an issued invoice (issue + amounts; block B).
+     */
+    public function rectify(Request $request, string $id): Response
+    {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
+        $detail = $this->reader->get($id);
+        if (!$detail->invoice->lifecycle->allowsFor($detail->invoice->type, InvoiceAction::Rectify)) {
+            throw new ConflictException(ConflictException::STATE);
+        }
+        $series = $this->seriesChoices(DocumentType::Rectifying);
+        $form   = $this->ui->form(RectifyType::class, ['kind' => RectificationKind::Differences->value, 'cause' => RectificationCause::R1->value, 'series' => array_values($series)[0] ?? null], ['series' => $series], 'invoice_rectify');
+        $form->handleRequest($request);
+        if ($form->isSubmitted() && $form->isValid()) {
+            $data = $this->data($form);
+            try {
+                $kind  = RectificationKind::from(is_string($data['kind'] ?? null) ? $data['kind'] : RectificationKind::Differences->value);
+                $draft = $this->rectification->createDraft(new InvoiceId($id), new RectificationInput($kind, RectificationCause::from(is_string($data['cause'] ?? null) ? $data['cause'] : RectificationCause::R4->value), $this->optional($data, 'series'), null, $this->optional($data, 'customer_notes')));
+                $this->ui->flash($request, 'success', 'flash.rectifying_created');
+
+                return $this->ui->redirect($kind === RectificationKind::Full ? 'nowo_invoice_kit_show' : 'nowo_invoice_kit_edit', ['id' => $draft->id]);
+            } catch (InvalidInputException|ConflictException $e) {
+                $this->ui->errors($form, $e);
+            }
+        }
+
+        return $this->formPage($form, 'rectify.title', 'rectify.intro', 'rectify.submit', $this->ui->url('nowo_invoice_kit_show', ['id' => $id]), 'invoice-rectify');
+    }
+
+    /**
+     * Converts an issued pro-forma into an invoice draft (POST with the action token; block B).
+     */
+    public function convert(Request $request, string $id): RedirectResponse
+    {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
+        $this->ui->checkToken($request);
+        try {
+            $draft = $this->proformas->convertToInvoice(new InvoiceId($id));
+        } catch (ConflictException $e) {
+            $this->ui->flash($request, 'error', 'conflict.' . $e->conflictCode);
+
+            return $this->ui->redirect('nowo_invoice_kit_show', ['id' => $id]);
+        }
+        $this->ui->flash($request, 'success', 'flash.converted');
+
+        return $this->ui->redirect('nowo_invoice_kit_edit', ['id' => $draft->id]);
+    }
+
+    /**
+     * Withdraws an issued pro-forma (POST with the action token; block B).
+     */
+    public function withdraw(Request $request, string $id): RedirectResponse
+    {
+        $this->access->context(InvoicePermission::Issue, InvoicePermission::AmountsView);
+        $this->ui->checkToken($request);
+        try {
+            $this->proformas->withdraw(new InvoiceId($id));
+            $this->ui->flash($request, 'success', 'flash.withdrawn');
+        } catch (ConflictException $e) {
+            $this->ui->flash($request, 'error', 'conflict.' . $e->conflictCode);
+        }
+
+        return $this->ui->redirect('nowo_invoice_kit_show', ['id' => $id]);
+    }
+
+    /**
+     * The block B facts of a page: what a rectifying invoice rectifies, the rectifying invoices of an original, the
+     * pro-forma links and the VIES answer.
+     *
+     * @return list<DetailItem>
+     */
+    private function blockBItems(InvoiceDetail $detail): array
+    {
+        $items = [];
+        if ($detail->rectifies instanceof RectificationView) {
+            $items[] = new DetailItem(UiSupport::label('show.rectifies'), $detail->rectifies->number . ' (' . $detail->rectifies->issueDate->value . ')');
+            $items[] = new DetailItem(UiSupport::label('show.rectification_kind'), $this->ui->trans('rectification_kind.' . $detail->rectifies->kind->value));
+            $items[] = new DetailItem(UiSupport::label('show.rectification_cause'), $this->ui->trans('rectification_cause.' . $detail->rectifies->cause->value));
+        }
+        foreach ($detail->rectifiedBy as $rectifying) {
+            $items[] = new DetailItem(UiSupport::label('show.rectified_by'), ($rectifying->number ?? $this->ui->trans('list.draft')) . ' · ' . $this->ui->trans('lifecycle.' . $rectifying->lifecycle->value) . ' · ' . $rectifying->total->decimal() . ' ' . $rectifying->total->currency->code);
+        }
+        if ($detail->proformaId !== null) {
+            $items[] = new DetailItem(UiSupport::label('show.from_proforma'), $detail->proformaId);
+        }
+        if ($detail->convertedInvoiceId !== null) {
+            $items[] = new DetailItem(UiSupport::label('show.converted_into'), $detail->convertedInvoiceId);
+        }
+        if ($detail->vies instanceof ViesResult) {
+            $items[] = new DetailItem(UiSupport::label('show.vies'), $this->ui->trans('vies.' . $detail->vies->status->value) . ($detail->viesOverridden ? ' · ' . $this->ui->trans('vies.overridden') : ''));
+        }
+        if ($detail->recargo) {
+            $items[] = new DetailItem(UiSupport::label('show.recargo'), $this->ui->trans('draft.recargo_yes'));
+        }
+
+        return $items;
+    }
+
+    /**
      * The header actions of an invoice page, per lifecycle and permission.
      *
      * @return list<Action>
@@ -470,6 +611,14 @@ final readonly class InvoiceController
         }
         if ($l->allows(InvoiceAction::Send) && $view->pdf === PdfStatus::Stored && $this->delivery->canSend()) {
             $actions[] = new Action('send', UiSupport::label('show.action.send'), $this->ui->url('nowo_invoice_kit_send', ['id' => $id]));
+        }
+        $type = $view->type;
+        if ($l->allowsFor($type, InvoiceAction::Rectify)) {
+            $actions[] = new Action('custom', UiSupport::label('show.action.rectify'), $this->ui->url('nowo_invoice_kit_rectify', ['id' => $id]));
+        }
+        if ($l->allowsFor($type, InvoiceAction::Convert)) {
+            $actions[] = new Action('custom', UiSupport::label('show.action.convert'), $this->ui->url('nowo_invoice_kit_convert', ['id' => $id]), method: 'POST', csrfToken: $this->ui->actionToken(), variant: 'primary');
+            $actions[] = new Action('custom', UiSupport::label('show.action.withdraw'), $this->ui->url('nowo_invoice_kit_withdraw', ['id' => $id]), method: 'POST', csrfToken: $this->ui->actionToken(), confirm: new Confirm(UiSupport::label('show.withdraw_confirm')), variant: 'danger');
         }
         if ($l->allows(InvoiceAction::Delete)) {
             $actions[] = new Action('delete', UiSupport::label('show.action.delete'), $this->ui->url('nowo_invoice_kit_delete', ['id' => $id, 'version' => $view->version]), method: 'POST', csrfToken: $this->ui->actionToken(), confirm: Confirm::delete(UiSupport::label('show.delete_confirm')), variant: 'danger');
@@ -563,14 +712,14 @@ final readonly class InvoiceController
     }
 
     /**
-     * The series picker of a draft (label => key).
+     * The series picker of a draft of `$type` (label => key).
      *
      * @return array<string, string>
      */
-    private function seriesChoices(): array
+    private function seriesChoices(DocumentType $type = DocumentType::Invoice): array
     {
         $choices = [];
-        foreach ($this->reader->series() as $option) {
+        foreach ($this->reader->series($type) as $option) {
             $choices[$option->series->label . ' · ' . $option->nextNumber] = $option->series->key;
         }
 

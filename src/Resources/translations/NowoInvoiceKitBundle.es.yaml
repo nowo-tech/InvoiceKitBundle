@@ -30,7 +30,13 @@ draft:
   payment_terms: Condiciones de pago
   rate: Unidades por euro
   rate_help: Solo para facturas en otra moneda distinta del euro.
+  recargo: Recargo de equivalencia
+  recargo_customer: Según el cliente
+  recargo_no: No se aplica
+  recargo_yes: Se aplica
   series: Serie
+  withholding_rate: Porcentaje de retención (IRPF)
+  withholding_rate_help: 'Porcentaje; vacío: el del emisor. Se aplica a las líneas marcadas como sujetas a retención.'
 edit:
   intro: Las filas sin descripción se ignoran.
   title: Editar borrador
@@ -55,6 +61,7 @@ error:
   lines_required: La factura necesita al menos una línea.
   locale: Idioma desconocido.
   negative_total: El total no puede ser negativo.
+  not_rectifiable: Una factura rectificativa o una proforma no se puede rectificar.
   number_format_chars: El formato tiene caracteres distintos de letras, dígitos, / . _ -.
   number_format_counter: El formato necesita exactamente un {NUM}.
   number_format_month: '{MM} necesita {YYYY} o {YY}.'
@@ -67,6 +74,9 @@ error:
   rate: Tipo de cambio no válido.
   rate_currency: El tipo de cambio es de otra moneda.
   recipients: Indica de 1 a 10 correos válidos.
+  rectification_limit: Las rectificativas superarían el importe de la factura original (o ya está rectificada por completo).
+  rectifying_fixed: Una rectificativa mantiene el cliente, la moneda, el tipo de cambio y las opciones fiscales de la original.
+  rectifying_full_lines: Una rectificativa total mantiene las líneas de la original.
   reference: Una referencia es una línea de texto.
   retention_years: La conservación es de 4 a 30 años.
   sending_unavailable: El envío no está disponible ahora mismo.
@@ -81,6 +91,8 @@ error:
   too_many_lines: Demasiadas líneas.
   total_too_large: Los importes son demasiado grandes.
   unit_price: El precio unitario está fuera de rango.
+  vies_changed: 'La respuesta de VIES ha cambiado desde que se guardó el borrador: revisa el tratamiento fiscal y confirma.'
+  withholding_rate: Escribe el porcentaje de retención (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
   E2: E2 · art. 21 LIVA (exportación)
@@ -89,18 +101,25 @@ exemption:
   E5: E5 · art. 25 LIVA
   E6: E6 · otros
 flash:
+  converted: Borrador de factura creado desde la proforma.
   created: Borrador creado.
   deleted: Borrador eliminado.
   invalid: No se pudo guardar el formulario.
   issued: Factura %number% emitida.
   issued_pdf_pending: Factura %number% emitida; su PDF se guardará en breve.
+  rectifying_created: Borrador rectificativo creado.
   saved: Guardado.
   sent: Factura %number% enviada a %count% destinatario(s).
+  vies_invalid: 'Emitida con IVA nacional: el NIF-IVA no es válido en VIES.'
+  vies_unavailable: 'Emitida con IVA nacional: no se pudo consultar VIES.'
+  withdrawn: Proforma retirada.
 form:
   cancel: Cancelar
   save: Guardar
 issue:
   confirm_over_invoicing: Confirmo facturar más que el documento de origen
+  confirm_vies_failure: Aplicar la inversión del sujeto pasivo aunque VIES no haya validado el NIF-IVA
+  confirm_vies_failure_help: Solo si tienes otra prueba del alta del cliente en el IVA; la confirmación queda registrada.
   intro: 'Al emitir se asigna el siguiente número de la serie y la factura queda bloqueada: ya no se podrá editar ni eliminar.'
   submit: Emitir
   title: Emitir factura
@@ -113,6 +132,8 @@ issuer:
     city: Ciudad
     country: País (código ISO)
     default_notes: Notas por defecto
+    default_withholding: Retención por defecto (IRPF)
+    default_withholding_help: 'Porcentaje, para clientes empresa españoles; vacío: ninguna.'
     email: Correo
     iban: IBAN
     legal_footer: Pie legal
@@ -148,6 +169,7 @@ line:
   tax_category: Impuesto
   tax_rate: IVA %
   unit_price: Precio unitario
+  withholding: Sujeta a retención
 list:
   col:
     customer: Cliente
@@ -181,6 +203,7 @@ list:
     type: Tipo
   intro: Borradores y facturas emitidas de la organización.
   new: Nueva factura
+  new_proforma: Nueva proforma
   open: Abrir
   sort:
     created_at: Creación
@@ -219,11 +242,15 @@ mention:
     E6: Operación exenta de IVA.
   export_goods: Exportación de bienes exenta de IVA (artículo 21 de la Ley 37/1992).
   export_services: Servicios no sujetos al IVA español por reglas de localización (artículo 69 de la Ley 37/1992).
+  intra_eu_goods: Entrega intracomunitaria de bienes exenta de IVA (artículo 25 de la Ley 37/1992; artículo 138 de la Directiva 2006/112/CE).
+  reverse_charge: 'Inversión del sujeto pasivo: el destinatario es el obligado al pago del IVA (artículo 196 de la Directiva 2006/112/CE).'
 new:
   from_source_intro: Sus conceptos, moneda y cliente se copian en un nuevo borrador.
   from_source_submit: Crear borrador
   from_source_title: Facturar un documento
   intro: Un borrador no tiene número hasta que se emite.
+  proforma_intro: Una proforma no tiene valor fiscal; se puede convertir en factura más adelante.
+  proforma_title: Nueva proforma
   title: Nueva factura
 payment:
   overdue: Vencida
@@ -239,6 +266,8 @@ pdf:
   draft: BORRADOR
   due_date: Vencimiento
   heading: Factura
+  heading_proforma: Factura proforma
+  heading_rectifying: Factura rectificativa
   issue_date: Fecha de emisión
   issuer: Emisor
   lines: Conceptos
@@ -246,8 +275,13 @@ pdf:
   operation_date: Fecha de operación
   payment: Forma de pago
   payment_terms: Condiciones de pago
+  proforma_legend: 'Proforma: este documento no tiene valor fiscal y no es una factura.'
   quantity: Cant.
   rate: Tipo de cambio
+  rectification_cause: Causa
+  rectifies: Rectifica la factura
+  surcharge: Recargo de equivalencia
+  surcharge_rate: Tipo de recargo
   tax: IVA
   tax_eur: IVA en EUR
   tax_group: Impuesto
@@ -270,6 +304,21 @@ rate:
 rate_source:
   ecb: BCE
   manual: manual
+rectification_cause:
+  R1: R1 · Error fundado en derecho o artículo 80.1, 80.2 u 80.6 de la Ley 37/1992
+  R2: R2 · Artículo 80.3 (concurso de acreedores)
+  R3: R3 · Artículo 80.4 (créditos incobrables)
+  R4: R4 · Resto de causas
+rectification_kind:
+  differences: Por diferencias
+  full: Total (anula la original)
+rectify:
+  cause: Causa
+  intro: 'El borrador rectificativo mantiene el cliente y la moneda de la original. Total: las líneas de la original en negativo; por diferencias: escribe las líneas correctoras en el borrador.'
+  kind: Tipo
+  kind_help: Una rectificativa total anula la original; una por diferencias corrige una parte.
+  submit: Crear borrador rectificativo
+  title: Rectificar factura
 send:
   body: Mensaje
   intro: Se adjunta el PDF guardado.
@@ -299,12 +348,16 @@ settings:
   title: Ajustes de facturación
 show:
   action:
+    convert: Convertir en factura
     delete: Eliminar
     edit: Editar
     issue: Emitir
     pdf: Descargar PDF
     preview: Vista previa PDF
+    rectify: Rectificar
     send: Enviar
+    withdraw: Retirar
+  converted_into: Convertida en
   customer: Nombre
   customer_address: Dirección
   customer_email: Correo
@@ -316,6 +369,7 @@ show:
   details: Detalles
   draft_title: Borrador de factura
   due_date: Vencimiento
+  from_proforma: Desde la proforma
   group: Impuesto
   groups: Desglose de impuestos
   internal_notes: Notas internas (nunca se imprimen)
@@ -330,10 +384,20 @@ show:
   payment: Cobro
   pdf: Documento
   rate: Tipo de cambio
+  recargo: Recargo de equivalencia
+  rectification_cause: Causa de rectificación
+  rectification_kind: Tipo de rectificación
+  rectified_by: Rectificada por
+  rectifies: Rectifica
   series: Serie
+  surcharge: Recargo de equivalencia
   tax: IVA
   tax_eur: IVA en EUR
   total: Total
+  type: Tipo
+  vies: Consulta VIES
+  withdraw_confirm: ¿Retirar esta proforma? Seguirá visible.
+  withholding: Retención (%rate% %)
 supply:
   goods: Bienes
   services: Servicios
@@ -346,3 +410,10 @@ type:
   invoice: Factura
   proforma: Proforma
   rectifying: Factura rectificativa
+vies:
+  invalid: No válido
+  overridden: inversión del sujeto pasivo confirmada pese a la respuesta
+  unavailable: No disponible
+  valid: Válido
+  warning_invalid: 'El NIF-IVA del cliente no es válido en VIES: se aplica IVA nacional salvo que confirmes la inversión del sujeto pasivo al emitir.'
+  warning_unavailable: 'No se pudo consultar VIES: se aplica IVA nacional salvo que confirmes la inversión del sujeto pasivo al emitir.'

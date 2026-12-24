@@ -11,11 +11,15 @@ use Nowo\InvoiceKitBundle\Application\Support\Effects;
 use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
 use Nowo\InvoiceKitBundle\Application\Support\Pricing;
 use Nowo\InvoiceKitBundle\Application\Support\SeriesCatalogue;
+use Nowo\InvoiceKitBundle\Application\Support\TaxOptions;
+use Nowo\InvoiceKitBundle\Domain\Enum\CustomerKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\DeliveryStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\DocumentTamperedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\NotAvailableException;
@@ -24,6 +28,7 @@ use Nowo\InvoiceKitBundle\Domain\Numbering\NumberFormat;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentStoreInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssuerProviderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxRateCatalogueInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\CustomerInvoiceSummary;
 use Nowo\InvoiceKitBundle\Domain\Read\DeliveryView;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDetail;
@@ -33,14 +38,19 @@ use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListResult;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceSeriesTotals;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceView;
+use Nowo\InvoiceKitBundle\Domain\Read\RectificationView;
+use Nowo\InvoiceKitBundle\Domain\Read\RectifyingInvoiceView;
 use Nowo\InvoiceKitBundle\Domain\Read\SeriesCurrencyTotals;
 use Nowo\InvoiceKitBundle\Domain\Read\SeriesOption;
 use Nowo\InvoiceKitBundle\Domain\Read\SeriesUsage;
 use Nowo\InvoiceKitBundle\Domain\Read\SourceLedgerView;
 use Nowo\InvoiceKitBundle\Domain\Read\StoredPdf;
+use Nowo\InvoiceKitBundle\Domain\Tax\TaxRuleResolver;
+use Nowo\InvoiceKitBundle\Domain\Value\Currency;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
 use Nowo\InvoiceKitBundle\Domain\Value\DocumentHash;
+use Nowo\InvoiceKitBundle\Domain\Value\Money;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
@@ -70,6 +80,7 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         private InvoiceIssuerProviderInterface $issuers,
         private iterable $sources = [],
         ?LoggerInterface $logger = null,
+        private ?InvoiceTaxRateCatalogueInterface $rates = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -79,7 +90,7 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
      */
     public function as(InvoiceCallerInterface $caller): self
     {
-        return new self($this->kit->as($caller), $this->series, $this->documents, $this->issuers, $this->sources, $this->logger);
+        return new self($this->kit->as($caller), $this->series, $this->documents, $this->issuers, $this->sources, $this->logger, $this->rates);
     }
 
     /**
@@ -106,19 +117,26 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         $context = $this->kit->access->context(InvoicePermission::View, InvoicePermission::AmountsView);
 
         return $this->kit->runner->read(function () use ($context, $invoiceId): InvoiceDetail { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $invoice = $this->kit->invoice($context, $invoiceId);
-            $lines   = $this->kit->store->lines($context->tenant, $invoiceId);
-            $views   = [];
+            $invoice  = $this->kit->invoice($context, $invoiceId);
+            $lines    = $this->kit->store->lines($context->tenant, $invoiceId);
+            $draft    = $invoice->getLifecycle() === Lifecycle::Draft;
+            $scenario = $invoice->getTaxScenario();
+            $views    = [];
             foreach ($lines as $line) {
-                $views[] = new InvoiceLineView($line->getId(), $line->getPosition(), $line->getDescription(), $line->getQuantityE4(), $line->getUnitPriceMinor(), $line->getDiscountPercentE4(), $line->getDiscountMinor(), $line->getBaseMinor(), $line->getTaxCategory(), $line->getTaxRateE4(), $line->getExemptionCode(), $line->getExemptionReason(), $line->getSupplyKind(), $line->getProductRef(), $line->getSku(), $line->getSourceLineRef());
+                // A draft's lines as typed (the edit form); an issued document's as its scenario applied them.
+                $tax     = $draft ? $line->toInput() : TaxRuleResolver::apply($scenario, $line->toInput());
+                $views[] = new InvoiceLineView($line->getId(), $line->getPosition(), $line->getDescription(), $line->getQuantityE4(), $line->getUnitPriceMinor(), $line->getDiscountPercentE4(), $line->getDiscountMinor(), $line->getBaseMinor(), $tax->category, $tax->taxRateE4, $tax->exemptionCode, $line->getExemptionReason(), $line->getSupplyKind(), $line->getProductRef(), $line->getSku(), $line->getSourceLineRef(), $line->isSubjectToWithholding());
             }
-            if ($invoice->getLifecycle() === Lifecycle::Draft) {
+            $profile = $this->issuers->issuerOf($context->tenant);
+            if ($draft) {
                 $inputs = [];
                 foreach ($lines as $line) {
                     $inputs[] = $line->toInput();
                 }
-                $groups = Pricing::price($this->issuers->issuerOf($context->tenant)?->country(), $invoice->getCustomer()?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate())[2]->groups;
-                $issuer = null;
+                $country   = $profile?->country();
+                $catalogue = $country === null || !$this->rates instanceof InvoiceTaxRateCatalogueInterface ? [] : $this->rates->rates($country, $context->today());
+                $groups    = Pricing::price($country, $invoice->getCustomer()?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $profile, $catalogue))[2]->groups;
+                $issuer    = null;
             } else {
                 $groups = [];
                 foreach ($this->kit->store->taxGroups($context->tenant, $invoiceId) as $group) {
@@ -157,8 +175,49 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
                 $invoice->getLocale(),
                 $invoice->getCreatedBy(),
                 $invoice->getIssuedBy(),
+                $this->rectifies($invoice),
+                $this->rectifiedBy($context, $invoice),
+                $invoice->getProformaId(),
+                $invoice->getConvertedInvoiceId(),
+                $invoice->getVies(),
+                $invoice->isViesOverridden(),
+                $invoice->appliesRecargo(),
+                TaxRuleResolver::offersWithholding($draft ? $profile?->country() : ($issuer['country'] ?? null), $invoice->getCustomer()?->address, ($invoice->getCustomer()->kind ?? CustomerKind::Business) === CustomerKind::Business),
+                $invoice->getRecargoOverride(),
             );
         });
+    }
+
+    /**
+     * What a rectifying invoice rectifies (null for any other type).
+     */
+    private function rectifies(Invoice $invoice): ?RectificationView
+    {
+        $id     = $invoice->getRectifiesInvoiceId();
+        $number = $invoice->getRectifiedNumber();
+        $date   = $invoice->getRectifiedIssueDate();
+        $kind   = $invoice->getRectificationKind();
+        $cause  = $invoice->getRectificationCause();
+
+        return $id === null || $number === null || !$date instanceof DateImmutable || !$kind instanceof RectificationKind || !$cause instanceof RectificationCause ? null : new RectificationView($id, $number, $date, $kind, $cause);
+    }
+
+    /**
+     * The rectifying invoices of an invoice (one query; none for another type).
+     *
+     * @return list<RectifyingInvoiceView>
+     */
+    private function rectifiedBy(InvoiceContext $context, Invoice $invoice): array
+    {
+        if ($invoice->getDocumentType() !== DocumentType::Invoice || $invoice->getLifecycle() === Lifecycle::Draft) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->kit->store->rectifyingOf($context->tenant, $invoice->getId()) as $rectifying) {
+            $out[] = new RectifyingInvoiceView($rectifying->getId(), $rectifying->getNumber(), $rectifying->getIssueDate(), $rectifying->getLifecycle(), $rectifying->getRectificationKind() ?? RectificationKind::Differences, new Money($rectifying->getTotalMinor(), Currency::of($rectifying->getCurrency())));
+        }
+
+        return $out;
     }
 
     /**
@@ -317,6 +376,10 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
             $view                            = self::view($invoice, $today);
             $byLife[$view->lifecycle->value] = ($byLife[$view->lifecycle->value] ?? 0) + 1;
             if (!$view->lifecycle->isIssued()) {
+                continue;
+            }
+            if ($view->type === DocumentType::Proforma) {
+                // A pro-forma has no fiscal value: counted by lifecycle only, never in the payments or the amounts.
                 continue;
             }
             $byPay[$view->payment->value] = ($byPay[$view->payment->value] ?? 0) + 1;

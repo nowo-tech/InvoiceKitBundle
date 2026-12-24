@@ -16,6 +16,7 @@ breaking it.
 - [7. Tables](#7-tables)
 - [8. Status machine](#8-status-machine)
 - [9. Numbering and the issue](#9-numbering-and-the-issue)
+  - [9b. Rectifying invoices, pro-formas, VIES (block B)](#9b-rectifying-invoices-pro-formas-vies-block-b)
 - [10. Concurrency](#10-concurrency)
 - [11. Immutability](#11-immutability)
 - [12. Tax engine and rounding](#12-tax-engine-and-rounding)
@@ -97,7 +98,8 @@ All in `Nowo\InvoiceKitBundle\Domain\Value`, `final readonly`, validated in the 
 | `CustomerSnapshot` | legal name, address, `?TaxId` (required for a business at issue), e-mail, `CustomerKind`, natural person, recargo flag (block B), locale |
 | `CustomerRef`, `SourceRef` | `type` (`^[a-z][a-z0-9_.-]{0,63}$`) + opaque id, written `type:id` |
 | `InvoiceSeries` | `DocumentType`, key (`^[a-z][a-z0-9_-]{0,31}$`), label (one line ≤ 100), number format (§9) |
-| `IssuedInvoiceRecord` (`Domain\Read`) | the invoice frozen inside the issue unit: the issue participant's input |
+| `IssuedInvoiceRecord` (`Domain\Read`) | the invoice frozen inside the issue unit: the issue participant's input; block B adds `rectificationKind` (`I` / `S` / null, the VeriFactu `TipoRectificativa`), `rectificationCause` (`R1` – `R4`) and `rectifiedInvoices` (list of `RectifiedInvoiceRef`: number + issue date) |
+| `ViesResult` (block B) | `ViesStatus { Valid; Invalid; Unavailable }`, consultation id (one line ≤ 64, optional), checked-at instant; `unavailable()` |
 | `InvoiceNumber` | rendered number (≤ 60 of `A-Za-z0-9/._-`), series key, period key, counter value |
 | `ExchangeRate` | units of a non-euro currency per euro as `int $perEurE6`, date, source `ecb` / `manual` |
 | `DocumentHash` | lower-case SHA-256 hex |
@@ -108,9 +110,11 @@ All in `Nowo\InvoiceKitBundle\Domain\Value`, `final readonly`, validated in the 
 | `InvoiceOutgoingMail`, `InvoiceSentMailRef` | the e-mail handed to the host's sender and its answer |
 | `SecretContext` | tenant + purpose a sealed secret is bound to |
 
-Enums (`Domain\Enum`): `DocumentType { Invoice; Rectifying; Proforma }` (block A drafts and issues invoices only),
+Enums (`Domain\Enum`): `DocumentType { Invoice; Rectifying; Proforma }` (block B drafts and issues all three; a
+rectifying draft is only made from its original, §9b),
 `Lifecycle { Draft; Issued; RectifiedPartially; Voided; Cancelled; Converted; Withdrawn }` with
-`Lifecycle::allows(InvoiceAction)`, `DeliveryStatus`, `PaymentStatus`, `PdfStatus { None; Pending; Stored; Failed }`,
+`Lifecycle::allows(InvoiceAction)` / `allowsFor(DocumentType, InvoiceAction)`, `RectificationKind { Differences; Full }`,
+`RectificationCause { R1; R2; R3; R4 }`, `ViesStatus`, `DeliveryStatus`, `PaymentStatus`, `PdfStatus { None; Pending; Stored; Failed }`,
 `TaxCategory { Standard; Exempt; NotSubject; ReverseCharge }`, `SupplyKind { Goods; Services }`,
 `TaxScenario { Domestic; IntraEuB2b; IntraEuB2c; Export }`, `ExemptionCode { E1 … E6 }`, `VerifactuStatus`
 (`PdfStatus` also has `Removed`: deleted after the retention period, hash kept),
@@ -135,6 +139,7 @@ overrides a bundle service. Signatures use scalars, value objects, enums and rea
 | `InvoiceTaxIdValidatorInterface::validate(string, string): TaxIdCheck` | bundled pure validator (ES NIF / NIE / CIF checksums, EU VAT formats) | FR-003 |
 | `InvoiceTaxRateCatalogueInterface::rates(string, DateImmutable): list<TaxRateOption>` | ES 21 / 10 / 4 / 0 % (RE 5.2 / 1.4 / 0.5 / 0); empty elsewhere (any rate) | FR-010 |
 | `InvoiceExchangeRateProviderInterface::perEur(Currency, DateImmutable): ?ExchangeRate` | none (typed on the draft) | Q-IK-12 |
+| `InvoiceViesCheckerInterface::check(string $country, string $vatNumber): ViesResult` (block B) | `NullViesChecker`: always `unavailable` | FR-023; asked outside every write unit (draft create / edit, before issue unit 1) for a business customer with a tax id in another EU member state; the number is passed without its country prefix (`EL` for Greece); a throw counts as `unavailable`. The host's adapter (the gateway keys stay on the host) answers within its own timeout |
 | `InvoiceBrandProviderInterface::brandOf(TenantRef): InvoiceBrand` | neutral brand | PDF and e-mail branding |
 | `InvoiceDocumentRendererInterface::render(InvoiceDocument, InvoiceBrand, RenderMode): RenderedPdf` | ReportKit bridge with `documents.report_kit: true`; else none (documents stay `failed`) | FR-011 |
 | `InvoiceDocumentStoreInterface::put()`, `get()`, `remove()` | database blob, insert-only; `remove()` only after the retention period (Q-IK-18, the redaction command of a later release) | Q-IK-19 |
@@ -155,7 +160,9 @@ permissions itself, per call (404 on any refusal by default).
 | Interface | Methods | Permissions |
 |---|---|---|
 | `InvoiceDraftServiceInterface` | `createBlank(DraftInput)`, `createFromSource(SourceRef, ?DraftInput)`, `update(id, DraftInput, expectedVersion)`, `delete(id, expectedVersion)`, `previewNumber(DocumentType, ?seriesKey)`, `previewPdf(id)`, `changeInternalNotes(id, ?notes, expectedVersion)` | issue + amounts_view |
-| `InvoiceIssuerServiceInterface` | `issue(id, expectedVersion, IssueOptions): IssueOutcome` | issue + amounts_view |
+| `InvoiceIssuerServiceInterface` | `issue(id, expectedVersion, IssueOptions): IssueOutcome` (`IssueOptions(confirmOverInvoicing, confirmViesFailure)`; `IssueOutcome::$warnings`: `over_invoicing`, `vies_invalid`, `vies_unavailable`) | issue + amounts_view |
+| `RectificationServiceInterface` (block B) | `createDraft(InvoiceId $original, RectificationInput): InvoiceView` (kind, cause, series, lines of a draft by differences, notes) | issue + amounts_view |
+| `ProformaServiceInterface` (block B) | `convertToInvoice(InvoiceId): InvoiceView` (the invoice draft), `withdraw(InvoiceId)` | issue + amounts_view |
 | `DeliveryServiceInterface` | `send(id, SendInput): DeliveryOutcome`, `canSend()` | issue + amounts_view |
 | `InvoiceReaderInterface` | `list(InvoiceListQuery)`, `get(id)`, `pdf(id)` (rate-limited), `sourceLedger(SourceRef)`, `series(DocumentType)`, `seriesInUse(DocumentType): list<SeriesUsage>` (every key with documents, archived ones included) | view + amounts_view |
 | `InvoiceReaderInterface::counts(CustomerRef): CustomerInvoiceSummary` | counts per lifecycle / payment, unsent, overdue (360° panel); `amounts` per currency only with amounts_view | view |
@@ -176,6 +183,7 @@ column compared exactly (binary NO PAD collation on MySQL / MariaDB, set by the 
 | Table | Content |
 |---|---|
 | `<p>invoice` | the aggregate: type, lifecycle, series key + label snapshot, number / period key / counter value (null while draft), issue / operation / due dates, currency and exponent, locale, tax scenario, source and customer references, customer snapshot columns, issuer snapshot (`issuer_snapshot` JSON, `issuer_iban_sealed`), payment terms, customer notes, legal mentions, internal notes, totals, rate and EUR counter-values, delivery, payment (block D fills it), document status and hash, VeriFactu status (block C), version, audit columns. Unique `(tenant_id, number)` and `(tenant_id, document_type, series_key, period_key, sequence_value)` |
+| `<p>invoice` (block B, 0.4.0) | `rectifies_invoice_id`, `rectified_number`, `rectified_issue_date`, `rectification_kind`, `rectification_cause` (a rectifying invoice's original, snapshot), `proforma_id` (the pro-forma an invoice came from), `converted_invoice_id` (the invoice a pro-forma became), `vies_status`, `vies_consultation_id`, `vies_checked_at`, `vies_overridden`, `recargo_override`; index `(tenant_id, rectifies_invoice_id)`. `rectified_total_minor` holds the cumulative reduction of an original (positive when its rectifying invoices lowered it) |
 | `<p>invoice_line` | lines of an invoice (position, description, supply kind, quantity e4, unit price, discount, rounded base, tax category / rate / exemption, recargo rate, withholding flag, references) |
 | `<p>invoice_tax_group` | the frozen tax groups of an issued invoice (PK invoice + group key) |
 | `<p>invoice_sequence` | the kit-owned counters, PK `(tenant_id, document_type, series_key, period_key)`, `next_value`, `last_issue_date` (chronology guard) |
@@ -190,18 +198,23 @@ No foreign key to host tables (ids only). The exact DDL per platform is in [UPGR
 ## 8. Status machine
 
 ```
-Lifecycle      draft ──issue──▶ issued        (block B: rectified_partially, voided; C: cancelled; pro-formas: converted, withdrawn)
+Lifecycle      draft ──issue──▶ issued        (C: cancelled)
+               invoice: issued ─rectifying issued─▶ rectified_partially ─…─▶ voided (full, or the remainder exactly)
+               pro-forma: issued ─convert─▶ converted   issued ─withdraw─▶ withdrawn
                  │
                delete (hard; no number, no gap)
 Delivery       not_sent ──send──▶ sent (each send recorded; re-send keeps sent)
 PdfStatus      none (draft) ─issue─▶ pending ─store─▶ stored     pending ─render error─▶ failed ─retry─▶ stored
                stored ─retention (later release)─▶ removed (hash kept)
                markDocumentStored(): only from pending / failed; stored with the same hash = no-op, another hash = refused
-Payment        unpaid, outstanding = total (block D records payments)
+Payment        unpaid, outstanding = total − rectified − paid on an invoice (block D records payments); 0 on a
+               rectifying invoice and a pro-forma
 Overdue        derived: issued, outstanding > 0, due date < today in the tenant's zone
 ```
 
-`Lifecycle::allows(InvoiceAction)` is the one table services, pages and the API use (409 `INV_002`).
+`Lifecycle::allowsFor(DocumentType, InvoiceAction)` is the one table services, pages and the API use (409 `INV_002`):
+`rectify` only an invoice (`issued` or `rectified_partially`), `convert` / `withdraw` only an issued pro-forma, `send`
+anything issued except `cancelled` / `withdrawn`. `allows()` is the invoice column.
 
 ## 9. Numbering and the issue
 
@@ -249,6 +262,50 @@ Unit 2 "store document": SELECT invoice FOR UPDATE; pending or failed ⇒ store 
 Lock order: invoice row → sequence row. **Preview** of the next number reads the sequence without a lock
 ("approximate"). The unique keys back the gapless proof against a racing writer.
 
+### 9b. Rectifying invoices, pro-formas, VIES (block B)
+
+**Rectifying invoice** (FR-020 / FR-021). `RectificationServiceInterface::createDraft()` reads the original without a
+lock (a rectifying invoice or a pro-forma ⇒ 422 `INV_015`, a voided original ⇒ 422 `INV_014`, a draft ⇒ 409 `INV_002`)
+and inserts the rectifying draft in its own unit with the original's id, number and issue date (snapshot), customer,
+currency, rate, VIES answer, withholding rate (as applied, 0 when none), recargo choice and tax scenario (forced: the
+draft is priced under the original's treatment, whatever the customer or VIES says later). By differences the lines
+are typed (negative prices allowed); full copies the original's lines with the unit prices and amount discounts
+negated, which the symmetric rounding turns into exactly the original's totals negated. Edits refuse another customer,
+currency, rate or tax choice (422 `error.rectifying_fixed`) and, on a full one, other lines (`error.rectifying_full_lines`).
+A rectifying invoice cannot be rectified in v1 (owner decision 2026-12-24). The **issue** of a rectifying draft skips the
+customer re-read, the rate re-fetch, VIES, over-invoicing and the negative-total refusal, and adds to unit 1, right
+after step 1: `SELECT original FOR UPDATE` and its re-read under the lock (`HINT_REFRESH`), then before the sequence row
+`Invoice::recordRectification()`: the original must still allow `rectify` (409 `INV_002`; voided ⇒ 422 `INV_014`), share
+the currency, and `|rectified_total − rectifying total| ≤ original total` (422 `INV_014`, nothing drawn); the original
+becomes `rectified_partially`, or `voided` when full or when the remainder is rectified exactly; its outstanding
+follows. Lock order: rectifying draft → original → sequence row. The participant receives `rectificationKind` `I`
+(both kinds; substitution `S` is not issued in v1), the cause and the rectified invoice. Audit `invoice.rectified`
+(ids, numbers, kind, cause; no amount), event `InvoiceRectified`.
+
+**Pro-forma** (FR-022). A draft of type `proforma` (its own series, default `P{YYYY}-{NUM:5}`), issued with the same
+units but never through the issue participant (no fiscal value, no VeriFactu record), outstanding 0, never in the
+amounts of `counts()`, never checked against its source. `convertToInvoice()` inserts an invoice draft (customer, lines
+as typed, source, currency, rate, tax choices, `proforma_id`; default invoice series; priced under today's rules) and
+flushes it, then locks the pro-forma, re-checks it is still issued and moves it to `converted` with
+`converted_invoice_id` (a concurrent conversion waits on the lock and is refused, its insert rolled back).
+`withdraw()` locks it and moves it to `withdrawn`.
+
+**VIES and the intra-EU reverse charge** (FR-023). For an issuer inside the EU VAT area and a business customer with a
+tax id in another member state inside it, the VIES port is asked outside the units on every draft create / edit and
+again before issue unit 1. On a draft: `valid` ⇒ scenario `intra_eu_b2b` (every line reverse charge at 0 %, goods `E5`,
+services `N2` for VeriFactu), anything else ⇒ domestic VAT, with the answer stored (`vies_*` columns, a warning on the
+page). At the issue the answer is checked again under the draft's lock: a reverse charge that appears or disappears
+against the draft's stored scenario answers 422 `INV_016` (`error.vies_changed`), unless `confirmViesFailure` asks for
+the reverse charge on a failed answer: then it applies, `vies_overridden` is stored and `invoice.vies_overridden` audited
+(the status only; never the VAT number). A failed answer on a domestic draft keeps domestic VAT with the warning
+`vies_invalid` / `vies_unavailable`. Legal mentions per supply kind: `mention.intra_eu_goods`, `mention.reverse_charge`.
+
+**Withholding and recargo** (FR-024). The IRPF withholding is offered for a Spanish issuer and a Spanish business
+customer: the draft's `withholding_rate_e4` (typed in percent) or else the issuer's default withholding, on the lines
+marked `subjectToWithholding`. The recargo de equivalencia applies to the domestic standard-rate lines when the draft's
+choice (`recargo_override`) or else the customer snapshot's flag says so, at the catalogue's recargo rate for the line's
+VAT rate (bundled ES: 5.2 / 1.4 / 0.5 %). Both are frozen in the lines, groups and totals at the issue.
+
 ## 10. Concurrency
 
 Every write is one transaction-doctrine write unit on the kit's entity manager (private `nowo_invoice_kit` by default;
@@ -264,6 +321,10 @@ without `Retry-After` when an earlier unit of the request already committed (the
 | Draft edit / internal notes | invoice `FOR UPDATE`, version compared, lines replaced as a set | 409 `INV_001` |
 | Draft delete | invoice `FOR UPDATE`, draft, version | 409 `INV_001` / `INV_002` |
 | Issue | §9 | `CONFLICT_001`; unit 2 ⇒ `CONFLICT_002` |
+| Issue of a rectifying invoice (block B) | §9b: draft `FOR UPDATE` → original `FOR UPDATE` + re-read → cumulative limit → sequence row; no shared or range lock | `CONFLICT_001`; 422 `INV_014` |
+| Rectifying draft create (block B) | plain read of the original, then insert only (the limit is the issue's) | — |
+| Pro-forma convert (block B) | plain read, insert of the invoice draft + flush, then pro-forma `FOR UPDATE` + re-check | 409 `INV_002` |
+| Pro-forma withdraw (block B) | pro-forma `FOR UPDATE` | 409 `INV_002` |
 | Send | claim unit (invoice `FOR UPDATE`, stored PDF) → mail after commit → record unit (delivery inserted) | 409 `INV_011`, 503 `INV_009` |
 | Settings / issuer | upsert (insert with PK catch, then version) | 409 `INV_012` |
 
@@ -280,7 +341,10 @@ api 600 / minute.
 2. **Persistence guard** (on the kit's entity manager only): an `onFlush` listener refuses any change of a fiscal column
    of an invoice that was issued before the flush, and any insert / update / delete of `invoice_line` or
    `invoice_tax_group` rows of such an invoice (a draft's issue flush may insert its groups); `invoice_document` is
-   insert-only. The only two exceptions: `Invoice::redactCustomer()` (the customer snapshot columns, allowed only in the
+   insert-only. Block B lets an issued invoice change only by the lifecycle moves `issued → rectified_partially`,
+   `issued | rectified_partially → voided`, `rectified_partially → rectified_partially` (with `rectified_total_minor`
+   and `outstanding_minor`) and, on a pro-forma, `issued → converted` (with `converted_invoice_id`) and
+   `issued → withdrawn`; every other lifecycle change of an issued invoice is refused. The only two other exceptions: `Invoice::redactCustomer()` (the customer snapshot columns, allowed only in the
    flush that sets `redacted_at`) and `Invoice::markDocumentRemoved()` (stored → removed, the stored row deleted in the
    same flush); both belong to the retention redaction of a later release.
 3. **PDF**: every download re-hashes the stored bytes; a mismatch answers 500, logs critically, audits
@@ -300,12 +364,14 @@ round(x)      = half away from zero, exact integer arithmetic (overflow refused 
 EUR value     = round(x × 10^(8 − exponent) / rate_per_eur_e6), per group, summed
 ```
 
-Scenarios in block A (`TaxRuleResolver`): **domestic** (same country, or a customer in another EU state until block B's
-VIES check) keeps each line's category and catalogue rate; exempt lines need an exemption code and reason. **Export**
+Scenarios (`TaxRuleResolver`): **domestic** (same country, or a customer in another EU state without a valid VIES
+answer, §9b) keeps each line's category and catalogue rate; exempt lines need an exemption code and reason. **Export**
 (customer outside the EU VAT area: outside the EU, or the Canary Islands, Ceuta and Melilla by postal code) puts every
 line at 0 %: goods exempt `E2`, services not subject `N2`, with the legal mention. Lines with a standard category must
 use a rate of the issuer country's catalogue when it has one. An amount discount larger than the line's gross is
-refused.
+refused. **Intra-EU B2B** (block B, a valid VIES answer or a confirmed failed one): every line reverse charge at 0 %,
+goods `E5`, services `N2`, with the mention per supply kind. Recargo and withholding: §9b. Lines are stored as typed;
+the scenario's rules are applied when priced, on the PDF and on the issued page.
 
 **Exchange rate source**: a rate from the host's exchange-rate port is stored as `ecb`; a rate given on the draft (form,
 API) is always stored as `manual`, whatever source the caller claims; both are audited (`invoice.rate.set`, source
@@ -315,7 +381,10 @@ only).
 
 `InvoiceDocument` is the only renderer input: issuer and customer blocks from the snapshots, lines, groups, totals, EUR
 counter-values and rate, payment instructions (the IBAN unsealed only for the render), due date, payment terms, notes,
-legal mentions (translated into the customer's locale, else `documents.default_locale`). The final render is stored
+legal mentions (translated into the customer's locale, else `documents.default_locale`). Block B: the heading per type
+(invoice, rectifying invoice, pro-forma); a pro-forma carries the legend "no fiscal value"; a rectifying invoice the
+rectified invoice's number and issue date, the kind and the cause; the recargo column of the groups when one applies;
+the withholding line with its rate. The final render is stored
 once (insert-only, SHA-256); downloads serve the stored bytes after the hash re-check (`Content-Disposition` with the
 sanitised number, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`). The draft preview uses the same
 template with a DRAFT watermark and no number, never stored. Template: `@NowoInvoiceKitBundle/pdf/invoice.html.twig`
@@ -365,7 +434,8 @@ needs `Idempotency-Key` (stored `api.idempotency_hours` per tenant + key + opera
 
 Codes: `INV_001` stale (409), `INV_002` not allowed in this state (409), `INV_003` issuer incomplete (422, `missing`),
 `INV_004` series unknown (422), `INV_005` number taken (409), `INV_009` sending unavailable (503), `INV_011` PDF not
-ready (409, Retry-After), `INV_012` settings stale (409), `INV_013` chronology (409), `INPUT_001` (422, `errors`),
+ready (409, Retry-After), `INV_012` settings stale (409), `INV_013` chronology (409), block B: `INV_014` rectification limit (422), `INV_015` not rectifiable (422), `INV_016`
+VIES answer changed (422); `INPUT_001` (422, `errors`),
 `INPUT_002` media type (415), `INPUT_003` unknown operation (404), `IDEMP_001` / `IDEMP_002`, `VERSION_001` (412),
 `ACCESS_001` / `ACCESS_002`, `TOKEN_001` (403), `RATE_001` (429), `CONFLICT_001` / `CONFLICT_002`.
 
@@ -396,6 +466,10 @@ forms, CSRF on every POST, dialogs loaded on demand; preview, issue, send and PD
 | `nowo_invoice_kit_send` | `/invoices/{id}/send` | GET, POST | issue |
 | `nowo_invoice_kit_delete` | `/invoices/{id}/delete` | POST | issue |
 | `nowo_invoice_kit_notes` | `/invoices/{id}/internal-notes` | POST | issue |
+| `nowo_invoice_kit_new` with `?type=proforma` (block B) | `/invoices/new?type=proforma` | GET, POST | issue |
+| `nowo_invoice_kit_rectify` (block B) | `/invoices/{id}/rectify` (kind, cause, rectifying series, notes; a draft by differences opens on its edit page) | GET, POST | issue |
+| `nowo_invoice_kit_convert` (block B) | `/invoices/{id}/convert` (pro-forma → invoice draft) | POST | issue |
+| `nowo_invoice_kit_withdraw` (block B) | `/invoices/{id}/withdraw` (pro-forma) | POST | issue |
 | `nowo_invoice_kit_settings` (loader `nowo_invoice_kit_settings_ui`) | `/settings/invoicing` (issuer when kit storage, retention, e-mail template) | GET, POST | manage |
 
 ## 17. Configuration
@@ -416,7 +490,7 @@ nowo_invoice_kit:
         defaults: { invoice: 'F{YYYY}-{NUM:5}', rectifying: 'R{YYYY}-{NUM:5}', proforma: 'P{YYYY}-{NUM:5}' }
     customers: { provider: null }
     money: { default_currency: EUR, max_lines: 500 }
-    tax: { rate_catalogue: null, tax_id_validator: null, exchange_rates: null }
+    tax: { rate_catalogue: null, tax_id_validator: null, exchange_rates: null, vies_checker: null }   # vies_checker: block B
     documents: { renderer: null, report_kit: false, store: null, default_locale: en, stale_pending_seconds: 300 }
     brand: { provider: null }
     mail: { sender: null, symfony_mailer: { enabled: false, from: null } }
@@ -448,11 +522,15 @@ house (`feature_gate`, `audit_sink`, `security.actor_resolver`).
 ## 18. Events and audit
 
 After the commit, ids and value objects only: `InvoiceDraftCreated`, `InvoiceDraftDeleted`, `InvoiceIssued` (number,
-type, source and customer references), `InvoiceDocumentStored` (hash), `InvoiceSent` (recipient count). Audit keys:
+type, source and customer references), `InvoiceRectified` (block B: rectifying id and number, original id and number,
+kind, cause, the original's new lifecycle), `InvoiceDocumentStored` (hash), `InvoiceSent` (recipient count). Audit keys:
 `invoice.draft.created|updated|deleted`, `invoice.notes.updated`, `invoice.issued`, `invoice.over_invoicing_confirmed`,
 `invoice.document.stored|failed`, `invoice.document_tampered`, `invoice.number_taken`, `invoice.rate.set` (source),
 `invoice.sent`, `invoice.settings.changed` (field names),
-`invoice.issuer.changed` (field names). Never line text, amounts, IBANs or customer data.
+`invoice.issuer.changed` (field names); block B: `invoice.rectified` (rectifying id and number, `original`,
+`original_number`, `kind`, `cause`), `invoice.vies_overridden` (`status`, the actor), `invoice.proforma.converted`
+(`invoice`: the new draft's id) and `invoice.proforma.withdrawn`; `invoice.draft.created` and `invoice.issued` carry the
+`type`. Never line text, amounts, IBANs, VAT numbers or customer data.
 
 ## 19. GDPR and retention
 
@@ -478,9 +556,8 @@ single-manager hosts); XML mapping only; ids to host objects.
 
 ## 21. Extension points for later blocks
 
-Block B adds rectifying invoices (`DocumentType::Rectifying`, the rectification columns, `RectificationServiceInterface`),
-pro-formas, the VIES port and reverse charge, IRPF withholding (the calculator already takes the rate) and recargo de
-equivalencia (the calculator and the lines already carry the recargo rate). Block C adds the VeriFactu gateway port,
+Block B (0.4.0) is in §9b. The API operations do not carry block B yet (rectify, convert, withdraw, VIES confirmation,
+tax choices): a later minor adds them. Block C adds the VeriFactu gateway port,
 chained in unit 1 through `InvoiceIssueParticipantInterface` (§9 step 6). Block D adds payments on the existing payment columns. Block E
 adds the exports (with the series column of D-20261129-24).
 

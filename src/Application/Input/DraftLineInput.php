@@ -11,7 +11,8 @@ use Nowo\InvoiceKitBundle\Domain\Enum\TaxCategory;
 /**
  * One draft line as typed (validated by the draft service, problems keyed `lines.<n>.<field>`): description,
  * quantity (e4), unit price (minor units), discount (percent e4 or amount), tax category and rate (e4), exemption
- * code and reason (exempt lines), supply kind and references.
+ * code and reason (exempt lines), supply kind, references and whether the line is subject to the IRPF withholding
+ * (block B; applied only when the withholding is offered: a Spanish issuer and a Spanish business customer).
  */
 final readonly class DraftLineInput
 {
@@ -32,6 +33,7 @@ final readonly class DraftLineInput
         public ?string $productRef = null,
         public ?string $sku = null,
         public ?string $sourceLineRef = null,
+        public bool $subjectToWithholding = false,
     ) {
     }
 }

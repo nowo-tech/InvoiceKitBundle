@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Domain\Enum;
 
 /**
- * Tax scenario of an invoice, from the issuer and customer countries (block A: domestic and export; intra-EU B2B with
- * a valid VIES result is block B, until then such a customer is invoiced domestically).
+ * Tax scenario of an invoice, from the issuer and customer countries: domestic, export, and intra-EU B2B (block B: a
+ * business customer of another member state with a valid VIES answer, or a VIES failure confirmed at the issue: reverse
+ * charge). Intra-EU B2C stays domestic (OSS is out of scope).
  */
 enum TaxScenario: string
 {

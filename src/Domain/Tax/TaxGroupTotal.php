@@ -32,14 +32,16 @@ final readonly class TaxGroupTotal
     }
 
     /**
-     * The VeriFactu qualification of the group: `S1` subject, `N2` not subject by location, `E1`–`E6` exempt.
+     * The VeriFactu qualification of the group: `S1` subject, `N2` not subject by location (export or intra-EU
+     * services), `E1`–`E6` exempt (intra-EU goods under reverse charge: `E5`).
      */
     public function qualification(): string
     {
         return match ($this->category) {
-            TaxCategory::Exempt     => $this->exemptionCode->value ?? 'E6',
-            TaxCategory::NotSubject => 'N2',
-            default                 => 'S1',
+            TaxCategory::Exempt        => $this->exemptionCode->value ?? 'E6',
+            TaxCategory::ReverseCharge => $this->exemptionCode->value ?? 'N2',
+            TaxCategory::NotSubject    => 'N2',
+            default                    => 'S1',
         };
     }
 

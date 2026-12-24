@@ -2,7 +2,8 @@
   One invoice (contract §16): the details and customer sections (ShowPage), then its lines, tax groups, totals, legal
   mentions, sends and the internal notes form. Descriptions, names and notes are untrusted (printed escaped). Variables:
   page (ShowPage), detail (InvoiceDetail), lines and groups (formatted rows), notes (FormView or null: no issue
-  permission).
+  permission). Block B: a pro-forma's "no fiscal value" legend, a warning when the VIES answer was not valid, the
+  withholding flag of a line, the recargo de equivalencia column of the groups.
 #}
 {% extends '@NowoUiKit/page/show.html.twig' %}
 
@@ -10,6 +11,13 @@
     {%- set _d = 'NowoInvoiceKitBundle' -%}
     {%- set _b = page.bundle -%}
     {%- set _v = detail.invoice -%}
+    {%- set _re = groups|filter(g => g.re_rate is not null)|length > 0 -%}
+    {% if _v.type.value == 'proforma' %}
+    <div class="{{ nowo_ui_class('flash_info', _b) }}" role="note" data-testid="invoice-proforma-legend">{{ 'pdf.proforma_legend'|trans({}, _d) }}</div>
+    {% endif %}
+    {% if detail.vies is not null and detail.vies.status.value != 'valid' %}
+    <div class="{{ nowo_ui_class('flash_warning', _b) }}" role="status" data-testid="invoice-vies-warning">{{ ('vies.warning_' ~ detail.vies.status.value)|trans({}, _d) }}{% if detail.viesOverridden %} {{ 'vies.overridden'|trans({}, _d) }}{% endif %}</div>
+    {% endif %}
     <section class="{{ nowo_ui_class('card', _b) }}" data-testid="invoice-lines">
         <div class="{{ nowo_ui_class('card_body', _b) }}">
             <h2 class="{{ nowo_ui_class('card_title', _b) }}" id="invoice-lines-title">{{ 'show.lines'|trans({}, _d) }}</h2>
@@ -33,7 +41,7 @@
                         <td>{{ row.quantity }}</td>
                         <td>{{ row.unit_price }}</td>
                         <td>{{ row.discount }}</td>
-                        <td>{% if row.exemption %}{{ ('exemption.' ~ row.exemption)|trans({}, _d) }}{% else %}{{ row.rate }} %{% endif %}</td>
+                        <td>{% if row.exemption %}{{ ('exemption.' ~ row.exemption)|trans({}, _d) }}{% else %}{{ row.rate }} %{% endif %}{% if row.withholding %} <small>{{ 'line.withholding'|trans({}, _d) }}</small>{% endif %}</td>
                         <td>{{ row.base }}</td>
                     </tr>
                 {% endfor %}
@@ -48,13 +56,14 @@
         <div class="{{ nowo_ui_class('card_body', _b) }}">
             <h2 class="{{ nowo_ui_class('card_title', _b) }}">{{ 'show.groups'|trans({}, _d) }}</h2>
             <table class="{{ nowo_ui_class('table', _b) }}">
-                <thead><tr><th scope="col">{{ 'show.group'|trans({}, _d) }}</th><th scope="col">{{ 'line.base'|trans({}, _d) }}</th><th scope="col">{{ 'show.tax'|trans({}, _d) }}</th>{% if detail.taxEurMinor is not null %}<th scope="col">{{ 'show.tax_eur'|trans({}, _d) }}</th>{% endif %}</tr></thead>
+                <thead><tr><th scope="col">{{ 'show.group'|trans({}, _d) }}</th><th scope="col">{{ 'line.base'|trans({}, _d) }}</th><th scope="col">{{ 'show.tax'|trans({}, _d) }}</th>{% if _re %}<th scope="col">{{ 'pdf.surcharge'|trans({}, _d) }}</th>{% endif %}{% if detail.taxEurMinor is not null %}<th scope="col">{{ 'show.tax_eur'|trans({}, _d) }}</th>{% endif %}</tr></thead>
                 <tbody>
                 {% for group in groups %}
                     <tr>
                         <th scope="row">{{ ('tax_category.' ~ group.category)|trans({}, _d) }} {{ group.code ?? (group.rate ~ ' %') }}</th>
                         <td>{{ group.base }}</td>
                         <td>{{ group.tax }}</td>
+                        {% if _re %}<td>{% if group.re_rate is not null %}{{ group.re_rate }} % · {{ group.re }}{% endif %}</td>{% endif %}
                         {% if detail.taxEurMinor is not null %}<td>{{ group.tax_eur }}</td>{% endif %}
                     </tr>
                 {% endfor %}

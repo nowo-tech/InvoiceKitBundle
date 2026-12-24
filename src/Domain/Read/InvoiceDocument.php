@@ -12,7 +12,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
  * The only input of the document renderer (contract §14): the frozen issuer and customer blocks, number (null on a
  * draft preview), series label, dates, lines, tax groups, totals (formatted with the currency exponent), EUR
  * counter-values and rate, payment instructions (the IBAN in clear only for the render), notes and legal mentions
- * (already translated into the document locale).
+ * (already translated into the document locale). Block B: the rectified invoice's number and issue date, the cause
+ * (`R1` – `R4`) and kind of a rectifying invoice, and the withholding rate (a decimal, null without withholding); the
+ * template prints the pro-forma legend from the type.
  */
 final readonly class InvoiceDocument
 {
@@ -47,6 +49,11 @@ final readonly class InvoiceDocument
         public ?string $customerNotes,
         public array $mentions,
         public ?string $legalFooter,
+        public ?string $rectifiedNumber = null,
+        public ?string $rectifiedIssueDate = null,
+        public ?string $rectificationCause = null,
+        public ?string $rectificationKind = null,
+        public ?string $withholdingRate = null,
     ) {
     }
 

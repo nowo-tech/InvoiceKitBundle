@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Domain\Read;
 
 /**
- * One tax group as printed (formatted amounts; EUR counter-values for a non-euro invoice).
+ * One tax group as printed (formatted amounts; EUR counter-values for a non-euro invoice; the recargo rate as a decimal,
+ * null when the group has none).
  */
 final readonly class InvoiceDocumentGroup
 {
@@ -20,6 +21,7 @@ final readonly class InvoiceDocumentGroup
         public string $tax,
         public string $surcharge,
         public ?string $taxEur = null,
+        public ?string $surchargeRate = null,
     ) {
     }
 }

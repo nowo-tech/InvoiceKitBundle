@@ -6,6 +6,7 @@ namespace Nowo\InvoiceKitBundle\Tests\Fixtures;
 
 use Closure;
 use Nowo\InvoiceKitBundle\Domain\Enum\VerifactuStatus;
+use Nowo\InvoiceKitBundle\Domain\Enum\ViesStatus;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDocument;
 use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
 use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
@@ -66,6 +67,12 @@ final class TestState
     public ?RuntimeException $failParticipant = null;
 
     public VerifactuStatus $verifactu = VerifactuStatus::Off;
+
+    /** The VIES answer (a RuntimeException: the checker throws). */
+    public ViesStatus|RuntimeException $vies = ViesStatus::Unavailable;
+
+    /** @var list<string> the VIES checks seen (country:number) */
+    public array $viesChecks = [];
 
     public ?string $tenant = 'default';
 

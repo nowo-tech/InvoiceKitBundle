@@ -30,7 +30,13 @@ draft:
   payment_terms: Conditions de paiement
   rate: Unités par euro
   rate_help: Seulement pour les factures dans une autre devise que l’euro.
+  recargo: Surtaxe d’équivalence
+  recargo_customer: Selon le client
+  recargo_no: Ne s’applique pas
+  recargo_yes: S’applique
   series: Série
+  withholding_rate: Taux de retenue (IRPF)
+  withholding_rate_help: 'Pourcentage ; vide : celui de l’émetteur. S’applique aux lignes soumises à retenue.'
 edit:
   intro: Les lignes sans description sont ignorées.
   title: Modifier le brouillon
@@ -55,6 +61,7 @@ error:
   lines_required: La facture doit avoir au moins une ligne.
   locale: Langue inconnue.
   negative_total: Le total ne peut pas être négatif.
+  not_rectifiable: Une facture rectificative ou une facture pro forma ne peut pas être rectifiée.
   number_format_chars: Le format contient d’autres caractères que lettres, chiffres, / . _ -.
   number_format_counter: Le format doit contenir exactement un {NUM}.
   number_format_month: '{MM} nécessite {YYYY} ou {YY}.'
@@ -67,6 +74,9 @@ error:
   rate: Taux de change non valide.
   rate_currency: Le taux concerne une autre devise.
   recipients: Indiquez 1 à 10 adresses e-mail valides.
+  rectification_limit: Les factures rectificatives dépasseraient le montant de la facture d’origine (ou elle est déjà entièrement rectifiée).
+  rectifying_fixed: Une facture rectificative garde le client, la devise, le taux et les choix fiscaux de l’originale.
+  rectifying_full_lines: Une facture rectificative totale garde les lignes de l’originale.
   reference: Une référence est une ligne de texte.
   retention_years: La conservation est de 4 à 30 ans.
   sending_unavailable: L’envoi n’est pas disponible pour le moment.
@@ -81,6 +91,8 @@ error:
   too_many_lines: Trop de lignes.
   total_too_large: Les montants sont trop élevés.
   unit_price: Le prix unitaire est hors limites.
+  vies_changed: 'La réponse VIES a changé depuis l’enregistrement du brouillon : vérifiez le traitement fiscal et confirmez.'
+  withholding_rate: Saisissez le taux de retenue en pourcentage (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
   E2: E2 · art. 21 LIVA (exportation)
@@ -89,18 +101,25 @@ exemption:
   E5: E5 · art. 25 LIVA
   E6: E6 · autre
 flash:
+  converted: Brouillon de facture créé depuis la pro forma.
   created: Brouillon créé.
   deleted: Brouillon supprimé.
   invalid: Le formulaire n’a pas pu être enregistré.
   issued: Facture %number% émise.
   issued_pdf_pending: Facture %number% émise ; son PDF sera enregistré sous peu.
+  rectifying_created: Brouillon rectificatif créé.
   saved: Enregistré.
   sent: Facture %number% envoyée à %count% destinataire(s).
+  vies_invalid: 'Émise avec la TVA nationale : le numéro de TVA n’est pas valide dans VIES.'
+  vies_unavailable: 'Émise avec la TVA nationale : VIES est injoignable.'
+  withdrawn: Pro forma retirée.
 form:
   cancel: Annuler
   save: Enregistrer
 issue:
   confirm_over_invoicing: Je confirme facturer plus que le document d’origine
+  confirm_vies_failure: Appliquer l’autoliquidation bien que VIES n’ait pas validé le numéro de TVA
+  confirm_vies_failure_help: Seulement si vous avez une autre preuve de l’immatriculation TVA du client ; la confirmation est enregistrée.
   intro: 'L’émission attribue le numéro suivant de la série et fige la facture : elle ne pourra plus être modifiée ni supprimée.'
   submit: Émettre
   title: Émettre la facture
@@ -113,6 +132,8 @@ issuer:
     city: Ville
     country: Pays (code ISO)
     default_notes: Notes par défaut
+    default_withholding: Retenue par défaut (IRPF)
+    default_withholding_help: 'Pourcentage, pour les clients professionnels espagnols ; vide : aucune.'
     email: E-mail
     iban: IBAN
     legal_footer: Mentions légales
@@ -148,6 +169,7 @@ line:
   tax_category: Taxe
   tax_rate: TVA %
   unit_price: Prix unitaire
+  withholding: Soumise à retenue
 list:
   col:
     customer: Client
@@ -181,6 +203,7 @@ list:
     type: Type
   intro: Brouillons et factures émises de l’organisation.
   new: Nouvelle facture
+  new_proforma: Nouvelle pro forma
   open: Ouvrir
   sort:
     created_at: Création
@@ -219,11 +242,15 @@ mention:
     E6: Opération exonérée de TVA.
   export_goods: Exportation de biens exonérée de TVA (article 21 de la loi 37/1992).
   export_services: Services non soumis à la TVA espagnole selon les règles de territorialité (article 69 de la loi 37/1992).
+  intra_eu_goods: Livraison intracommunautaire de biens exonérée de TVA (article 25 de la loi 37/1992 ; article 138 de la directive 2006/112/CE).
+  reverse_charge: 'Autoliquidation : le destinataire est redevable de la TVA (article 196 de la directive 2006/112/CE).'
 new:
   from_source_intro: Ses lignes, sa devise et son client sont copiés dans un nouveau brouillon.
   from_source_submit: Créer le brouillon
   from_source_title: Facturer un document
   intro: Un brouillon n’a pas de numéro tant qu’il n’est pas émis.
+  proforma_intro: Une pro forma n’a aucune valeur fiscale ; elle pourra être convertie en facture.
+  proforma_title: Nouvelle pro forma
   title: Nouvelle facture
 payment:
   overdue: En retard
@@ -239,6 +266,8 @@ pdf:
   draft: BROUILLON
   due_date: Échéance
   heading: Facture
+  heading_proforma: Facture pro forma
+  heading_rectifying: Facture rectificative
   issue_date: Date d’émission
   issuer: Émetteur
   lines: Lignes
@@ -246,8 +275,13 @@ pdf:
   operation_date: Date de l’opération
   payment: Paiement
   payment_terms: Conditions de paiement
+  proforma_legend: 'Pro forma : ce document n’a aucune valeur fiscale et n’est pas une facture.'
   quantity: Qté
   rate: Taux de change
+  rectification_cause: Motif
+  rectifies: Rectifie la facture
+  surcharge: Surtaxe d’équivalence
+  surcharge_rate: Taux de surtaxe
   tax: TVA
   tax_eur: TVA en EUR
   tax_group: Taxe
@@ -270,6 +304,21 @@ rate:
 rate_source:
   ecb: BCE
   manual: saisi
+rectification_cause:
+  R1: R1 · Erreur de droit ou article 80.1, 80.2 ou 80.6 de la loi 37/1992
+  R2: R2 · Article 80.3 (procédure collective)
+  R3: R3 · Article 80.4 (créances irrécouvrables)
+  R4: R4 · Autres motifs
+rectification_kind:
+  differences: Par différences
+  full: Totale (annule l’originale)
+rectify:
+  cause: Motif
+  intro: 'Le brouillon rectificatif garde le client et la devise de l’originale. Totale : les lignes de l’originale en négatif ; par différences : saisissez les lignes correctives dans le brouillon.'
+  kind: Type
+  kind_help: Une rectificative totale annule l’originale ; une par différences en corrige une partie.
+  submit: Créer le brouillon rectificatif
+  title: Rectifier la facture
 send:
   body: Message
   intro: Le PDF enregistré est joint.
@@ -299,12 +348,16 @@ settings:
   title: Paramètres de facturation
 show:
   action:
+    convert: Convertir en facture
     delete: Supprimer
     edit: Modifier
     issue: Émettre
     pdf: Télécharger le PDF
     preview: Aperçu PDF
+    rectify: Rectifier
     send: Envoyer
+    withdraw: Retirer
+  converted_into: Convertie en
   customer: Nom
   customer_address: Adresse
   customer_email: E-mail
@@ -316,6 +369,7 @@ show:
   details: Détails
   draft_title: Brouillon de facture
   due_date: Échéance
+  from_proforma: Depuis la pro forma
   group: Taxe
   groups: Détail des taxes
   internal_notes: Notes internes (jamais imprimées)
@@ -330,10 +384,20 @@ show:
   payment: Paiement
   pdf: Document
   rate: Taux de change
+  recargo: Surtaxe d’équivalence
+  rectification_cause: Motif de rectification
+  rectification_kind: Type de rectification
+  rectified_by: Rectifiée par
+  rectifies: Rectifie
   series: Série
+  surcharge: Surtaxe d’équivalence
   tax: TVA
   tax_eur: TVA en EUR
   total: Total
+  type: Type
+  vies: Contrôle VIES
+  withdraw_confirm: Retirer cette pro forma ? Elle restera consultable.
+  withholding: Retenue (%rate% %)
 supply:
   goods: Biens
   services: Services
@@ -346,3 +410,10 @@ type:
   invoice: Facture
   proforma: Pro forma
   rectifying: Facture rectificative
+vies:
+  invalid: Non valide
+  overridden: autoliquidation confirmée malgré la réponse
+  unavailable: Indisponible
+  valid: Valide
+  warning_invalid: 'Le numéro de TVA du client n’est pas valide dans VIES : la TVA nationale s’applique sauf si vous confirmez l’autoliquidation à l’émission.'
+  warning_unavailable: 'VIES est injoignable : la TVA nationale s’applique sauf si vous confirmez l’autoliquidation à l’émission.'

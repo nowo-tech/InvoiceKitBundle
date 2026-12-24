@@ -30,7 +30,13 @@ draft:
   payment_terms: Condições de pagamento
   rate: Unidades por euro
   rate_help: Apenas para faturas noutra moeda que não o euro.
+  recargo: Recargo de equivalência
+  recargo_customer: Conforme o cliente
+  recargo_no: Não se aplica
+  recargo_yes: Aplica-se
   series: Série
+  withholding_rate: Taxa de retenção (IRPF)
+  withholding_rate_help: 'Percentagem; vazio: a do emitente. Aplica-se às linhas sujeitas a retenção.'
 edit:
   intro: As linhas sem descrição são ignoradas.
   title: Editar rascunho
@@ -55,6 +61,7 @@ error:
   lines_required: A fatura precisa de pelo menos uma linha.
   locale: Idioma desconhecido.
   negative_total: O total não pode ser negativo.
+  not_rectifiable: Uma fatura retificativa ou uma pró-forma não pode ser retificada.
   number_format_chars: O formato tem caracteres além de letras, dígitos, / . _ -.
   number_format_counter: O formato precisa de exatamente um {NUM}.
   number_format_month: '{MM} precisa de {YYYY} ou {YY}.'
@@ -67,6 +74,9 @@ error:
   rate: Taxa de câmbio inválida.
   rate_currency: A taxa é de outra moeda.
   recipients: Indique de 1 a 10 e-mails válidos.
+  rectification_limit: As faturas retificativas excederiam o montante da fatura original (ou já está totalmente retificada).
+  rectifying_fixed: Uma fatura retificativa mantém o cliente, a moeda, a taxa de câmbio e as opções fiscais da original.
+  rectifying_full_lines: Uma fatura retificativa total mantém as linhas da original.
   reference: Uma referência é uma linha de texto.
   retention_years: A conservação é de 4 a 30 anos.
   sending_unavailable: O envio não está disponível neste momento.
@@ -81,6 +91,8 @@ error:
   too_many_lines: Demasiadas linhas.
   total_too_large: Os valores são demasiado grandes.
   unit_price: O preço unitário está fora do intervalo.
+  vies_changed: 'A resposta do VIES mudou desde que o rascunho foi guardado: reveja o tratamento fiscal e confirme.'
+  withholding_rate: Escreva a taxa de retenção em percentagem (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
   E2: E2 · art. 21 LIVA (exportação)
@@ -89,18 +101,25 @@ exemption:
   E5: E5 · art. 25 LIVA
   E6: E6 · outros
 flash:
+  converted: Rascunho de fatura criado a partir da pró-forma.
   created: Rascunho criado.
   deleted: Rascunho eliminado.
   invalid: Não foi possível guardar o formulário.
   issued: Fatura %number% emitida.
   issued_pdf_pending: Fatura %number% emitida; o PDF será guardado em breve.
+  rectifying_created: Rascunho retificativo criado.
   saved: Guardado.
   sent: Fatura %number% enviada a %count% destinatário(s).
+  vies_invalid: 'Emitida com IVA nacional: o número de IVA não é válido no VIES.'
+  vies_unavailable: 'Emitida com IVA nacional: não foi possível consultar o VIES.'
+  withdrawn: Pró-forma retirada.
 form:
   cancel: Cancelar
   save: Guardar
 issue:
   confirm_over_invoicing: Confirmo faturar mais do que o documento de origem
+  confirm_vies_failure: Aplicar a autoliquidação embora o VIES não tenha validado o número de IVA
+  confirm_vies_failure_help: Só se tiver outra prova do registo do cliente no IVA; a confirmação fica registada.
   intro: 'A emissão atribui o número seguinte da série e bloqueia a fatura: não poderá ser editada nem eliminada.'
   submit: Emitir
   title: Emitir fatura
@@ -113,6 +132,8 @@ issuer:
     city: Cidade
     country: País (código ISO)
     default_notes: Notas predefinidas
+    default_withholding: Retenção por omissão (IRPF)
+    default_withholding_help: 'Percentagem, para clientes empresariais espanhóis; vazio: nenhuma.'
     email: E-mail
     iban: IBAN
     legal_footer: Rodapé legal
@@ -148,6 +169,7 @@ line:
   tax_category: Imposto
   tax_rate: IVA %
   unit_price: Preço unitário
+  withholding: Sujeita a retenção
 list:
   col:
     customer: Cliente
@@ -181,6 +203,7 @@ list:
     type: Tipo
   intro: Rascunhos e faturas emitidas da organização.
   new: Nova fatura
+  new_proforma: Nova pró-forma
   open: Abrir
   sort:
     created_at: Criação
@@ -219,11 +242,15 @@ mention:
     E6: Operação isenta de IVA.
   export_goods: Exportação de bens isenta de IVA (artigo 21 da Lei 37/1992).
   export_services: Serviços não sujeitos a IVA espanhol pelas regras de localização (artigo 69 da Lei 37/1992).
+  intra_eu_goods: Entrega intracomunitária de bens isenta de IVA (artigo 25 da Lei 37/1992; artigo 138 da Diretiva 2006/112/CE).
+  reverse_charge: 'Autoliquidação: o destinatário é o devedor do IVA (artigo 196 da Diretiva 2006/112/CE).'
 new:
   from_source_intro: As linhas, a moeda e o cliente são copiados para um novo rascunho.
   from_source_submit: Criar rascunho
   from_source_title: Faturar um documento
   intro: Um rascunho não tem número até ser emitido.
+  proforma_intro: Uma pró-forma não tem valor fiscal; pode ser convertida em fatura mais tarde.
+  proforma_title: Nova pró-forma
   title: Nova fatura
 payment:
   overdue: Vencida
@@ -239,6 +266,8 @@ pdf:
   draft: RASCUNHO
   due_date: Vencimento
   heading: Fatura
+  heading_proforma: Fatura pró-forma
+  heading_rectifying: Fatura retificativa
   issue_date: Data de emissão
   issuer: Emitente
   lines: Linhas
@@ -246,8 +275,13 @@ pdf:
   operation_date: Data da operação
   payment: Pagamento
   payment_terms: Condições de pagamento
+  proforma_legend: 'Pró-forma: este documento não tem valor fiscal e não é uma fatura.'
   quantity: Qtd.
   rate: Taxa de câmbio
+  rectification_cause: Causa
+  rectifies: Retifica a fatura
+  surcharge: Recargo de equivalência
+  surcharge_rate: Taxa de recargo
   tax: IVA
   tax_eur: IVA em EUR
   tax_group: Imposto
@@ -270,6 +304,21 @@ rate:
 rate_source:
   ecb: BCE
   manual: manual
+rectification_cause:
+  R1: R1 · Erro de direito ou artigo 80.1, 80.2 ou 80.6 da Lei 37/1992
+  R2: R2 · Artigo 80.3 (insolvência)
+  R3: R3 · Artigo 80.4 (créditos incobráveis)
+  R4: R4 · Outras causas
+rectification_kind:
+  differences: Por diferenças
+  full: Total (anula a original)
+rectify:
+  cause: Causa
+  intro: 'O rascunho retificativo mantém o cliente e a moeda da original. Total: as linhas da original em negativo; por diferenças: escreva as linhas corretivas no rascunho.'
+  kind: Tipo
+  kind_help: Uma retificativa total anula a original; uma por diferenças corrige uma parte.
+  submit: Criar rascunho retificativo
+  title: Retificar fatura
 send:
   body: Mensagem
   intro: O PDF guardado é anexado.
@@ -299,12 +348,16 @@ settings:
   title: Definições de faturação
 show:
   action:
+    convert: Converter em fatura
     delete: Eliminar
     edit: Editar
     issue: Emitir
     pdf: Descarregar PDF
     preview: Pré-visualizar PDF
+    rectify: Retificar
     send: Enviar
+    withdraw: Retirar
+  converted_into: Convertida em
   customer: Nome
   customer_address: Morada
   customer_email: E-mail
@@ -316,6 +369,7 @@ show:
   details: Detalhes
   draft_title: Rascunho de fatura
   due_date: Vencimento
+  from_proforma: Da pró-forma
   group: Imposto
   groups: Discriminação de impostos
   internal_notes: Notas internas (nunca impressas)
@@ -330,10 +384,20 @@ show:
   payment: Pagamento
   pdf: Documento
   rate: Taxa de câmbio
+  recargo: Recargo de equivalência
+  rectification_cause: Causa da retificação
+  rectification_kind: Tipo de retificação
+  rectified_by: Retificada por
+  rectifies: Retifica
   series: Série
+  surcharge: Recargo de equivalência
   tax: IVA
   tax_eur: IVA em EUR
   total: Total
+  type: Tipo
+  vies: Consulta VIES
+  withdraw_confirm: Retirar esta pró-forma? Continuará visível.
+  withholding: Retenção (%rate% %)
 supply:
   goods: Bens
   services: Serviços
@@ -346,3 +410,10 @@ type:
   invoice: Fatura
   proforma: Pró-forma
   rectifying: Fatura retificativa
+vies:
+  invalid: Inválido
+  overridden: autoliquidação confirmada apesar da resposta
+  unavailable: Indisponível
+  valid: Válido
+  warning_invalid: 'O número de IVA do cliente não é válido no VIES: aplica-se o IVA nacional, salvo se confirmar a autoliquidação na emissão.'
+  warning_unavailable: 'Não foi possível consultar o VIES: aplica-se o IVA nacional, salvo se confirmar a autoliquidação na emissão.'
