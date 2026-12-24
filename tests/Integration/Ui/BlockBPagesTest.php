@@ -75,7 +75,14 @@ final class BlockBPagesTest extends UiTestCase
         $crawler = $b->request('GET', '/invoices/' . $id . '/rectify');
         $b->submit($crawler->filter('form[name="invoice_rectify"]')->form(['invoice_rectify[customer_notes]' => str_repeat('n', 5001)]));
         $this->assertStatus(422);
+        // A full one of the partly rectified original is refused on the form; a fresh original takes it.
         $crawler = $b->request('GET', '/invoices/' . $id . '/rectify');
+        $b->submit($crawler->filter('form[name="invoice_rectify"]')->form(['invoice_rectify[kind]' => 'full', 'invoice_rectify[cause]' => 'R1']));
+        $this->assertStatus(422);
+        self::assertStringContainsString('never rectified', (string) $b->getResponse()->getContent());
+        $fresh = $this->draft();
+        $this->service($this->c, InvoiceIssuerServiceInterface::class)->issue($fresh, $this->version($fresh));
+        $crawler = $b->request('GET', '/invoices/' . $fresh . '/rectify');
         $b->submit($crawler->filter('form[name="invoice_rectify"]')->form(['invoice_rectify[kind]' => 'full', 'invoice_rectify[cause]' => 'R1']));
         $this->assertStatus(303);
         $full = (string) $b->getResponse()->headers->get('Location');
@@ -85,11 +92,13 @@ final class BlockBPagesTest extends UiTestCase
         self::assertStringNotContainsString('invoice_draft[lines]', (string) $b->getResponse()->getContent());
         $b->submit($crawler->filter('form[name="invoice_draft"]')->form(['invoice_draft[customer_notes]' => 'Cancelled']));
         $this->assertStatus(303);
-        // Issuing the full one now exceeds the remainder: the issue form shows the refusal.
+        // A by-differences one issued meanwhile: the full one is refused at its issue form, under the original's lock.
+        $fix = $this->service($this->c, RectificationServiceInterface::class)->createDraft(new InvoiceId($fresh), new RectificationInput(RectificationKind::Differences, RectificationCause::R4, null, [new DraftLineInput('Fix', 10_000, -100, 210_000)]))->id;
+        $this->service($this->c, InvoiceIssuerServiceInterface::class)->issue($fix, $this->version($fix));
         $crawler = $b->request('GET', '/invoices/' . $fullId . '/issue');
         $b->submit($crawler->filter('form[name="invoice_issue"]')->form());
         $this->assertStatus(422);
-        self::assertStringContainsString('would exceed', (string) $b->getResponse()->getContent());
+        self::assertStringContainsString('never rectified', (string) $b->getResponse()->getContent());
         // The rectify page shows a refusal on the form (a draft refused on the original's state answers 409).
         $draft = $this->draft();
         $b->request('GET', '/invoices/' . $draft . '/rectify');

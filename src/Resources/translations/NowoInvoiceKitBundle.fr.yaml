@@ -75,6 +75,7 @@ error:
   rate_currency: Le taux concerne une autre devise.
   recipients: Indiquez 1 à 10 adresses e-mail valides.
   rectification_limit: Les factures rectificatives dépasseraient le montant de la facture d’origine (ou elle est déjà entièrement rectifiée).
+  rectification_full_partial: "Une rectification totale n’est possible que pour une facture jamais rectifiée ; rectifiez le reste par différences."
   rectifying_fixed: Une facture rectificative garde le client, la devise, le taux et les choix fiscaux de l’originale.
   rectifying_full_lines: Une facture rectificative totale garde les lignes de l’originale.
   reference: Une référence est une ligne de texte.
@@ -233,6 +234,11 @@ mail:
     {issuer}'
   subject: Facture {number} de {issuer}
 mention:
+  eu:
+    exempt: "Opération exonérée de TVA."
+    export_goods: "Exportation de biens exonérée de TVA (article 146 de la directive 2006/112/CE)."
+    export_services: "Services non soumis à la TVA de l’État membre de l’émetteur en raison du lieu de prestation (directive 2006/112/CE)."
+    intra_eu_goods: "Livraison intracommunautaire de biens exonérée de TVA (article 138 de la directive 2006/112/CE)."
   exempt:
     E1: Opération exonérée de TVA en vertu de l’article 20 de la loi 37/1992.
     E2: Opération exonérée de TVA en vertu de l’article 21 de la loi 37/1992 (exportation).

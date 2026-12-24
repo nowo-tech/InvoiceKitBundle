@@ -208,6 +208,12 @@ class Invoice
     private ?bool $recargoOverride = null;
 
     /**
+     * The draft's own withholding choice (e4; null: the issuer's default). `withholdingRateE4` is the rate the last
+     * pricing applied (null: none), frozen at the issue.
+     */
+    private ?int $withholdingChoiceE4 = null;
+
+    /**
      * A new draft.
      */
     public function __construct(
@@ -398,15 +404,21 @@ class Invoice
      * reduction (`rectified_total_minor`, minus the rectifying total) must stay within the total in absolute value
      * (`abs(Σ rectifying totals) ≤ total`, one currency); the outstanding follows (`total − rectified − paid`); the
      * invoice becomes `voided` when the reduction reaches the total or the rectifying invoice is full, else
-     * `rectified_partially`. Answers the new lifecycle.
+     * `rectified_partially`. A full rectifying invoice negates the whole original: it is refused once the original was
+     * rectified at all (an increase included, else the voided original would still be owed). The payment status follows
+     * the outstanding: nothing left → `paid` (settled by the rectification), below zero → `refundable`. Answers the new
+     * lifecycle.
      *
      * @throws InvoiceLockedException not an issued or partially rectified invoice
-     * @throws InvalidInputException `INV_014` the limit would be exceeded
+     * @throws InvalidInputException `INV_014` the limit would be exceeded, or a full one of a rectified original
      */
     public function recordRectification(int $rectifyingTotalMinor, bool $full, DateTimeImmutable $now): Lifecycle
     {
         if (!$this->allows(InvoiceAction::Rectify)) {
             throw new InvoiceLockedException();
+        }
+        if ($full && !$this->isFullyRectifiable()) {
+            throw InvalidInputException::field('kind', 'error.rectification_full_partial', InvalidInputException::RECTIFICATION_LIMIT);
         }
         $reduction = Rounding::add($this->rectifiedTotalMinor, -$rectifyingTotalMinor);
         if (abs($reduction) > $this->totalMinor) {
@@ -415,9 +427,29 @@ class Invoice
         $this->rectifiedTotalMinor = $reduction;
         $this->outstandingMinor    = $this->totalMinor - $reduction - $this->paidMinor;
         $this->lifecycle           = ($full || $reduction === $this->totalMinor ? Lifecycle::Voided : Lifecycle::RectifiedPartially)->value;
+        if ($this->outstandingMinor <= 0) {
+            $this->paymentStatus = ($this->outstandingMinor < 0 ? PaymentStatus::Refundable : PaymentStatus::Paid)->value;
+        }
         $this->touch($now);
 
         return $this->getLifecycle();
+    }
+
+    /**
+     * Whether a full rectifying invoice may still rectify this invoice: issued and never rectified (block B, ZPM-1).
+     */
+    public function isFullyRectifiable(): bool
+    {
+        return $this->getLifecycle() === Lifecycle::Issued && $this->rectifiedTotalMinor === 0;
+    }
+
+    /**
+     * What this document still counts as invoiced against its source: an invoice's total less its rectifications
+     * (0 once voided); a pro-forma, a rectifying invoice or a draft of another type counts nothing.
+     */
+    public function invoicedMinor(): int
+    {
+        return $this->getDocumentType() === DocumentType::Invoice ? $this->totalMinor - $this->rectifiedTotalMinor : 0;
     }
 
     /**
@@ -478,16 +510,17 @@ class Invoice
     }
 
     /**
-     * Sets the draft's withholding rate (e4; null: the issuer's default) and recargo choice (null: the customer
-     * snapshot's flag). Draft only; the totals are recomputed by the caller.
+     * Sets the draft's withholding choice (e4; null: the issuer's default) and recargo choice (null: the customer
+     * snapshot's flag). Draft only; the totals are recomputed by the caller, which sets the applied rate. The choice is
+     * kept apart from the applied rate: a rate typed while withholding is not offered is not lost.
      *
      * @throws InvoiceLockedException
      */
     public function changeTaxChoices(?int $withholdingRateE4, ?bool $recargo, DateTimeImmutable $now): void
     {
         $this->assertDraft();
-        $this->withholdingRateE4 = $withholdingRateE4;
-        $this->recargoOverride   = $recargo;
+        $this->withholdingChoiceE4 = $withholdingRateE4;
+        $this->recargoOverride     = $recargo;
         $this->touch($now);
     }
 
@@ -861,10 +894,16 @@ class Invoice
         return $this->surchargeMinor;
     }
 
-    /** The withholding rate (e4). */
+    /** The withholding rate the last pricing applied (e4; null: none). */
     public function getWithholdingRateE4(): ?int
     {
         return $this->withholdingRateE4;
+    }
+
+    /** The draft's own withholding choice (e4; null: the issuer's default). */
+    public function getWithholdingChoiceE4(): ?int
+    {
+        return $this->withholdingChoiceE4;
     }
 
     /** The withholding. */
@@ -1050,10 +1089,15 @@ class Invoice
         return $this->recargoOverride;
     }
 
-    /** Whether the recargo de equivalencia applies: the draft's choice, else the customer snapshot's flag. */
+    /**
+     * Whether the recargo de equivalencia applies: the draft's choice, else the customer snapshot's flag. The regime is
+     * for retail businesses: a choice of `true` counts for a business customer only.
+     */
     public function appliesRecargo(): bool
     {
-        return $this->recargoOverride ?? $this->customerEquivalenceSurcharge;
+        $choice = $this->recargoOverride === true && $this->customerKind !== CustomerKind::Business->value ? null : $this->recargoOverride;
+
+        return $choice ?? $this->customerEquivalenceSurcharge;
     }
 
     /** The paid amount (block D; 0). */

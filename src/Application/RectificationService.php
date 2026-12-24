@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Application;
 
+use Nowo\InvoiceKitBundle\Application\Access\InvoiceCallerInterface;
 use Nowo\InvoiceKitBundle\Application\Input\RectificationInput;
 use Nowo\InvoiceKitBundle\Application\Support\Effects;
 use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
@@ -53,6 +54,14 @@ final readonly class RectificationService implements RectificationServiceInterfa
     }
 
     /**
+     * A copy bound to another caller for one call (the API and MCP operations).
+     */
+    public function as(InvoiceCallerInterface $caller): self
+    {
+        return new self($this->kit->as($caller), $this->series, $this->issuers, $this->rates, $this->maxLines);
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function createDraft(InvoiceId $original, RectificationInput $input): InvoiceView
@@ -64,12 +73,7 @@ final readonly class RectificationService implements RectificationServiceInterfa
         if ($input->customerNotes !== null && !Text::isText($input->customerNotes, 5000)) {
             throw InvalidInputException::field('customer_notes', 'error.text');
         }
-        $issuer    = $this->issuers->issuerOf($context->tenant);
-        $country   = $issuer?->country();
-        $catalogue = $country === null ? [] : $this->rates->rates($country, $context->today());
-        if ($input->lines !== null) {
-            LineRules::check($input->lines, $this->maxLines, $catalogue);
-        }
+        $issuer = $this->issuers->issuerOf($context->tenant);
         $series = $this->series->resolve($context->tenant, DocumentType::Rectifying, $input->seriesKey);
         /** @var array{0: Invoice, 1: list<InvoiceLine>} $read */
         $read             = $this->kit->runner->read(fn (): array => [$this->kit->invoice($context, $original->value), $this->kit->store->lines($context->tenant, $original->value)]);
@@ -82,6 +86,17 @@ final readonly class RectificationService implements RectificationServiceInterfa
         }
         if (!$source->allows(InvoiceAction::Rectify)) {
             throw new ConflictException(ConflictException::STATE);
+        }
+        // A full rectifying invoice negates the whole original: only of an original never rectified (checked again
+        // under the original's lock at the issue).
+        if ($input->kind === RectificationKind::Full && !$source->isFullyRectifiable()) {
+            throw InvalidInputException::field('kind', 'error.rectification_full_partial', InvalidInputException::RECTIFICATION_LIMIT);
+        }
+        // The original's catalogue (the rates it was issued with), not today's.
+        $country   = $issuer?->country();
+        $catalogue = $country === null ? [] : $this->rates->rates($country, $source->getIssueDate() ?? $context->today());
+        if ($input->lines !== null) {
+            LineRules::check($input->lines, $this->maxLines, $catalogue);
         }
         // Each line as the calculator sees it, with its texts and references: description, exemption reason, product,
         // SKU, source line.

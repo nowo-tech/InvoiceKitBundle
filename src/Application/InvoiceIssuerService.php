@@ -133,16 +133,18 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
         $draft      = $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId));
         $rectifying = $draft->getDocumentType() === DocumentType::Rectifying;
         // A rectifying invoice keeps its original's customer, rate and tax treatment: nothing is re-read for it.
-        $customer  = $rectifying ? null : $this->customer($context, $draft);
-        $rate      = $rectifying ? null : $this->rate($issuer, $draft, $today);
-        $country   = (string) $issuer->country();
-        $catalogue = $this->rates->rates($country, $today);
+        $customer = $rectifying ? null : $this->customer($context, $draft);
+        $rate     = $rectifying ? null : $this->rate($issuer, $draft, $today);
+        $country  = (string) $issuer->country();
+        // A rectifying invoice is checked and priced under its original's catalogue (the rates it was issued with).
+        $catalogue = $this->rates->rates($country, TaxOptions::catalogueDate($draft, $today));
+        $full      = $draft->getRectificationKind() === RectificationKind::Full;
         $sealed    = $issuer->iban instanceof Iban ? $this->box->seal($issuer->iban->value, new SecretContext($context->tenant, DocumentService::SNAPSHOT_IBAN_PURPOSE)) : null;
         // The VIES answer again (block B), before unit 1: external I/O never runs under a lock.
         $vies = $rectifying ? false : ViesCheck::run($this->vies, $country, $customer ?? $draft->getCustomer(), $context->now);
         try {
             /** @var array{0: string, 1: int, 2: list<string>} $issued */
-            $issued = $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $expectedVersion, $issuer, $catalogue, $sealed, $options, $customer, $rate, $today, $vies): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
+            $issued = $this->kit->write($context, function (Effects $effects) use ($context, $invoiceId, $expectedVersion, $issuer, $catalogue, $full, $sealed, $options, $customer, $rate, $today, $vies): array { // @igor-ignore - the runner calls this closure at once and keeps nothing
                 $warnings = [];
                 $invoice  = $this->kit->draft($context, $invoiceId, $expectedVersion);
                 $type     = $invoice->getDocumentType();
@@ -172,7 +174,8 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 foreach ($lines as $n => $line) {
                     $input    = $line->toInput();
                     $inputs[] = $input;
-                    if ($catalogue !== [] && $input->category === TaxCategory::Standard && !$this->inCatalogue($input->taxRateE4, $catalogue)) {
+                    // A full rectifying invoice's lines are its original's, negated: never re-checked against a catalogue.
+                    if (!$full && $catalogue !== [] && $input->category === TaxCategory::Standard && !$this->inCatalogue($input->taxRateE4, $catalogue)) {
                         $errors['lines.' . $n . '.tax_rate'] = 'error.tax_rate_unknown';
                     }
                 }
@@ -204,10 +207,14 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 }
                 $locale   = $snapshot->locale ?? $invoice->getLocale();
                 $mentions = [];
-                foreach (TaxRuleResolver::mentions($scenario, $applied) as $key) {
+                foreach (TaxRuleResolver::mentions($scenario, $applied, $issuer->country()) as $key) {
                     $mentions[] = $this->texts->translate($key, [], $locale);
                 }
                 $fields = IssuerSnapshot::fields($issuer);
+                // The applied tax is frozen onto the lines (still draft rows in this unit): an issued invoice reads as issued.
+                foreach ($lines as $n => $line) {
+                    $line->freezeTax($applied[$n]);
+                }
                 $invoice->issue($number, $series, $today, $context->actor->value, $fields, $sealed, $mentions === [] ? null : implode("\n", $mentions), $scenario, $totals, $context->now);
                 foreach ($totals->groups as $group) {
                     $this->kit->store->add(new InvoiceTaxGroup($invoice->getId(), $context->tenant->value, $group->key, $group)); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
@@ -235,6 +242,9 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                         $kind?->verifactuType(),
                         $invoice->getRectificationCause(),
                         $original instanceof Invoice ? [new RectifiedInvoiceRef((string) $invoice->getRectifiedNumber(), $invoice->getRectifiedIssueDate() ?? $today)] : [],
+                        $totals->surchargeMinor,
+                        $totals->withholdingMinor,
+                        $totals->withholdingRateE4,
                     ));
                     if ($status !== VerifactuStatus::Off) {
                         $invoice->markVerifactu($status, $context->now);
@@ -397,8 +407,9 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
         }
         $issued = 0;
         foreach ($this->kit->store->bySource($context->tenant, $source) as $other) {
+            // An invoice counts its total less its rectifications (0 once voided); pro-formas never count.
             if ($other->getId() !== $id && $other->getLifecycle()->isIssued() && $other->getCurrency() === $currency) {
-                $issued += $other->getTotalMinor();
+                $issued += $other->invoicedMinor();
             }
         }
 

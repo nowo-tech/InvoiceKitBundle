@@ -48,7 +48,9 @@ connection and transaction, and do no external I/O (contract §5).
 range or shared lock, no `SUM` over the other rectifying invoices, and no locking read before an insert in the same unit
 (the draft is inserted by its own unit, from a plain read). Two people issuing rectifying invoices of one original at
 the same time serialise on the original's row: the second re-reads it after the first committed and is refused when the
-sum would exceed the original (422 `INV_014`, its number not drawn). `RectificationRaceTest` covers the interleaving on
+sum would exceed the original (422 `INV_014`, its number not drawn). A full rectifying draft made while the original
+was untouched is checked again the same way: if another rectifying invoice (an increase included) was issued
+meanwhile, the full one is refused under the lock (`INV_014`, `error.rectification_full_partial`). `RectificationRaceTest` covers the interleaving on
 every engine (the second unit rolled back and replayed after the first committed) and the held lock on MySQL, MariaDB
 and PostgreSQL (409 `CONFLICT_001`, nothing written).
 

@@ -75,6 +75,7 @@ error:
   rate_currency: The rate is for another currency.
   recipients: Give 1 to 10 valid e-mail addresses.
   rectification_limit: The rectifying invoices would exceed the original invoice’s amount (or it is already fully rectified).
+  rectification_full_partial: "A full rectifying invoice is only possible for an invoice that was never rectified; rectify the rest by differences."
   rectifying_fixed: A rectifying invoice keeps the original’s customer, currency, rate and tax choices.
   rectifying_full_lines: A full rectifying invoice keeps the original’s lines.
   reference: A reference is one line of text.
@@ -233,6 +234,11 @@ mail:
     {issuer}'
   subject: Invoice {number} from {issuer}
 mention:
+  eu:
+    exempt: "Operation exempt from VAT."
+    export_goods: "Export of goods exempt from VAT (article 146 of Directive 2006/112/EC)."
+    export_services: "Services not subject to VAT in the issuer’s member state by place of supply (Directive 2006/112/EC)."
+    intra_eu_goods: "Intra-community supply of goods exempt from VAT (article 138 of Directive 2006/112/EC)."
   exempt:
     E1: Operation exempt from VAT under article 20 of Law 37/1992.
     E2: Operation exempt from VAT under article 21 of Law 37/1992 (export).

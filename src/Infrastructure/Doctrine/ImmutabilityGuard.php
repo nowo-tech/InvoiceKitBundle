@@ -39,10 +39,14 @@ final readonly class ImmutabilityGuard
     public const WRITABLE = ['deliveryStatus', 'lastSentAt', 'sendCount', 'internalNotes', 'pdfStatus', 'documentHash', 'paymentStatus', 'paidMinor', 'outstandingMinor', 'rectifiedTotalMinor', 'verifactuStatus', 'redactedAt', 'customerRefType', 'customerRefId', 'convertedInvoiceId', 'version', 'updatedAt'];
 
     /**
-     * The lifecycle moves of an issued document (block B): an invoice rectified (partially, then voided), a pro-forma
-     * converted or withdrawn. Any other change of `lifecycle` after the issue is refused.
+     * The lifecycle moves of an issued document by document type (block B): an invoice rectified (partially, then
+     * voided), a pro-forma converted or withdrawn; a rectifying invoice has none. Any other change of `lifecycle` after
+     * the issue is refused (the document type itself is not writable).
      */
-    public const TRANSITIONS = ['issued>rectified_partially', 'issued>voided', 'rectified_partially>rectified_partially', 'rectified_partially>voided', 'issued>converted', 'issued>withdrawn'];
+    public const TRANSITIONS = [
+        'invoice'  => ['issued>rectified_partially', 'issued>voided', 'rectified_partially>rectified_partially', 'rectified_partially>voided'],
+        'proforma' => ['issued>converted', 'issued>withdrawn'],
+    ];
 
     /**
      * Doctrine `onFlush` listener.
@@ -58,7 +62,7 @@ final readonly class ImmutabilityGuard
                 $changes  = $uow->getEntityChangeSet($entity);
                 $writable = isset($changes['redactedAt']) ? [...self::WRITABLE, ...self::REDACTION] : self::WRITABLE;
                 $move     = $changes['lifecycle'] ?? null;
-                $moved    = $move !== null && is_string($move[0]) && is_string($move[1]) && in_array($move[0] . '>' . $move[1], self::TRANSITIONS, true);
+                $moved    = $move !== null && is_string($move[0]) && is_string($move[1]) && in_array($move[0] . '>' . $move[1], self::TRANSITIONS[$entity->getDocumentType()->value] ?? [], true);
                 if (array_diff(array_keys($changes), $moved ? [...$writable, 'lifecycle'] : $writable) !== []) {
                     throw new InvoiceLockedException();
                 }

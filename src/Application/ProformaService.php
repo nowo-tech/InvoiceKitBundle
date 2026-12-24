@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Application;
 
+use Nowo\InvoiceKitBundle\Application\Access\InvoiceCallerInterface;
 use Nowo\InvoiceKitBundle\Application\Support\Effects;
 use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
 use Nowo\InvoiceKitBundle\Application\Support\Pricing;
@@ -44,6 +45,14 @@ final readonly class ProformaService implements ProformaServiceInterface
     }
 
     /**
+     * A copy bound to another caller for one call (the API and MCP operations).
+     */
+    public function as(InvoiceCallerInterface $caller): self
+    {
+        return new self($this->kit->as($caller), $this->series, $this->issuers, $this->rates);
+    }
+
+    /**
      * {@inheritDoc}
      */
     public function convertToInvoice(InvoiceId $proforma): InvoiceView
@@ -66,7 +75,7 @@ final readonly class ProformaService implements ProformaServiceInterface
             $invoice->changeCustomer($source->getCustomerRef(), $source->getCustomer(), $context->now);
             $invoice->changeHeader($source->getCurrency(), $source->getCurrencyExponent(), $source->getLocale(), $source->getOperationDate(), $context->today()->plusDays($issuer->paymentTermsDays ?? 30), $source->getPaymentTerms(), $source->getCustomerNotes(), $context->now);
             $invoice->changeRate($source->getRate(), $context->now);
-            $invoice->changeTaxChoices($source->getWithholdingRateE4(), $source->getRecargoOverride(), $context->now);
+            $invoice->changeTaxChoices($source->getWithholdingChoiceE4(), $source->getRecargoOverride(), $context->now);
             $invoice->recordVies($source->getVies(), false, $context->now);
             $invoice->linkProforma($source->getId(), $context->now);
             $this->kit->store->add($invoice); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service

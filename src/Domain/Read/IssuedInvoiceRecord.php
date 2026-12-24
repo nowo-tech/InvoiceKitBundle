@@ -18,6 +18,11 @@ use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
  * id, type, number, dates, the issuer snapshot fields (no IBAN), the customer snapshot, the tax groups with EUR
  * counter-values, the totals in minor units of the currency and in EUR.
  *
+ * Amounts: `$netMinor` is Σ bases, `$taxMinor` Σ VAT, `$surchargeMinor` Σ recargo de equivalencia, `$withholdingMinor`
+ * the IRPF withholding (positive, deducted). **`$totalMinor` is the amount payable, after the withholding**
+ * (net + tax + surcharge − withholding); {@see self::grossMinor()} is net + tax + surcharge, the VeriFactu
+ * `ImporteTotal` (the withholding is not deducted there). `$totalEurMinor` is the EUR counter-value of `$totalMinor`.
+ *
  * A rectifying invoice (block B; block C request 2) also carries the VeriFactu `TipoRectificativa`
  * (`$rectificationKind`: `I` by differences, `S` by substitution; v1 issues `I` only, see
  * {@see RectificationKind::verifactuType()}), the cause (`R1` – `R4`, the record's
@@ -52,6 +57,17 @@ final readonly class IssuedInvoiceRecord
         public ?string $rectificationKind = null,
         public ?RectificationCause $rectificationCause = null,
         public array $rectifiedInvoices = [],
+        public int $surchargeMinor = 0,
+        public int $withholdingMinor = 0,
+        public ?int $withholdingRateE4 = null,
     ) {
+    }
+
+    /**
+     * Σ bases + Σ VAT + Σ recargo, the withholding not deducted: the VeriFactu `ImporteTotal`.
+     */
+    public function grossMinor(): int
+    {
+        return $this->totalMinor + $this->withholdingMinor;
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Application\Support;
 
+use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceLine;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDocument;
@@ -41,9 +42,11 @@ final class DocumentBuilder
         $money    = static fn (int $minor): string => Money::format($minor, $e);
         $rows     = [];
         $scenario = $invoice->getTaxScenario();
+        $draft    = $invoice->getLifecycle() === Lifecycle::Draft;
         foreach ($lines as $line) {
-            // Lines are stored as typed: the scenario's rules give the printed category, rate and exemption.
-            $applied  = TaxRuleResolver::apply($scenario, $line->toInput());
+            // A draft's lines are stored as typed (the scenario's rules give the printed tax); an issued invoice's as
+            // the issue froze them.
+            $applied  = $draft ? TaxRuleResolver::apply($scenario, $line->toInput()) : $line->toInput();
             $discount = match (true) {
                 $line->getDiscountPercentE4() !== null => Decimal::format($line->getDiscountPercentE4(), 4) . ' %',
                 $line->getDiscountMinor() !== null     => $money($line->getDiscountMinor()),

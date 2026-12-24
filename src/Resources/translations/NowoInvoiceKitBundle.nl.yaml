@@ -75,6 +75,7 @@ error:
   rate_currency: De koers is voor een andere valuta.
   recipients: Geef 1 tot 10 geldige e-mailadressen op.
   rectification_limit: De correctiefacturen zouden het bedrag van de oorspronkelijke factuur overschrijden (of die is al volledig gecorrigeerd).
+  rectification_full_partial: "Een volledige correctie kan alleen voor een factuur die nooit is gecorrigeerd; corrigeer de rest via verschillen."
   rectifying_fixed: Een correctiefactuur behoudt de klant, valuta, koers en fiscale keuzes van de oorspronkelijke factuur.
   rectifying_full_lines: Een volledige correctiefactuur behoudt de regels van de oorspronkelijke factuur.
   reference: Een referentie is één regel tekst.
@@ -233,6 +234,11 @@ mail:
     {issuer}'
   subject: Factuur {number} van {issuer}
 mention:
+  eu:
+    exempt: "Van btw vrijgestelde handeling."
+    export_goods: "Uitvoer van goederen vrijgesteld van btw (artikel 146 van Richtlijn 2006/112/EG)."
+    export_services: "Diensten die door de plaats van dienst niet onderworpen zijn aan de btw van de lidstaat van de uitreiker (Richtlijn 2006/112/EG)."
+    intra_eu_goods: "Intracommunautaire levering van goederen vrijgesteld van btw (artikel 138 van Richtlijn 2006/112/EG)."
   exempt:
     E1: Van btw vrijgestelde handeling op grond van artikel 20 van Wet 37/1992.
     E2: Van btw vrijgestelde uitvoer op grond van artikel 21 van Wet 37/1992.
