@@ -117,14 +117,15 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         $context = $this->kit->access->context(InvoicePermission::View, InvoicePermission::AmountsView);
 
         return $this->kit->runner->read(function () use ($context, $invoiceId): InvoiceDetail { // @igor-ignore - the runner calls this closure at once and keeps nothing
-            $invoice  = $this->kit->invoice($context, $invoiceId);
-            $lines    = $this->kit->store->lines($context->tenant, $invoiceId);
-            $draft    = $invoice->getLifecycle() === Lifecycle::Draft;
-            $scenario = $invoice->getTaxScenario();
-            $views    = [];
+            $invoice = $this->kit->invoice($context, $invoiceId);
+            $lines   = $this->kit->store->lines($context->tenant, $invoiceId);
+            $draft   = $invoice->getLifecycle() === Lifecycle::Draft;
+            $typed   = !$draft && $invoice->getDocumentType() === DocumentType::Proforma;
+            $views   = [];
             foreach ($lines as $line) {
-                // A draft's lines as typed (the edit form); an issued document's as its scenario applied them.
-                $tax     = $draft ? $line->toInput() : TaxRuleResolver::apply($scenario, $line->toInput());
+                // A draft's lines as typed (the edit form); an issued pro-forma's typed lines as its scenario applied
+                // them; any other issued document's as the issue froze them.
+                $tax     = $typed ? TaxRuleResolver::apply($invoice->getTaxScenario(), $line->toInput()) : $line->toInput();
                 $views[] = new InvoiceLineView($line->getId(), $line->getPosition(), $line->getDescription(), $line->getQuantityE4(), $line->getUnitPriceMinor(), $line->getDiscountPercentE4(), $line->getDiscountMinor(), $line->getBaseMinor(), $tax->category, $tax->taxRateE4, $tax->exemptionCode, $line->getExemptionReason(), $line->getSupplyKind(), $line->getProductRef(), $line->getSku(), $line->getSourceLineRef(), $line->isSubjectToWithholding());
             }
             $profile = $this->issuers->issuerOf($context->tenant);
@@ -134,7 +135,7 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
                     $inputs[] = $line->toInput();
                 }
                 $country   = $profile?->country();
-                $catalogue = $country === null || !$this->rates instanceof InvoiceTaxRateCatalogueInterface ? [] : $this->rates->rates($country, $context->today());
+                $catalogue = $country === null || !$this->rates instanceof InvoiceTaxRateCatalogueInterface ? [] : $this->rates->rates($country, TaxOptions::catalogueDate($invoice, $context->today()));
                 $groups    = Pricing::price($country, $invoice->getCustomer()?->address, $inputs, $invoice->getCurrency(), $invoice->getCurrencyExponent(), $invoice->getRate(), TaxOptions::of($invoice, $profile, $catalogue))[2]->groups;
                 $issuer    = null;
             } else {
@@ -184,6 +185,7 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
                 $invoice->appliesRecargo(),
                 TaxRuleResolver::offersWithholding($draft ? $profile?->country() : ($issuer['country'] ?? null), $invoice->getCustomer()?->address, ($invoice->getCustomer()->kind ?? CustomerKind::Business) === CustomerKind::Business),
                 $invoice->getRecargoOverride(),
+                $invoice->getWithholdingChoiceE4(),
             );
         });
     }
@@ -277,11 +279,13 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
         $views    = [];
         foreach ($invoices as $invoice) {
             $views[] = self::view($invoice, $today);
-            if ($invoice->getCurrency() !== $document->currency->code) {
+            // Only invoices count against a source (a pro-forma has no fiscal value), each with its total less its
+            // rectifications (a voided one 0).
+            if ($invoice->getDocumentType() !== DocumentType::Invoice || $invoice->getCurrency() !== $document->currency->code) {
                 continue;
             }
             if ($invoice->getLifecycle()->isIssued()) {
-                $issued += $invoice->getTotalMinor();
+                $issued += $invoice->invoicedMinor();
             } else {
                 $drafts += $invoice->getTotalMinor();
             }
@@ -382,7 +386,11 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
                 // A pro-forma has no fiscal value: counted by lifecycle only, never in the payments or the amounts.
                 continue;
             }
-            $byPay[$view->payment->value] = ($byPay[$view->payment->value] ?? 0) + 1;
+            // Payment buckets hold invoices to collect: never a rectifying invoice (settled through its original) nor a
+            // voided invoice (annulled, not paid).
+            if ($invoice->isPayable()) {
+                $byPay[$view->payment->value] = ($byPay[$view->payment->value] ?? 0) + 1;
+            }
             $unsent += $view->delivery === DeliveryStatus::NotSent ? 1 : 0;
             $overdue += $view->overdue ? 1 : 0;
             $sums[$view->currency] ??= ['total' => 0, 'outstanding' => 0];

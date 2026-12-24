@@ -41,7 +41,11 @@ final class Pricing
         $applied  = [];
         foreach ($lines as $line) {
             $line      = TaxRuleResolver::apply($scenario, $line);
-            $surcharge = $scenario === TaxScenario::Domestic && $line->category === TaxCategory::Standard ? $tax->surcharges[$line->taxRateE4] ?? 0 : 0;
+            $surcharge = match (true) {
+                $tax->keepSurcharges                                                             => $line->surchargeRateE4,
+                $scenario === TaxScenario::Domestic && $line->category === TaxCategory::Standard => $tax->surcharges[$line->taxRateE4] ?? 0,
+                default                                                                          => 0,
+            };
             $applied[] = $line->surchargeRateE4 === $surcharge ? $line : $line->withTax($line->category, $line->taxRateE4, $surcharge, $line->exemptionCode);
         }
         try {

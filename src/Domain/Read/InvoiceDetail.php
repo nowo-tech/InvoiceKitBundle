@@ -23,8 +23,9 @@ use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
  * (`$rectifiedBy`), the pro-forma links both ways, the stored VIES answer (a warning on the page unless valid) and
  * whether the reverse charge was confirmed on a failed one, whether the recargo de equivalencia applies, and whether the
  * withholding is offered (a Spanish issuer and a Spanish business customer); `$recargoChoice` is the draft's own recargo
- * choice (null: from the customer's flag). The lines of an issued document show the
- * category, rate and exemption its scenario applied; a draft's lines are shown as typed.
+ * choice (null: from the customer's flag); `$withholdingChoiceE4` the draft's own withholding choice (null: the
+ * issuer's default), `$withholdingRateE4` the rate the pricing applied (null: none). The lines of an issued document
+ * show the category, rate and exemption the issue froze; a draft's lines are shown as typed.
  */
 final readonly class InvoiceDetail
 {
@@ -71,6 +72,7 @@ final readonly class InvoiceDetail
         public bool $recargo = false,
         public bool $withholdingOffered = false,
         public ?bool $recargoChoice = null,
+        public ?int $withholdingChoiceE4 = null,
     ) {
     }
 }

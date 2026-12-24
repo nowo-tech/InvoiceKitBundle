@@ -51,6 +51,20 @@ class InvoiceLine
         return new LineInput($this->getQuantityE4(), $this->getUnitPriceMinor(), $this->taxRateE4, $this->taxCategory, $this->discountPercentE4, $this->getDiscountMinor(), $this->surchargeRateE4, $this->exemptionCode, $this->subjectToWithholding, $this->supplyKind);
     }
 
+    /**
+     * Freezes the tax the issue applied (block B, contract §9b): a draft's lines are stored as typed, an issued
+     * invoice's as its scenario's rules and the recargo applied them, so a later version of the rules never changes how
+     * an issued invoice reads. Only inside the issue unit (the persistence guard refuses a change of the lines once the
+     * invoice is issued).
+     */
+    public function freezeTax(LineInput $applied): void
+    {
+        $this->taxCategory     = $applied->category;
+        $this->taxRateE4       = $applied->taxRateE4;
+        $this->surchargeRateE4 = $applied->surchargeRateE4;
+        $this->exemptionCode   = $applied->exemptionCode;
+    }
+
     /** The id. */
     public function getId(): string
     {

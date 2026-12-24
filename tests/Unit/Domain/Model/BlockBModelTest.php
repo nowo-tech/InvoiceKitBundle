@@ -6,6 +6,7 @@ namespace Nowo\InvoiceKitBundle\Tests\Unit\Domain\Model;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use Nowo\InvoiceKitBundle\Application\Support\Pricing;
 use Nowo\InvoiceKitBundle\Application\Support\TaxOptions;
 use Nowo\InvoiceKitBundle\Application\Support\ViesCheck;
 use Nowo\InvoiceKitBundle\Domain\Enum\CustomerKind;
@@ -13,6 +14,7 @@ use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\ExemptionCode;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoiceAction;
 use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
+use Nowo\InvoiceKitBundle\Domain\Enum\PaymentStatus;
 use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
 use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Enum\SupplyKind;
@@ -38,6 +40,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\TaxRateOption;
 use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\NullViesChecker;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 
@@ -99,7 +102,16 @@ final class BlockBModelTest extends TestCase
     public function testFullRectificationVoidsAndADraftIsNotRectifiable(): void
     {
         $original = self::issue(self::invoice());
+        self::assertTrue($original->isFullyRectifiable());
+        self::assertSame(PaymentStatus::Unpaid, $original->getPaymentStatus());
+        self::assertSame(12_100, $original->invoicedMinor());
         self::assertSame(Lifecycle::Voided, $original->recordRectification(-12_100, true, self::now()));
+        // Annulled, not paid: it keeps `unpaid` and leaves the payment buckets; nothing invoiced against a source.
+        self::assertSame(PaymentStatus::Unpaid, $original->getPaymentStatus());
+        self::assertFalse($original->isPayable());
+        self::assertFalse(self::issue(self::invoice(DocumentType::Proforma))->isPayable());
+        self::assertSame(0, $original->invoicedMinor());
+        self::assertSame(0, self::invoice(DocumentType::Proforma)->invoicedMinor());
         $this->expectException(InvoiceLockedException::class);
         self::invoice()->recordRectification(-1, false, self::now());
     }
@@ -184,7 +196,7 @@ final class BlockBModelTest extends TestCase
 
         self::assertFalse($draft->appliesRecargo());
         $draft->changeTaxChoices(150_000, true, self::now());
-        self::assertSame(150_000, $draft->getWithholdingRateE4());
+        self::assertSame(150_000, $draft->getWithholdingChoiceE4());
         self::assertTrue($draft->getRecargoOverride());
         self::assertTrue($draft->appliesRecargo());
         $draft->changeTaxChoices(null, null, self::now());
@@ -220,6 +232,93 @@ final class BlockBModelTest extends TestCase
         self::assertSame(['mention.intra_eu_goods', 'mention.reverse_charge'], TaxRuleResolver::mentions(TaxScenario::IntraEuB2b, [$goods, $services, $services]));
         $groups = InvoiceTotalsCalculator::compute([$goods, $services])->groups;
         self::assertSame(['N2', 'E5'], [$groups[0]->qualification(), $groups[1]->qualification()]);
+    }
+
+    public function testAFullRectificationOfARectifiedOriginalIsRefused(): void
+    {
+        // An increase first (+10.00 gross): a full one would void the original with 12.10 still owed.
+        $original = self::issue(self::invoice());
+        self::assertSame(Lifecycle::RectifiedPartially, $original->recordRectification(1_210, false, self::now()));
+        self::assertSame(13_310, $original->getOutstandingMinor());
+        self::assertFalse($original->isFullyRectifiable());
+        try {
+            $original->recordRectification(-12_100, true, self::now());
+            self::fail('A full rectifying invoice negates an original never rectified.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::RECTIFICATION_LIMIT, $e->inputCode);
+            self::assertSame(['kind' => 'error.rectification_full_partial'], $e->errors);
+        }
+        self::assertSame(Lifecycle::RectifiedPartially, $original->getLifecycle());
+        // An increase and its exact reverse net to 0 but leave the original rectified: still refused.
+        $other = self::issue(self::invoice());
+        $other->recordRectification(1_210, false, self::now());
+        $other->recordRectification(-1_210, false, self::now());
+        self::assertSame(0, $other->getRectifiedTotalMinor());
+        self::assertFalse($other->isFullyRectifiable());
+        self::assertSame(PaymentStatus::Unpaid, $other->getPaymentStatus());
+    }
+
+    public function testThePaymentStatusMovesOnlyOnceSomethingWasPaid(): void
+    {
+        // Block D sets the paid amount; the rectification then settles or over-settles it.
+        $paid = new ReflectionProperty(Invoice::class, 'paidMinor');
+        $one  = self::issue(self::invoice());
+        self::assertTrue($one->isPayable());
+        $paid->setValue($one, 2_100);
+        self::assertSame(Lifecycle::RectifiedPartially, $one->recordRectification(-10_000, false, self::now()));
+        self::assertSame(0, $one->getOutstandingMinor());
+        self::assertSame(PaymentStatus::Paid, $one->getPaymentStatus());
+        $two = self::issue(self::invoice());
+        $paid->setValue($two, 1_000);
+        $two->recordRectification(-12_100, true, self::now());
+        self::assertSame(-1_000, $two->getOutstandingMinor());
+        self::assertSame(PaymentStatus::Refundable, $two->getPaymentStatus());
+    }
+
+    public function testMentionsPerIssuerCountry(): void
+    {
+        $goods    = TaxRuleResolver::apply(TaxScenario::IntraEuB2b, new LineInput(10_000, 100, 210_000, supplyKind: SupplyKind::Goods));
+        $export   = TaxRuleResolver::apply(TaxScenario::Export, new LineInput(10_000, 100, 210_000, supplyKind: SupplyKind::Goods));
+        $services = TaxRuleResolver::apply(TaxScenario::Export, new LineInput(10_000, 100, 210_000));
+        $exempt   = new LineInput(10_000, 100, 0, TaxCategory::Exempt, exemptionCode: ExemptionCode::E1);
+        self::assertSame(['mention.intra_eu_goods'], TaxRuleResolver::mentions(TaxScenario::IntraEuB2b, [$goods]));
+        self::assertSame(['mention.intra_eu_goods'], TaxRuleResolver::mentions(TaxScenario::IntraEuB2b, [$goods], null));
+        // A French issuer cites the Directive only.
+        self::assertSame(['mention.eu.intra_eu_goods'], TaxRuleResolver::mentions(TaxScenario::IntraEuB2b, [$goods], 'FR'));
+        self::assertSame(['mention.eu.export_goods', 'mention.eu.export_services'], TaxRuleResolver::mentions(TaxScenario::Export, [$export, $services], 'FR'));
+        self::assertSame(['mention.eu.exempt'], TaxRuleResolver::mentions(TaxScenario::Domestic, [$exempt], 'FR'));
+    }
+
+    public function testTaxChoicesAndTheRecargoRegime(): void
+    {
+        $catalogue = [new TaxRateOption(210_000, 'general', 52_000)];
+        $issuer    = new IssuerProfile('S', new TaxId('A58818501', 'ES'), new PostalAddress('ES', 'L', null, '28013', 'Madrid'), defaultWithholding: new Percent(150_000));
+        // The draft's withholding choice is kept apart from the applied rate.
+        $draft = self::invoice();
+        $draft->changeTaxChoices(70_000, true, self::now());
+        self::assertSame(70_000, $draft->getWithholdingChoiceE4());
+        self::assertNull($draft->getWithholdingRateE4());
+        // A recargo "yes" counts for a business customer only.
+        $consumer = self::invoice();
+        $consumer->changeCustomer(null, self::customer('ES', false, CustomerKind::Consumer), self::now());
+        $consumer->changeTaxChoices(null, true, self::now());
+        self::assertFalse($consumer->appliesRecargo());
+        self::assertSame([], TaxOptions::of($consumer, $issuer, $catalogue)->surcharges);
+        self::assertTrue($draft->appliesRecargo());
+        // Without a customer no recargo applies, in the price and on the page alike.
+        $nobody = new Invoice('0193a0b4-1111-7aaa-8bbb-123456789abd', 'default', 'invoice', 'default', 'F', 'EUR', 2, 'es', 'alice', self::now());
+        $nobody->changeTaxChoices(null, true, self::now());
+        self::assertFalse($nobody->appliesRecargo());
+        self::assertSame([], TaxOptions::of($nobody, $issuer, $catalogue)->surcharges);
+        // A full rectifying invoice keeps its lines' recargo rates; its catalogue is its original's issue date.
+        $full = self::invoice(DocumentType::Rectifying);
+        $full->markRectifying('x', 'F2026-1', new DateImmutable('2026-10-01'), RectificationKind::Full, RectificationCause::R1, TaxScenario::Domestic, self::now());
+        self::assertTrue(TaxOptions::of($full, $issuer, $catalogue)->keepSurcharges);
+        self::assertSame('2026-10-01', TaxOptions::catalogueDate($full, new DateImmutable('2026-12-24'))->value);
+        self::assertSame('2026-12-24', TaxOptions::catalogueDate($draft, new DateImmutable('2026-12-24'))->value);
+        self::assertFalse(TaxOptions::of($draft, $issuer, $catalogue)->keepSurcharges);
+        [, $applied] = Pricing::price('ES', new PostalAddress('ES'), [new LineInput(10_000, -100, 210_000, surchargeRateE4: 52_000)], 'EUR', 2, null, new TaxOptions(TaxScenario::Domestic, false, null, [], true));
+        self::assertSame(52_000, $applied[0]->surchargeRateE4);
     }
 
     public function testTaxOptions(): void
@@ -270,7 +369,8 @@ final class BlockBModelTest extends TestCase
         self::assertSame(ViesStatus::Valid, ViesCheck::run($checker, 'ES', $fr, $now)?->status);
         ViesCheck::run($checker, 'ES', $gr, $now);
         ViesCheck::run($checker, 'ES', $de, $now);
-        self::assertSame(['FR:40303265045', 'GR:094259216', 'DE:136695976'], $checker->seen);
+        // Greece is `EL` in VIES.
+        self::assertSame(['FR:40303265045', 'EL:094259216', 'DE:136695976'], $checker->seen);
         self::assertNull(ViesCheck::run($checker, 'ES', self::customer(), $now));
         self::assertNull(ViesCheck::run($checker, 'ES', null, $now));
         self::assertNull(ViesCheck::run($checker, 'ES', new CustomerSnapshot('Acheteur', new PostalAddress('FR', 'L1', null, '75001', 'Paris')), $now));

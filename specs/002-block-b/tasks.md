@@ -16,3 +16,13 @@
 - [x] T7 Tests: unit (aggregate, rules, options, VIES helper), Database flows, `RectificationRaceTest`, UI pages.
 - [x] T8 Docs: CONTRACT §9b and tables, CONCURRENCY, UPGRADING "To 0.4.0" (DDL per platform), CHANGELOG, SECURITY,
       USAGE, CONFIGURATION.
+- [x] T9 Audit ZPM (PR #29): full rectification only of an untouched original (draft + under the lock, race test);
+      pro-formas and voided invoices never count against a source; rectifying invoices priced under the original's
+      catalogue with frozen recargo rates; `IssuedInvoiceRecord` surcharge / withholding / `grossMinor()`; withholding
+      choice column; applied tax frozen on issued lines; payment status after a rectification and payment buckets of
+      invoices only; guard moves keyed by type; `EL` to VIES; `as()` on the new services; Directive-only mentions for
+      non-Spanish issuers; recargo choice for business customers only.
+- [x] T10 Audit ZPM-v (649896d): pro-forma lines are never frozen and their conversion copies the typed tax (the
+      invoice draft re-applies its scenario); a never-paid voided original keeps `unpaid` and voided invoices leave
+      the payment buckets and filters; `grossEurMinor` / `withholdingEurMinor()` on the issue record; no recargo
+      without a customer, in the price and on the page alike.

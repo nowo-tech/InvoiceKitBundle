@@ -75,6 +75,7 @@ error:
   rate_currency: El tipo de cambio es de otra moneda.
   recipients: Indica de 1 a 10 correos válidos.
   rectification_limit: Las rectificativas superarían el importe de la factura original (o ya está rectificada por completo).
+  rectification_full_partial: "Solo se puede rectificar por completo una factura que no se haya rectificado antes; rectifica el resto por diferencias."
   rectifying_fixed: Una rectificativa mantiene el cliente, la moneda, el tipo de cambio y las opciones fiscales de la original.
   rectifying_full_lines: Una rectificativa total mantiene las líneas de la original.
   reference: Una referencia es una línea de texto.
@@ -233,6 +234,11 @@ mail:
     {issuer}'
   subject: Factura {number} de {issuer}
 mention:
+  eu:
+    exempt: "Operación exenta de IVA."
+    export_goods: "Exportación de bienes exenta de IVA (artículo 146 de la Directiva 2006/112/CE)."
+    export_services: "Servicios no sujetos al IVA del Estado miembro del emisor por el lugar de prestación (Directiva 2006/112/CE)."
+    intra_eu_goods: "Entrega intracomunitaria de bienes exenta de IVA (artículo 138 de la Directiva 2006/112/CE)."
   exempt:
     E1: Operación exenta de IVA según el artículo 20 de la Ley 37/1992.
     E2: Operación exenta de IVA según el artículo 21 de la Ley 37/1992 (exportación).

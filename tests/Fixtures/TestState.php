@@ -71,6 +71,9 @@ final class TestState
     /** The VIES answer (a RuntimeException: the checker throws). */
     public ViesStatus|RuntimeException $vies = ViesStatus::Unavailable;
 
+    /** With `tax.rate_catalogue` = TestDoubles: the date (Y-m-d) the Spanish general rate becomes 22 %. */
+    public ?string $rateChangeOn = null;
+
     /** @var list<string> the VIES checks seen (country:number) */
     public array $viesChecks = [];
 

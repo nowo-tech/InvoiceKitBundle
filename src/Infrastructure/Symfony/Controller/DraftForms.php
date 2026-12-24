@@ -87,7 +87,7 @@ final class DraftForms
             'customer_email'         => $customer?->email,
             'currency'               => $view->currency,
             'rate'                   => $detail->rate?->decimal(),
-            'withholding_rate'       => $detail->withholdingRateE4 === null ? null : Decimal::format($detail->withholdingRateE4, 4),
+            'withholding_rate'       => $detail->withholdingChoiceE4 === null ? null : Decimal::format($detail->withholdingChoiceE4, 4),
             'recargo'                => $detail->recargoChoice === null ? null : ($detail->recargoChoice ? '1' : '0'),
             'locale'                 => $detail->locale,
             'operation_date'         => $detail->operationDate?->value,

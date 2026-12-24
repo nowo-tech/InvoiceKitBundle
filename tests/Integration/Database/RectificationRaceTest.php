@@ -46,6 +46,8 @@ use function str_starts_with;
  * - Interleaved (every engine): bob's unit is rolled back by a retryable error after it locked the original; before its
  *   replay alice issues her rectifying invoice on the other connection; bob's replay re-reads the original under the
  *   lock and is refused (INV_014) without drawing a number.
+ * - A full one raced by an increase (every engine): bob's full rectifying unit is replayed after alice issued an
+ *   increase; under the lock the original is no longer untouched and the full one is refused (INV_014).
  * - Held lock (MySQL, MariaDB, PostgreSQL): another connection holds the original's row; bob's issue waits, is replayed
  *   and ends in a 409-ready ConcurrencyConflict with nothing written; once released it is issued.
  */
@@ -100,6 +102,46 @@ final class RectificationRaceTest extends InvoiceTestCase
         $small = $this->rectifying($bob, $original, -1_000);
         self::assertSame('R2026-00002', $this->issueOn($bob, $small)->number);
         self::assertSame(12_100 - 7_260 - 1_210, $reader->get($original)->invoice->outstandingMinor);
+    }
+
+    public function testAFullRectificationRacedByAnIncreaseIsRefusedUnderTheLock(): void
+    {
+        [$alice, $bob, $original] = $this->twoPeople();
+        // Both drafts made while the original is untouched: bob's full one, alice's increase.
+        $full     = $this->service($bob, RectificationServiceInterface::class)->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Full, RectificationCause::R1))->id;
+        $increase = $this->rectifying($alice, $original, 1_000);
+        $failed   = new class {
+            public bool $done = false;
+
+            public function onFlush(OnFlushEventArgs $args): void
+            {
+                foreach ($args->getObjectManager()->getUnitOfWork()->getScheduledEntityUpdates() as $entity) {
+                    if (!$this->done && $entity instanceof Invoice && $entity->getRectifiesInvoiceId() !== null) {
+                        $this->done = true;
+
+                        throw new LockWaitTimeoutException(new class('Lock wait timeout exceeded', 'HY000', 1205) extends AbstractException {}, null);
+                    }
+                }
+            }
+        };
+        $this->manager($bob)->getEventManager()->addEventListener(Events::onFlush, $failed);
+        // Between bob's rollback and his replay, alice issues the increase.
+        $issued = null;
+        $this->dispatcher($bob)->addListener(WriteUnitRetryEvent::class, function () use ($alice, $increase, &$issued): void {
+            $issued ??= $this->issueOn($alice, $increase)->number;
+        });
+        try {
+            $this->issueOn($bob, $full);
+            self::fail('The original was rectified meanwhile: a full one would leave it owed.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(['kind' => 'error.rectification_full_partial'], $e->errors);
+        }
+        self::assertTrue($failed->done);
+        self::assertSame('R2026-00001', $issued);
+        $reader = $this->service($alice, InvoiceReaderInterface::class);
+        self::assertSame(Lifecycle::RectifiedPartially, $reader->get($original)->invoice->lifecycle);
+        self::assertSame(12_100 + 1_210, $reader->get($original)->invoice->outstandingMinor);
+        self::assertSame(Lifecycle::Draft, $reader->get($full)->invoice->lifecycle);
     }
 
     public function testHeldOriginalRowAnswersConflictAndWritesNothing(): void

@@ -19,9 +19,11 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceFeatureGateInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceIssueParticipantInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceMailSenderInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceSourceProviderInterface;
+use Nowo\InvoiceKitBundle\Domain\Port\InvoiceTaxRateCatalogueInterface;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceViesCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDocument;
 use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
+use Nowo\InvoiceKitBundle\Domain\Tax\BundledTaxRateCatalogue;
 use Nowo\InvoiceKitBundle\Domain\Value\ActorRef;
 use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
 use Nowo\InvoiceKitBundle\Domain\Value\Currency;
@@ -37,6 +39,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\RecipientOption;
 use Nowo\InvoiceKitBundle\Domain\Value\RenderedPdf;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceDocument;
 use Nowo\InvoiceKitBundle\Domain\Value\SourceRef;
+use Nowo\InvoiceKitBundle\Domain\Value\TaxRateOption;
 use Nowo\InvoiceKitBundle\Domain\Value\TenantRef;
 use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
 use RuntimeException;
@@ -46,7 +49,7 @@ use function count;
 /**
  * Test doubles of every host port, answering from {@see TestState}.
  */
-final readonly class TestDoubles implements InvoiceFeatureGateInterface, InvoiceAccessCheckerInterface, InvoiceAuditSinkInterface, InvoiceDocumentRendererInterface, InvoiceMailSenderInterface, InvoiceCustomerProviderInterface, InvoiceExchangeRateProviderInterface, InvoiceIssueParticipantInterface, InvoiceSourceProviderInterface, InvoiceViesCheckerInterface
+final readonly class TestDoubles implements InvoiceFeatureGateInterface, InvoiceAccessCheckerInterface, InvoiceAuditSinkInterface, InvoiceDocumentRendererInterface, InvoiceMailSenderInterface, InvoiceCustomerProviderInterface, InvoiceExchangeRateProviderInterface, InvoiceIssueParticipantInterface, InvoiceSourceProviderInterface, InvoiceViesCheckerInterface, InvoiceTaxRateCatalogueInterface
 {
     public function __construct(private TestState $state)
     {
@@ -134,6 +137,19 @@ final readonly class TestDoubles implements InvoiceFeatureGateInterface, Invoice
         return new ExchangeRate($rate->currency, $rate->perEurE6, $this->state->latestPublished ? $rate->date : $on, $rate->source);
     }
 
+    public function rates(string $country, DateImmutable $on): array
+    {
+        // A dated catalogue: from `rateChangeOn` the Spanish general rate is 22 % (recargo 6.2 %) instead of 21 %.
+        if ($this->state->rateChangeOn !== null && $country === 'ES' && $on->value >= $this->state->rateChangeOn) {
+            return [new TaxRateOption(220_000, 'rate.general', 62_000), new TaxRateOption(100_000, 'rate.reduced', 14_000), new TaxRateOption(0, 'rate.zero', 0)];
+        }
+
+        return (new BundledTaxRateCatalogue())->rates($country, $on);
+    }
+
+    /**
+     * The VIES answer of the state.
+     */
     public function check(string $country, string $vatNumber): ViesResult
     {
         $this->state->viesChecks[] = $country . ':' . $vatNumber;

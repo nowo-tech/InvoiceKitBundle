@@ -112,22 +112,27 @@ final class TaxRuleResolver
 
     /**
      * The translation keys of the legal mentions of an invoice (frozen at issue in the customer's locale): the export or
-     * intra-EU B2B mention per supply kind present, and one per exemption code of the domestic exempt lines.
+     * intra-EU B2B mention per supply kind present, and one per exemption code of the domestic exempt lines. A Spanish
+     * issuer (the default; also an unknown one) cites Law 37/1992 and the Directive; any other issuer the Directive
+     * 2006/112/EC only (`mention.eu.*`; its exempt lines get the generic exemption mention, the E1 – E6 codes being
+     * Spanish).
      *
      * @param list<LineInput> $lines the lines after {@see self::apply()}
      *
      * @return list<string>
      */
-    public static function mentions(TaxScenario $scenario, array $lines): array
+    public static function mentions(TaxScenario $scenario, array $lines, ?string $issuerCountry = 'ES'): array
     {
-        $keys = [];
+        $other = $issuerCountry !== null && $issuerCountry !== 'ES';
+        $eu    = $other ? 'mention.eu.' : 'mention.';
+        $keys  = [];
         foreach ($lines as $line) {
             $key = match (true) {
-                $scenario === TaxScenario::Export && $line->supplyKind === SupplyKind::Goods     => 'mention.export_goods',
-                $scenario === TaxScenario::Export                                                => 'mention.export_services',
-                $scenario === TaxScenario::IntraEuB2b && $line->supplyKind === SupplyKind::Goods => 'mention.intra_eu_goods',
+                $scenario === TaxScenario::Export && $line->supplyKind === SupplyKind::Goods     => $eu . 'export_goods',
+                $scenario === TaxScenario::Export                                                => $eu . 'export_services',
+                $scenario === TaxScenario::IntraEuB2b && $line->supplyKind === SupplyKind::Goods => $eu . 'intra_eu_goods',
                 $scenario === TaxScenario::IntraEuB2b                                            => 'mention.reverse_charge',
-                $line->category === TaxCategory::Exempt && $line->exemptionCode !== null         => 'mention.exempt.' . $line->exemptionCode->value,
+                $line->category === TaxCategory::Exempt && $line->exemptionCode !== null         => $other ? 'mention.eu.exempt' : 'mention.exempt.' . $line->exemptionCode->value,
                 default                                                                          => null,
             };
             if ($key !== null && !in_array($key, $keys, true)) {
