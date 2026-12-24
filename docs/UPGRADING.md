@@ -2,6 +2,7 @@
 
 ## Table of contents
 
+- [To 0.5.0](#to-050)
 - [To 0.4.0](#to-040)
 - [To 0.3.1](#to-031)
 - [To 0.3.0](#to-030)
@@ -11,6 +12,115 @@
 - [To 0.1.2](#to-012)
 - [To 0.1.1](#to-011)
 - [To 0.1.0 (first release)](#to-010-first-release)
+
+## To 0.5.0
+
+Block D: payments (record, refund, mark as paid, void), payment reminders and the online *Pay* link port. **One schema
+change** (two new tables, one new nullable column on `<p>invoice`, six new columns with defaults on
+`<p>invoice_settings`; nothing to backfill) and **one new configuration node** (`payments`, defaults
+`link_provider: null`, `system_actor: system`).
+
+1. **Schema.** Write it in a migration (`doctrine:migrations:diff --em=nowo_invoice_kit` generates it from the mapping),
+   or run (prefix `nowo_`):
+
+```sql
+-- MySQL 8.4
+CREATE TABLE nowo_invoice_payment (
+  id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  invoice_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  paid_on DATE NOT NULL, amount_minor BIGINT NOT NULL,
+  currency VARCHAR(3) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  amount_eur_minor BIGINT DEFAULT NULL, method VARCHAR(16) NOT NULL, reference VARCHAR(140) DEFAULT NULL,
+  actor_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin, origin VARCHAR(8) NOT NULL,
+  idempotency_key VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  request_hash VARCHAR(64) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  created_at DATETIME(6) NOT NULL, voided_at DATETIME(6) DEFAULT NULL, voided_by VARCHAR(128) DEFAULT NULL,
+  INDEX nowo_invoice_payment_idx (tenant_id, invoice_id, created_at),
+  UNIQUE INDEX nowo_invoice_payment_key_uniq (tenant_id, idempotency_key), PRIMARY KEY (id)
+) DEFAULT CHARACTER SET utf8mb4;
+CREATE TABLE nowo_invoice_reminder (
+  id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  tenant_id VARCHAR(128) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  invoice_id VARCHAR(36) CHARACTER SET utf8mb4 NOT NULL COLLATE utf8mb4_0900_bin,
+  step SMALLINT NOT NULL, due_on DATE NOT NULL, status VARCHAR(8) NOT NULL, recipient_count SMALLINT NOT NULL,
+  mail_ref VARCHAR(128) DEFAULT NULL, created_at DATETIME(6) NOT NULL, sent_at DATETIME(6) DEFAULT NULL,
+  UNIQUE INDEX nowo_invoice_reminder_step_uniq (tenant_id, invoice_id, step), PRIMARY KEY (id)
+) DEFAULT CHARACTER SET utf8mb4;
+ALTER TABLE nowo_invoice ADD last_reminder_step SMALLINT DEFAULT NULL;
+ALTER TABLE nowo_invoice_settings
+  ADD reminders_enabled TINYINT DEFAULT 0 NOT NULL, ADD reminder_days_before SMALLINT DEFAULT 0 NOT NULL,
+  ADD reminder_every_days SMALLINT DEFAULT 7 NOT NULL, ADD reminder_max SMALLINT DEFAULT 3 NOT NULL,
+  ADD reminder_subject VARCHAR(200) DEFAULT NULL, ADD reminder_body LONGTEXT DEFAULT NULL;
+-- MariaDB 11.4: the same with COLLATE utf8mb4_nopad_bin
+-- PostgreSQL 16
+CREATE TABLE nowo_invoice_payment (
+  id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, paid_on DATE NOT NULL,
+  amount_minor BIGINT NOT NULL, currency VARCHAR(3) NOT NULL, amount_eur_minor BIGINT DEFAULT NULL,
+  method VARCHAR(16) NOT NULL, reference VARCHAR(140) DEFAULT NULL, actor_id VARCHAR(128) NOT NULL,
+  origin VARCHAR(8) NOT NULL, idempotency_key VARCHAR(128) NOT NULL, request_hash VARCHAR(64) NOT NULL,
+  created_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL, voided_at TIMESTAMP(6) WITHOUT TIME ZONE DEFAULT NULL,
+  voided_by VARCHAR(128) DEFAULT NULL, PRIMARY KEY (id)
+);
+CREATE INDEX nowo_invoice_payment_idx ON nowo_invoice_payment (tenant_id, invoice_id, created_at);
+CREATE UNIQUE INDEX nowo_invoice_payment_key_uniq ON nowo_invoice_payment (tenant_id, idempotency_key);
+CREATE TABLE nowo_invoice_reminder (
+  id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, step SMALLINT NOT NULL,
+  due_on DATE NOT NULL, status VARCHAR(8) NOT NULL, recipient_count SMALLINT NOT NULL,
+  mail_ref VARCHAR(128) DEFAULT NULL, created_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL,
+  sent_at TIMESTAMP(6) WITHOUT TIME ZONE DEFAULT NULL, PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX nowo_invoice_reminder_step_uniq ON nowo_invoice_reminder (tenant_id, invoice_id, step);
+ALTER TABLE nowo_invoice ADD last_reminder_step SMALLINT DEFAULT NULL;
+ALTER TABLE nowo_invoice_settings
+  ADD reminders_enabled BOOLEAN DEFAULT false NOT NULL, ADD reminder_days_before SMALLINT DEFAULT 0 NOT NULL,
+  ADD reminder_every_days SMALLINT DEFAULT 7 NOT NULL, ADD reminder_max SMALLINT DEFAULT 3 NOT NULL,
+  ADD reminder_subject VARCHAR(200) DEFAULT NULL, ADD reminder_body TEXT DEFAULT NULL;
+-- SQLite
+CREATE TABLE nowo_invoice_payment (
+  id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, paid_on DATE NOT NULL,
+  amount_minor BIGINT NOT NULL, currency VARCHAR(3) NOT NULL, amount_eur_minor BIGINT DEFAULT NULL,
+  method VARCHAR(16) NOT NULL, reference VARCHAR(140) DEFAULT NULL, actor_id VARCHAR(128) NOT NULL,
+  origin VARCHAR(8) NOT NULL, idempotency_key VARCHAR(128) NOT NULL, request_hash VARCHAR(64) NOT NULL,
+  created_at DATETIME NOT NULL, voided_at DATETIME DEFAULT NULL, voided_by VARCHAR(128) DEFAULT NULL, PRIMARY KEY (id)
+);
+CREATE INDEX nowo_invoice_payment_idx ON nowo_invoice_payment (tenant_id, invoice_id, created_at);
+CREATE UNIQUE INDEX nowo_invoice_payment_key_uniq ON nowo_invoice_payment (tenant_id, idempotency_key);
+CREATE TABLE nowo_invoice_reminder (
+  id VARCHAR(36) NOT NULL, tenant_id VARCHAR(128) NOT NULL, invoice_id VARCHAR(36) NOT NULL, step SMALLINT NOT NULL,
+  due_on DATE NOT NULL, status VARCHAR(8) NOT NULL, recipient_count SMALLINT NOT NULL,
+  mail_ref VARCHAR(128) DEFAULT NULL, created_at DATETIME NOT NULL, sent_at DATETIME DEFAULT NULL, PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX nowo_invoice_reminder_step_uniq ON nowo_invoice_reminder (tenant_id, invoice_id, step);
+ALTER TABLE nowo_invoice ADD COLUMN last_reminder_step SMALLINT DEFAULT NULL;
+ALTER TABLE nowo_invoice_settings ADD COLUMN reminders_enabled BOOLEAN DEFAULT 0 NOT NULL;
+ALTER TABLE nowo_invoice_settings ADD COLUMN reminder_days_before SMALLINT DEFAULT 0 NOT NULL;
+ALTER TABLE nowo_invoice_settings ADD COLUMN reminder_every_days SMALLINT DEFAULT 7 NOT NULL;
+ALTER TABLE nowo_invoice_settings ADD COLUMN reminder_max SMALLINT DEFAULT 3 NOT NULL;
+ALTER TABLE nowo_invoice_settings ADD COLUMN reminder_subject VARCHAR(200) DEFAULT NULL;
+ALTER TABLE nowo_invoice_settings ADD COLUMN reminder_body CLOB DEFAULT NULL;
+```
+
+2. **Payments.** `InvoicePaymentServiceInterface` records payments and refunds (`issue` + `amounts_view`). Each write
+   needs an idempotency key (a replay answers the first payment). A payment above the outstanding amount answers 422
+   `INV_017` (no customer credit in v1); a refund beyond what was paid 422 `INV_018`. With `ui.enabled` the routes
+   `nowo_invoice_kit_payment_new`, `nowo_invoice_kit_mark_paid` and `nowo_invoice_kit_payment_void` join the
+   `nowo_invoice_kit_ui` loader (nothing to mount; give them the access rules of the other invoice pages). Invoices
+   issued before 0.5.0 start with nothing paid (`unpaid`), as 0.4.x showed them.
+3. **Online payments (optional).** Implement `InvoicePaymentLinkProviderInterface` (your pay page; your gateway and
+   its keys stay on the host) and set `payments.link_provider`. Your gateway webhook calls
+   `InvoicePaymentServiceInterface::recordFromGateway()` with the tenant, the amount, the gateway name, its reference
+   and an idempotency key (its event id); it runs as `payments.system_actor`.
+4. **Reminders (optional).** Enable them per tenant on the settings page (off by default) and schedule
+   `bin/console nowo:invoice-kit:reminders:send --tenant=<id>` daily for each tenant (it exits 1 when a reminder
+   failed). Reminders need a mail sender (`mail.sender` or `mail.symfony_mailer`) and go to the recipients of the
+   invoice's last send.
+5. **Constructors.** `InvoiceController` and `DeliveryService` (final, wired by the bundle) take a new trailing
+   optional argument (the payment service, the Pay link helper); `SettingsInput` a trailing `reminders` (null keeps the
+   stored rules) and `InvoiceSettingsView` a trailing `reminders` (default: reminders off). `InvoiceStoreInterface` (an application port the kit implements) has new
+   methods; a host that decorates it must add them. `InvoicePersonalDataInterface::exportActor()` lists the person's
+   payments and `onActorErasure()` pseudonymises their `actor_id` / `voided_by`.
+6. **Not in the API yet.** The `invoicing/v1` operations do not record or void payments.
 
 ## To 0.4.0
 

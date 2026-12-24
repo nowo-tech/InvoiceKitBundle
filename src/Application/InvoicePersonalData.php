@@ -119,6 +119,9 @@ final readonly class InvoicePersonalData implements InvoicePersonalDataInterface
             foreach ($found['deliveries'] as $delivery) {
                 $out[] = ['id' => $delivery->getInvoiceId(), 'sent' => $delivery->getSentAt()->format(DATE_ATOM)];
             }
+            foreach ($found['payments'] as $payment) {
+                $out[] = ['id' => $payment->getInvoiceId(), 'payment' => $payment->getId(), 'recorded' => $payment->getActorId() === $actorId ? $payment->getCreatedAt()->format(DATE_ATOM) : null, 'voided' => $payment->getVoidedBy() === $actorId ? $payment->getVoidedAt()?->format(DATE_ATOM) : null];
+            }
 
             return $out;
         });

@@ -47,6 +47,11 @@ use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
  * `rectified_total_minor`, the reduction of the original, is checked against its total and moves it to
  * `rectified_partially` or `voided`); a pro-forma is converted ({@see self::markConverted()}) or withdrawn; the VIES
  * answer, the withholding rate and the recargo choice of a draft are fiscal and frozen at the issue.
+ *
+ * Block D: {@see self::recordPayment()} and {@see self::reversePayment()} move `paid_minor` (the sum of the live
+ * payments), the outstanding amount (`total − rectified − paid`) and the payment status in the same write; the caller
+ * holds this row's lock. A payment above the outstanding amount is refused (no customer credit in v1), and so is a
+ * refund beyond what was paid. {@see self::markReminded()} records the last reminder step (block D2).
  */
 class Invoice
 {
@@ -212,6 +217,9 @@ class Invoice
      * pricing applied (null: none), frozen at the issue.
      */
     private ?int $withholdingChoiceE4 = null;
+
+    /** The last reminder step recorded (block D2; null: none yet; 0 the reminder before the due date, 1… after it). */
+    private ?int $lastReminderStep = null;
 
     /**
      * A new draft.
@@ -406,9 +414,9 @@ class Invoice
      * invoice becomes `voided` when the reduction reaches the total or the rectifying invoice is full, else
      * `rectified_partially`. A full rectifying invoice negates the whole original: it is refused once the original was
      * rectified at all (an increase included, else the voided original would still be owed). The payment status only
-     * moves when something was paid (block D): nothing left → `paid`, below zero → `refundable`; an original never paid
-     * keeps `unpaid` (a voided one is annulled, not paid: it is left out of the payment buckets and filters). Answers
-     * the new lifecycle.
+     * follows the payments (block D, {@see self::derivedPaymentStatus()}): nothing left → `paid`, below zero →
+     * `refundable`, still owed → `partially_paid`; an original never paid keeps `unpaid` (a voided one is annulled, not
+     * paid: it is left out of the payment buckets and filters). Answers the new lifecycle.
      *
      * @throws InvoiceLockedException not an issued or partially rectified invoice
      * @throws InvalidInputException `INV_014` the limit would be exceeded, or a full one of a rectified original
@@ -428,12 +436,90 @@ class Invoice
         $this->rectifiedTotalMinor = $reduction;
         $this->outstandingMinor    = $this->totalMinor - $reduction - $this->paidMinor;
         $this->lifecycle           = ($full || $reduction === $this->totalMinor ? Lifecycle::Voided : Lifecycle::RectifiedPartially)->value;
-        if ($this->paidMinor > 0 && $this->outstandingMinor <= 0) {
-            $this->paymentStatus = ($this->outstandingMinor < 0 ? PaymentStatus::Refundable : PaymentStatus::Paid)->value;
-        }
+        $this->paymentStatus       = $this->derivedPaymentStatus()->value;
         $this->touch($now);
 
         return $this->getLifecycle();
+    }
+
+    /**
+     * Records a payment (`$amountMinor` > 0) or a refund (< 0) of this invoice (block D, FR-040; the caller holds this
+     * row's lock and re-read it under the lock). A payment needs `pay` (an issued or partially rectified invoice) and
+     * at most the outstanding amount (no customer credit in v1: 422 `INV_017`); a refund needs `refund` (a voided
+     * invoice too) and at most what was paid (422 `INV_018`). `paid`, the outstanding amount and the payment status
+     * move in the same write.
+     *
+     * @throws InvoiceLockedException the lifecycle or the document type allows no payment
+     * @throws InvalidInputException `INPUT_001` a zero amount, `INV_017` an overpayment, `INV_018` a refund beyond what was paid
+     */
+    public function recordPayment(int $amountMinor, DateTimeImmutable $now): void
+    {
+        if ($amountMinor === 0) {
+            throw InvalidInputException::field('amount', 'error.payment_amount');
+        }
+        if (!$this->allows($amountMinor > 0 ? InvoiceAction::Pay : InvoiceAction::Refund)) {
+            throw new InvoiceLockedException();
+        }
+        if ($amountMinor > 0 && $amountMinor > $this->outstandingMinor) {
+            throw InvalidInputException::field('amount', 'error.payment_exceeds_outstanding', InvalidInputException::OVERPAYMENT);
+        }
+        if ($amountMinor < 0 && -$amountMinor > $this->paidMinor) {
+            throw InvalidInputException::field('amount', 'error.refund_exceeds_paid', InvalidInputException::REFUND_LIMIT);
+        }
+        $this->applyPaid(Rounding::add($this->paidMinor, $amountMinor), $now);
+    }
+
+    /**
+     * Takes back a voided payment or refund of `$amountMinor` (block D; the caller holds this row's lock). Needs
+     * `refund`; the paid amount never goes below zero (422 `INV_018`: void the refunds first). Voiding a refund may
+     * leave the invoice `refundable` (the money was not returned after all).
+     *
+     * @throws InvoiceLockedException the lifecycle or the document type allows no payment change
+     * @throws InvalidInputException `INV_018`
+     */
+    public function reversePayment(int $amountMinor, DateTimeImmutable $now): void
+    {
+        if (!$this->allows(InvoiceAction::Refund)) {
+            throw new InvoiceLockedException();
+        }
+        $paid = Rounding::add($this->paidMinor, -$amountMinor);
+        if ($paid < 0) {
+            throw InvalidInputException::field('payment', 'error.void_exceeds_paid', InvalidInputException::REFUND_LIMIT);
+        }
+        $this->applyPaid($paid, $now);
+    }
+
+    /**
+     * The payment status the amounts give (block D): nothing paid → `unpaid` (whatever is owed), below zero
+     * outstanding → `refundable`, nothing left → `paid`, else `partially_paid`.
+     */
+    public function derivedPaymentStatus(): PaymentStatus
+    {
+        return match (true) {
+            $this->paidMinor === 0        => PaymentStatus::Unpaid,
+            $this->outstandingMinor < 0   => PaymentStatus::Refundable,
+            $this->outstandingMinor === 0 => PaymentStatus::Paid,
+            default                       => PaymentStatus::PartiallyPaid,
+        };
+    }
+
+    /**
+     * Records the reminder step just claimed (block D2; the caller holds this row's lock). The version does not move:
+     * a reminder never makes an open form of a person stale.
+     *
+     * @throws InvoiceLockedException on a draft
+     */
+    public function markReminded(int $step, DateTimeImmutable $now): void
+    {
+        $this->assertIssued();
+        $this->lastReminderStep = $step;
+        $this->updatedAt        = $now;
+    }
+
+    /** The last reminder step recorded (block D2; null: none). */
+    public function getLastReminderStep(): ?int
+    {
+        return $this->lastReminderStep;
     }
 
     /**
@@ -680,6 +766,14 @@ class Invoice
         $this->taxEurMinor       = $totals->taxEurMinor;
         $this->surchargeEurMinor = $totals->surchargeEurMinor;
         $this->totalEurMinor     = $totals->totalEurMinor;
+    }
+
+    private function applyPaid(int $paid, DateTimeImmutable $now): void
+    {
+        $this->paidMinor        = $paid;
+        $this->outstandingMinor = Rounding::add(Rounding::add($this->totalMinor, -$this->rectifiedTotalMinor), -$paid);
+        $this->paymentStatus    = $this->derivedPaymentStatus()->value;
+        $this->touch($now);
     }
 
     private function touch(DateTimeImmutable $now): void
@@ -1111,7 +1205,7 @@ class Invoice
         return $choice ?? $this->customerEquivalenceSurcharge;
     }
 
-    /** The paid amount (block D; 0). */
+    /** The paid amount: the sum of the live payments and refunds (block D). */
     public function getPaidMinor(): int
     {
         return $this->paidMinor;

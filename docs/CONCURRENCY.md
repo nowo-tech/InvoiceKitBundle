@@ -19,6 +19,9 @@ manager; with the shared manager it refuses to start a unit while the host has p
 | Pro-forma convert (block B) | 1 | the invoice draft is inserted and flushed first, then the pro-forma `FOR UPDATE` and re-checked | `INV_002` (a concurrent conversion waits and is refused, its insert rolled back) |
 | Pro-forma withdraw (block B) | 1 | pro-forma `FOR UPDATE` | `INV_002` |
 | Settings / issuer | 1 | settings / issuer row `FOR UPDATE`; first insert caught on the key | `INV_012` |
+| Payment / refund / mark as paid (block D) | 1 | invoice `FOR UPDATE` + re-read; the key's payment by a plain read; insert; unique `(tenant_id, idempotency_key)` backstop | `CONFLICT_001`, `INV_001`, `INV_002`; 422 `INV_017` / `INV_018` / `IDEMP_002` |
+| Payment void (block D) | 1 | plain read of the payment outside the unit, then its invoice `FOR UPDATE` and the payment re-read | `CONFLICT_001`, `INV_001`, `INV_002`, 422 `INV_018` |
+| Reminder (block D2) | claim + mail + record | invoice `FOR UPDATE` + re-read, reminder row inserted (unique `(tenant_id, invoice_id, step)`) | `CONFLICT_001`; record unit ⇒ `CONFLICT_002` (the mail left) |
 | API writes | as above | idempotency record in the same unit | `IDEMP_002` |
 
 **Send is at least once.** The mail leaves between the claim unit and the record unit. A final lock conflict while
@@ -58,3 +61,21 @@ Lock order: invoice row before sequence row (a rectifying invoice: its draft, it
 returns it (gapless). The Database CI job runs the suite on SQLite, MySQL 8.4, MariaDB 11.4 and PostgreSQL 16, in UTC and
 Europe/Madrid, including a lock-wait test on MySQL / MariaDB (a second connection holding the sequence row) and two-connection send
 races (`SendClaimRaceTest`: a replayed claim unit on every engine, a claim collision on MySQL, MariaDB and PostgreSQL).
+
+**Payments** (block D). A payment, a refund and a mark-as-paid lock the existing invoice row first and re-read it under
+the lock; the outstanding amount, the version and the lifecycle are checked on that row, so two people paying one
+invoice at the same time serialise on it and the second is refused when it would pay more than is outstanding (422
+`INV_017`, nothing written). The idempotency key's payment is looked up by a plain read under that lock (no shared or
+locking read before the insert); two requests with one key that both miss it meet on the unique key row: the loser's
+unit is rolled back and it answers the winner's payment (a replay, nothing new written, no audit, no event) or 422
+`IDEMP_002` for another request. A void reads the payment outside the unit, then locks its invoice and re-reads the
+payment (a concurrent void is refused with 409 `INV_002`). `PaymentRaceTest` covers, with two people on two connections: a
+payment interleaved with another person's on one invoice and one key reused on two invoices (every engine), a reminder
+step claimed meanwhile by another sweep (every engine), and a held invoice row on MySQL, MariaDB and PostgreSQL (409
+`CONFLICT_001`, nothing written, while a payment of another invoice goes through).
+
+**Reminders are at most once per step.** The claim unit inserts the step's row and moves `last_reminder_step` under the
+invoice lock and commits before the mail leaves: a concurrent or retried sweep re-computes the step on the locked row
+and finds nothing due (the unique `(tenant_id, invoice_id, step)` row is the backstop). A mail that fails leaves the
+step `failed` (not retried); a process that dies between the units leaves it `pending`. The record unit's final lock
+conflict answers `CONFLICT_002` (the mail left).

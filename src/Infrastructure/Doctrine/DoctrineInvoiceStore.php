@@ -24,6 +24,8 @@ use Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceLine;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoicePayment;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoiceReminder;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceSettings;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceTaxGroup;
 use Nowo\InvoiceKitBundle\Domain\Model\IssuerRecord;
@@ -501,8 +503,17 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
                 $keptDeliveries[] = $delivery;
             }
         }
+        $payments = $this->em()->createQueryBuilder()->select('p')->from(InvoicePayment::class, 'p')
+            ->where('p.tenantId = :tenant')->andWhere('p.actorId = :actor OR p.voidedBy = :actor')
+            ->setParameter('tenant', $tenant->value)->setParameter('actor', $actorId)->orderBy('p.createdAt')->getQuery()->getResult();
+        $keptPayments = [];
+        foreach ($this->exact($payments, InvoicePayment::class, $tenant) as $payment) {
+            if ($payment->getActorId() === $actorId || $payment->getVoidedBy() === $actorId) {
+                $keptPayments[] = $payment;
+            }
+        }
 
-        return ['invoices' => $keptInvoices, 'deliveries' => $keptDeliveries];
+        return ['invoices' => $keptInvoices, 'deliveries' => $keptDeliveries, 'payments' => $keptPayments];
     }
 
     /**
@@ -515,7 +526,11 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
         $changed = (int) $db->executeStatement('UPDATE ' . $invoice . ' SET created_by = ? WHERE tenant_id = ? AND created_by = ?', [$pseudonym, $tenant->value, $actorId]);
         $changed += (int) $db->executeStatement('UPDATE ' . $invoice . ' SET issued_by = ? WHERE tenant_id = ? AND issued_by = ?', [$pseudonym, $tenant->value, $actorId]);
 
-        return $changed + (int) $db->executeStatement('UPDATE ' . $this->table(InvoiceDelivery::class) . ' SET actor_id = ? WHERE tenant_id = ? AND actor_id = ?', [$pseudonym, $tenant->value, $actorId]);
+        $changed += (int) $db->executeStatement('UPDATE ' . $this->table(InvoiceDelivery::class) . ' SET actor_id = ? WHERE tenant_id = ? AND actor_id = ?', [$pseudonym, $tenant->value, $actorId]);
+        $payment = $this->table(InvoicePayment::class);
+        $changed += (int) $db->executeStatement('UPDATE ' . $payment . ' SET actor_id = ? WHERE tenant_id = ? AND actor_id = ?', [$pseudonym, $tenant->value, $actorId]);
+
+        return $changed + (int) $db->executeStatement('UPDATE ' . $payment . ' SET voided_by = ? WHERE tenant_id = ? AND voided_by = ?', [$pseudonym, $tenant->value, $actorId]);
     }
 
     /**
@@ -568,6 +583,82 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     /**
      * {@inheritDoc}
      */
+    public function payment(TenantRef $tenant, string $id): ?InvoicePayment
+    {
+        $row = $this->onePayment($tenant, 'p.id = :value', $id);
+
+        return $row?->getId() === $id ? $row : null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function paymentByKey(TenantRef $tenant, string $key): ?InvoicePayment
+    {
+        $row = $this->onePayment($tenant, 'p.idempotencyKey = :value', $key);
+
+        return $row?->getIdempotencyKey() === $key ? $row : null;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function payments(TenantRef $tenant, string $invoiceId): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('p')->from(InvoicePayment::class, 'p')
+            ->where('p.tenantId = :tenant')->andWhere('p.invoiceId = :id')
+            ->setParameter('tenant', $tenant->value)->setParameter('id', $invoiceId)
+            ->orderBy('p.createdAt')->addOrderBy('p.id')->setMaxResults(500)->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+        $kept = [];
+        foreach ($this->exact($rows, InvoicePayment::class, $tenant) as $payment) {
+            if ($payment->getInvoiceId() === $invoiceId) {
+                $kept[] = $payment;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function reminderCandidates(TenantRef $tenant, DateImmutable $horizon, int $maxStep, int $offset, int $limit): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('i')->from(Invoice::class, 'i')
+            ->where('i.tenantId = :tenant')->andWhere('i.documentType = :type')->andWhere('i.lifecycle IN (:open)')
+            ->andWhere('i.outstandingMinor > 0')->andWhere('i.dueDate IS NOT NULL')->andWhere('i.dueDate <= :horizon')
+            ->andWhere('i.pdfStatus = :stored')->andWhere('i.redactedAt IS NULL')
+            ->andWhere('i.lastReminderStep IS NULL OR i.lastReminderStep < :max')
+            ->setParameter('tenant', $tenant->value)->setParameter('type', DocumentType::Invoice->value)->setParameter('open', [Lifecycle::Issued->value, Lifecycle::RectifiedPartially->value])
+            ->setParameter('horizon', $horizon->toDateTime(), 'date_immutable')->setParameter('stored', PdfStatus::Stored->value)->setParameter('max', $maxStep)
+            ->orderBy('i.dueDate')->addOrderBy('i.id')->setFirstResult($offset)->setMaxResults($limit)
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+
+        return $this->exact($rows, Invoice::class, $tenant);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    public function reminders(TenantRef $tenant, string $invoiceId): array
+    {
+        $rows = $this->em()->createQueryBuilder()->select('r')->from(InvoiceReminder::class, 'r')
+            ->where('r.tenantId = :tenant')->andWhere('r.invoiceId = :id')
+            ->setParameter('tenant', $tenant->value)->setParameter('id', $invoiceId)
+            ->orderBy('r.step')->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+        $kept = [];
+        foreach ($this->exact($rows, InvoiceReminder::class, $tenant) as $reminder) {
+            if ($reminder->getInvoiceId() === $invoiceId) {
+                $kept[] = $reminder;
+            }
+        }
+
+        return $kept;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function idempotency(TenantRef $tenant, string $key, string $operation): ?IdempotencyRecord
     {
         $row = $this->em()->find(IdempotencyRecord::class, ['tenantId' => $tenant->value, 'idemKey' => $key, 'operation' => $operation]);
@@ -582,6 +673,17 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
     {
         return $this->int($this->em()->createQueryBuilder()->delete(IdempotencyRecord::class, 'r')->where('r.createdAt < :before')
             ->setParameter('before', $before, Type\UtcDateTimeType::NAME)->getQuery()->execute());
+    }
+
+    /**
+     * The tenant's payment matching one column (`:value`), re-read from the database.
+     */
+    private function onePayment(TenantRef $tenant, string $where, string $value): ?InvoicePayment
+    {
+        $rows = $this->em()->createQueryBuilder()->select('p')->from(InvoicePayment::class, 'p')->where('p.tenantId = :tenant')->andWhere($where)
+            ->setParameter('tenant', $tenant->value)->setParameter('value', $value)->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
+
+        return $this->exact($rows, InvoicePayment::class, $tenant)[0] ?? null;
     }
 
     /**

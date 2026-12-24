@@ -10,6 +10,8 @@ use Nowo\InvoiceKitBundle\Domain\Model\IdempotencyRecord;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceLine;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoicePayment;
+use Nowo\InvoiceKitBundle\Domain\Model\InvoiceReminder;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceSettings;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceTaxGroup;
 use Nowo\InvoiceKitBundle\Domain\Model\IssuerRecord;
@@ -170,15 +172,15 @@ interface InvoiceStoreInterface
     public function deliveriesTo(TenantRef $tenant, array $emails): array;
 
     /**
-     * The invoices an actor created or issued, and the sends it made.
+     * The invoices an actor created or issued, the sends it made and the payments it recorded or voided (block D).
      *
-     * @return array{invoices: list<Invoice>, deliveries: list<InvoiceDelivery>}
+     * @return array{invoices: list<Invoice>, deliveries: list<InvoiceDelivery>, payments: list<InvoicePayment>}
      */
     public function byActor(TenantRef $tenant, string $actorId): array;
 
     /**
-     * Replaces an actor id by a pseudonym in `created_by`, `issued_by` and the deliveries' `actor_id` (SQL); rows
-     * changed.
+     * Replaces an actor id by a pseudonym in `created_by`, `issued_by`, the deliveries' `actor_id` and the payments'
+     * `actor_id` / `voided_by` (SQL); rows changed.
      */
     public function replaceActor(TenantRef $tenant, string $actorId, string $pseudonym): int;
 
@@ -191,6 +193,39 @@ interface InvoiceStoreInterface
      * @return list<Invoice>
      */
     public function forSubject(TenantRef $tenant, ?CustomerRef $customer, array $emails, array $taxIdKeys): array;
+
+    /**
+     * One payment of the tenant, re-read from the database (no lock); null when missing or another tenant's (block D).
+     */
+    public function payment(TenantRef $tenant, string $id): ?InvoicePayment;
+
+    /**
+     * The tenant's payment with this idempotency key, re-read from the database (a plain read, never a lock; block D).
+     */
+    public function paymentByKey(TenantRef $tenant, string $key): ?InvoicePayment;
+
+    /**
+     * The payments and refunds of an invoice, oldest first (voided ones included; at most 500; block D).
+     *
+     * @return list<InvoicePayment>
+     */
+    public function payments(TenantRef $tenant, string $invoiceId): array;
+
+    /**
+     * The invoices a reminder may be due for (block D2; no lock), by due date then id: invoices issued or partially
+     * rectified, something outstanding, a due date on or before `$horizon`, a stored PDF, not redacted, and fewer than
+     * `$maxStep` reminders after the due date recorded.
+     *
+     * @return list<Invoice>
+     */
+    public function reminderCandidates(TenantRef $tenant, DateImmutable $horizon, int $maxStep, int $offset, int $limit): array;
+
+    /**
+     * The reminder steps recorded for an invoice (block D2).
+     *
+     * @return list<InvoiceReminder>
+     */
+    public function reminders(TenantRef $tenant, string $invoiceId): array;
 
     /**
      * A stored API outcome.

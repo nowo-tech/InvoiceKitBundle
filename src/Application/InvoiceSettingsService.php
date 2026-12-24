@@ -24,6 +24,7 @@ use Nowo\InvoiceKitBundle\Domain\Read\InvoiceSettingsView;
 use Nowo\InvoiceKitBundle\Domain\Value\Iban;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
 use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
+use Nowo\InvoiceKitBundle\Domain\Value\ReminderSettings;
 use Nowo\InvoiceKitBundle\Domain\Value\SecretContext;
 use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Domain\Value\Text;
@@ -85,6 +86,7 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
             $record?->getVersion() ?? 0,
             $this->issuerEditable,
             $issuer instanceof IssuerProfile ? $issuer->missingFields() : IssuerProfile::REQUIRED,
+            $settings?->getReminders() ?? new ReminderSettings(),
         );
     }
 
@@ -118,13 +120,23 @@ final readonly class InvoiceSettingsService implements InvoiceSettingsServiceInt
                 $row = new InvoiceSettings($context->tenant->value, $input->retentionYears, $input->mailSubject, $input->mailBody, $context->now);
                 $this->kit->store->add($row); // @igor-ignore - persistence call on a stateless collaborator; nothing is kept on the service
                 $changed = ['retention_years', 'mail_subject', 'mail_body'];
+                if ($input->reminders instanceof ReminderSettings) {
+                    $row->changeReminders($input->reminders, $context->now);
+                    $changed[] = 'reminders';
+                }
             } else {
                 foreach (['retention_years' => [$row->getRetentionYears(), $input->retentionYears], 'mail_subject' => [$row->getMailSubject(), $input->mailSubject], 'mail_body' => [$row->getMailBody(), $input->mailBody]] as $field => [$old, $new]) {
                     if ($old !== $new) {
                         $changed[] = $field;
                     }
                 }
+                if ($input->reminders instanceof ReminderSettings && !$input->reminders->equals($row->getReminders())) {
+                    $changed[] = 'reminders';
+                }
                 $row->change($input->retentionYears, $input->mailSubject, $input->mailBody, $context->now);
+                if ($input->reminders instanceof ReminderSettings) {
+                    $row->changeReminders($input->reminders, $context->now);
+                }
             }
             $this->kit->audit($effects, $context, 'invoice.settings.changed', null, null, ['fields' => $changed]);
 

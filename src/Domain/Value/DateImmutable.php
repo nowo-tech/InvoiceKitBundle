@@ -51,6 +51,16 @@ final readonly class DateImmutable
     }
 
     /**
+     * The number of days from this date to `$other` (negative when `$other` is earlier).
+     */
+    public function daysTo(self $other): int
+    {
+        $days = (int) $this->toDateTime()->diff($other->toDateTime())->days;
+
+        return $other->value < $this->value ? -$days : $days;
+    }
+
+    /**
      * Negative, zero or positive as this date is before, equal to or after `$other`.
      */
     public function compare(self $other): int

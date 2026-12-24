@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Tests\Unit\Infrastructure\Symfony\Routing;
 
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\InvoiceController;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\PaymentController;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\SettingsController;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Routing\InvoiceRouteLoader;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Routing\SettingsRouteLoader;
@@ -40,6 +41,10 @@ final class UiRouteListTest extends TestCase
             'nowo_invoice_kit_rectify'  => ['/invoices/{id}/rectify', ['GET', 'POST'], 'rectify'],
             'nowo_invoice_kit_convert'  => ['/invoices/{id}/convert', ['POST'], 'convert'],
             'nowo_invoice_kit_withdraw' => ['/invoices/{id}/withdraw', ['POST'], 'withdraw'],
+            // Block D: the payment pages (PaymentController).
+            'nowo_invoice_kit_payment_new'  => ['/invoices/{id}/payments/new', ['GET', 'POST'], 'record'],
+            'nowo_invoice_kit_mark_paid'    => ['/invoices/{id}/mark-paid', ['GET', 'POST'], 'markPaid'],
+            'nowo_invoice_kit_payment_void' => ['/invoices/{id}/payments/{payment}/void', ['GET', 'POST'], 'void'],
         ];
         $routes = $loader->load('.');
         self::assertSame(array_keys($expected), array_keys($routes->all()));
@@ -48,8 +53,13 @@ final class UiRouteListTest extends TestCase
             self::assertInstanceOf(Route::class, $route);
             self::assertSame($path, $route->getPath(), $name);
             self::assertSame($methods, $route->getMethods(), $name);
-            self::assertSame(InvoiceController::class . '::' . $action, $route->getDefault('_controller'), $name);
-            self::assertSame(str_contains($path, '{id}') ? ['id' => InvoiceRouteLoader::ID] : [], $route->getRequirements(), $name);
+            $controller = str_contains($path, 'pay') || str_contains($path, 'paid') ? PaymentController::class : InvoiceController::class;
+            self::assertSame($controller . '::' . $action, $route->getDefault('_controller'), $name);
+            $requirements = str_contains($path, '{id}') ? ['id' => InvoiceRouteLoader::ID] : [];
+            if (str_contains($path, '{payment}')) {
+                $requirements['payment'] = InvoiceRouteLoader::ID;
+            }
+            self::assertSame($requirements, $route->getRequirements(), $name);
         }
     }
 

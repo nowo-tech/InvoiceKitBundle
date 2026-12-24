@@ -8,11 +8,13 @@ use Nowo\InvoiceKitBundle\Application\DeliveryServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceAccess;
 use Nowo\InvoiceKitBundle\Application\InvoiceDraftServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceIssuerServiceInterface;
+use Nowo\InvoiceKitBundle\Application\InvoicePaymentServiceInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceReaderInterface;
 use Nowo\InvoiceKitBundle\Application\InvoiceSettingsServiceInterface;
 use Nowo\InvoiceKitBundle\Application\ProformaServiceInterface;
 use Nowo\InvoiceKitBundle\Application\RectificationServiceInterface;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\InvoiceController;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\PaymentController;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\SettingsController;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\UiSupport;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\DraftLineType;
@@ -21,10 +23,12 @@ use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\InvoiceFilterType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\IssuerType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\IssueType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\NotesType;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\PaymentType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\RectifyType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\SendType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\SettingsType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\SourceType;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Form\VoidPaymentType;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Routing\InvoiceRouteLoader;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Routing\SettingsRouteLoader;
 use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
@@ -63,9 +67,11 @@ final class UiServiceDefinitions
             service(ProformaServiceInterface::class),
             $c['money']['default_currency'],
             $c['documents']['default_locale'],
+            service(InvoicePaymentServiceInterface::class),
         ])->public()->tag('controller.service_arguments');
+        $s->set(PaymentController::class)->args([service(UiSupport::class), service(InvoiceReaderInterface::class), service(InvoicePaymentServiceInterface::class), service(InvoiceAccess::class)])->public()->tag('controller.service_arguments');
         $s->set(SettingsController::class)->args([service(UiSupport::class), service(InvoiceSettingsServiceInterface::class)])->public()->tag('controller.service_arguments');
-        foreach ([InvoiceFilterType::class, DraftType::class, DraftLineType::class, IssueType::class, SendType::class, NotesType::class, SettingsType::class, IssuerType::class, SourceType::class, RectifyType::class] as $type) {
+        foreach ([InvoiceFilterType::class, DraftType::class, DraftLineType::class, IssueType::class, SendType::class, NotesType::class, SettingsType::class, IssuerType::class, SourceType::class, RectifyType::class, PaymentType::class, VoidPaymentType::class] as $type) {
             $s->set($type)->tag('form.type');
         }
     }

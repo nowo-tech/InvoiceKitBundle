@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\InvoiceKitBundle\Infrastructure\Symfony\Routing;
 
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\InvoiceController;
+use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Controller\PaymentController;
 use Symfony\Component\Config\Loader\Loader;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
@@ -45,6 +46,15 @@ final class InvoiceRouteLoader extends Loader
             'withdraw' => ['/invoices/{id}/withdraw', 'withdraw', ['POST'], $id],
         ] as $name => [$path, $action, $methods, $requirements]) {
             $routes->add('nowo_invoice_kit_' . $name, new Route($path, ['_controller' => $c . $action], $requirements, [], '', [], $methods));
+        }
+        // Block D: the payment pages.
+        $p = PaymentController::class . '::';
+        foreach ([
+            'payment_new'  => ['/invoices/{id}/payments/new', 'record', $id],
+            'mark_paid'    => ['/invoices/{id}/mark-paid', 'markPaid', $id],
+            'payment_void' => ['/invoices/{id}/payments/{payment}/void', 'void', $id + ['payment' => self::ID]],
+        ] as $name => [$path, $action, $requirements]) {
+            $routes->add('nowo_invoice_kit_' . $name, new Route($path, ['_controller' => $p . $action], $requirements, [], '', [], ['GET', 'POST']));
         }
 
         return $routes;

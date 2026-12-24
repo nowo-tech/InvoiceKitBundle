@@ -15,6 +15,35 @@
 
 ## [Unreleased]
 
+### Added
+
+- Block D (0.5.0). **Payments** (D1): `InvoicePaymentServiceInterface::record()` (payment or refund, in the invoice's
+  currency, dated in the tenant's zone, method, optional reference), `markPaid()`, `void()` and `list()`; every write
+  carries an idempotency key (a replay answers the first payment; another request with the key 422 `IDEMP_002`), locks
+  the invoice row and re-reads it first; above the outstanding amount 422 `INV_017` (no customer credit), a refund or a
+  void beyond what was paid 422 `INV_018`. Paid, outstanding and the payment status (`unpaid`, `partially_paid`,
+  `paid`, `refundable` after a rectifying invoice) move in the same transaction; each payment keeps its EUR
+  counter-value. References refuse card numbers (Luhn). Events `InvoicePaymentRecorded`, `InvoicePaid`,
+  `InvoicePaymentVoided`; audits `invoice.payment_recorded` / `invoice.payment_voided` (ids, method, origin, kind; no
+  amount, reference or card data). Table `<p>invoice_payment`.
+- **Reminders** (D2): per-tenant reminder rules on the settings page (off by default: one reminder N days before the
+  due date, then every N days after it, at most M), `InvoiceReminderServiceInterface::dueFor()` / `send()` and the
+  console command `nowo:invoice-kit:reminders:send --tenant=<id> [--limit] [--dry-run]`; each step is claimed under
+  the invoice lock before the mail (at most once), sent to the recipients of the last send with the stored PDF, and
+  recorded as a delivery of kind `reminder`; event `InvoiceReminderSent`, audit `invoice.reminder_sent`. Table
+  `<p>invoice_reminder`, column `<p>invoice.last_reminder_step`, reminder columns on `<p>invoice_settings`.
+- **Pay link** (D3): the port `InvoicePaymentLinkProviderInterface` (`payments.link_provider`) shows the host's online
+  payment link on the invoice page and in the send and reminder e-mails (`{pay_link}`, `{outstanding}` tokens; never on
+  the stored PDF); `recordFromGateway()` for the host's webhook (system actor `payments.system_actor`). The kit stores
+  no gateway secret.
+- UI: payments section on the invoice page (paid, outstanding, the payments with their void), record payment / refund,
+  mark as paid and void pages; texts in the 7 locales.
+
+### Changed
+
+- `InvoiceAction::Pay` / `Refund` in `Lifecycle::allowsFor()`; a rectification re-derives the payment status from the
+  payments. `InvoicePersonalDataInterface` covers the payments' actors. Schema: UPGRADING "To 0.5.0".
+
 ## [0.4.0] - 2026-12-24
 
 ### Added

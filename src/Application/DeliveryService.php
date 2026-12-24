@@ -10,6 +10,8 @@ use Nowo\InvoiceKitBundle\Application\Port\InvoiceRateLimiterInterface;
 use Nowo\InvoiceKitBundle\Application\Port\InvoiceTextsInterface;
 use Nowo\InvoiceKitBundle\Application\Support\Effects;
 use Nowo\InvoiceKitBundle\Application\Support\KitSupport;
+use Nowo\InvoiceKitBundle\Application\Support\MailTokens;
+use Nowo\InvoiceKitBundle\Application\Support\PayLinks;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoiceAction;
 use Nowo\InvoiceKitBundle\Domain\Enum\InvoicePermission;
 use Nowo\InvoiceKitBundle\Domain\Enum\PdfStatus;
@@ -18,6 +20,7 @@ use Nowo\InvoiceKitBundle\Domain\Exception\ConflictException;
 use Nowo\InvoiceKitBundle\Domain\Exception\DocumentTamperedException;
 use Nowo\InvoiceKitBundle\Domain\Exception\InvalidInputException;
 use Nowo\InvoiceKitBundle\Domain\Exception\UnavailableException;
+use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceDelivery;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceSettings;
 use Nowo\InvoiceKitBundle\Domain\Port\InvoiceDocumentStoreInterface;
@@ -26,7 +29,6 @@ use Nowo\InvoiceKitBundle\Domain\Read\DeliveryOutcome;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
 use Nowo\InvoiceKitBundle\Domain\Value\DocumentHash;
 use Nowo\InvoiceKitBundle\Domain\Value\InvoiceOutgoingMail;
-use Nowo\InvoiceKitBundle\Domain\Value\Money;
 use Nowo\InvoiceKitBundle\Domain\Value\Text;
 use Nowo\TransactionContract\ConcurrencyConflict;
 use Throwable;
@@ -36,12 +38,12 @@ use function array_values;
 use function count;
 use function in_array;
 use function preg_replace;
-use function strtr;
 
 /**
  * Sends an issued invoice (FR-012, contract §10): a claim unit locks the invoice, checks the state and the stored PDF
  * (its hash re-checked) and builds the e-mail (the tenant's template, else the kit's translated default, tokens
- * `{number}`, `{customer}`, `{total}`, `{due_date}`, `{issuer}`); the mail goes out after the commit; a record unit
+ * `{number}`, `{customer}`, `{total}`, `{due_date}`, `{issuer}`, since block D `{outstanding}` and `{pay_link}`, the
+ * host's *Pay* link asked before the unit); the mail goes out after the commit; a record unit
  * stores the delivery only when the sender accepted it (a failure records nothing; sending again is safe). Stateless.
  */
 final readonly class DeliveryService implements DeliveryServiceInterface
@@ -55,6 +57,7 @@ final readonly class DeliveryService implements DeliveryServiceInterface
         private InvoiceTextsInterface $texts,
         private ?InvoiceMailSenderInterface $sender = null,
         private int $retryAfter = 2,
+        private PayLinks $links = new PayLinks(),
     ) {
     }
 
@@ -63,7 +66,7 @@ final readonly class DeliveryService implements DeliveryServiceInterface
      */
     public function as(InvoiceCallerInterface $caller): self
     {
-        return new self($this->kit->as($caller), $this->documents, $this->texts, $this->sender, $this->retryAfter);
+        return new self($this->kit->as($caller), $this->documents, $this->texts, $this->sender, $this->retryAfter, $this->links);
     }
 
     /**
@@ -84,8 +87,10 @@ final readonly class DeliveryService implements DeliveryServiceInterface
         $this->check($input);
         $this->kit->limit($context, InvoiceRateLimiterInterface::SEND);
         $recipients = array_values(array_unique($input->recipients));
+        // The host's Pay link (block D3) is asked before the unit, never under the lock.
+        $link = $this->links->enabled() ? $this->links->of($context->tenant, $this->kit->runner->read(fn (): Invoice => $this->kit->invoice($context, $invoiceId))) : null;
         /** @var InvoiceOutgoingMail $mail */
-        $mail = $this->kit->write($context, function () use ($context, $invoiceId, $input, $recipients): InvoiceOutgoingMail { // @igor-ignore - the runner calls this closure at once and keeps nothing
+        $mail = $this->kit->write($context, function () use ($context, $invoiceId, $input, $recipients, $link): InvoiceOutgoingMail { // @igor-ignore - the runner calls this closure at once and keeps nothing
             $invoice = $this->kit->invoice($context, $invoiceId, true);
             if (!$invoice->allows(InvoiceAction::Send)) {
                 throw new ConflictException(ConflictException::STATE);
@@ -98,21 +103,14 @@ final readonly class DeliveryService implements DeliveryServiceInterface
                 throw new DocumentTamperedException();
             }
             $issuer   = $invoice->getIssuerSnapshot() ?? [];
-            $customer = $invoice->getCustomer();
-            $locale   = $input->locale ?? $customer->locale ?? $invoice->getLocale();
+            $locale   = $input->locale ?? $invoice->getCustomer()->locale ?? $invoice->getLocale();
             $settings = $this->kit->store->settings($context->tenant);
             $number   = (string) $invoice->getNumber();
-            $tokens   = [
-                '{number}'   => $number,
-                '{customer}' => $customer->legalName ?? '',
-                '{total}'    => Money::format($invoice->getTotalMinor(), $invoice->getCurrencyExponent()) . ' ' . $invoice->getCurrency(),
-                '{due_date}' => $invoice->getDueDate()->value ?? '',
-                '{issuer}'   => $issuer['trade_name'] ?? $issuer['legal_name'] ?? '',
-            ];
-            $subject = $input->subject ?? ($settings instanceof InvoiceSettings ? $settings->getMailSubject() : null) ?? $this->texts->translate('mail.subject', [], $locale);
-            $body    = $input->body ?? ($settings instanceof InvoiceSettings ? $settings->getMailBody() : null) ?? $this->texts->translate('mail.body', [], $locale);
+            $tokens   = MailTokens::of($invoice, $link);
+            $subject  = $input->subject ?? ($settings instanceof InvoiceSettings ? $settings->getMailSubject() : null) ?? $this->texts->translate('mail.subject', [], $locale);
+            $body     = $input->body ?? ($settings instanceof InvoiceSettings ? $settings->getMailBody() : null) ?? $this->texts->translate('mail.body', [], $locale);
 
-            return new InvoiceOutgoingMail($context->tenant, $invoiceId, $number, $recipients, (string) preg_replace('/[\r\n]+/', ' ', strtr($subject, $tokens)), strtr($body, $tokens), $locale, preg_replace('/[^A-Za-z0-9._-]/', '_', $number) . '.pdf', $bytes, $issuer['email'] ?? null, $issuer['trade_name'] ?? $issuer['legal_name'] ?? null);
+            return new InvoiceOutgoingMail($context->tenant, $invoiceId, $number, $recipients, MailTokens::subject($subject, $tokens), MailTokens::body($body, $tokens, $this->texts, $locale), $locale, preg_replace('/[^A-Za-z0-9._-]/', '_', $number) . '.pdf', $bytes, $issuer['email'] ?? null, $issuer['trade_name'] ?? $issuer['legal_name'] ?? null);
         });
         try {
             $ref = $sender->send($mail);

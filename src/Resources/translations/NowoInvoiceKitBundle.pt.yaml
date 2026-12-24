@@ -53,6 +53,8 @@ error:
   document_type: Este tipo de documento ainda não está disponível.
   exemption_code: Uma linha isenta precisa da causa de isenção.
   exemption_reason: Uma linha isenta precisa do motivo.
+  idempotency_key: "A chave do pedido falta ou é inválida: recarregue o formulário."
+  idempotency_key_reused: "Esta chave já foi usada noutro pagamento: recarregue o formulário."
   issuer: Verifique os dados do emitente (código do país, e-mail, IBAN, BIC).
   issuer_incomplete: 'Complete primeiro os dados do emitente: %fields%.'
   json: O corpo não é JSON válido.
@@ -62,6 +64,7 @@ error:
   locale: Idioma desconhecido.
   negative_total: O total não pode ser negativo.
   not_rectifiable: Uma fatura retificativa ou uma pró-forma não pode ser retificada.
+  nothing_outstanding: "Nada está em dívida nesta fatura."
   number_format_chars: O formato tem caracteres além de letras, dígitos, / . _ -.
   number_format_counter: O formato precisa de exatamente um {NUM}.
   number_format_month: '{MM} precisa de {YYYY} ou {YY}.'
@@ -70,6 +73,13 @@ error:
   number_format_too_long: Os números ultrapassariam 60 caracteres.
   on_line: 'Linha %line%: %error%'
   over_invoicing: 'Isto fatura mais do que o documento de origem: confirme para continuar.'
+  payment_amount: "Escreva um montante diferente de zero."
+  payment_currency: "O pagamento é na moeda da fatura."
+  payment_date: "A data do pagamento não pode ser futura."
+  payment_exceeds_outstanding: "O pagamento excede o montante em dívida."
+  payment_gateway: "O nome do gateway tem 1 a 32 minúsculas, dígitos, «_» ou «-»."
+  payment_reference: "A referência é uma linha de até 140 caracteres."
+  payment_reference_card: "Nunca escreva um número de cartão na referência."
   quantity: A quantidade deve ser maior que 0.
   rate: Taxa de câmbio inválida.
   rate_currency: A taxa é de outra moeda.
@@ -79,6 +89,10 @@ error:
   rectifying_fixed: Uma fatura retificativa mantém o cliente, a moeda, a taxa de câmbio e as opções fiscais da original.
   rectifying_full_lines: Uma fatura retificativa total mantém as linhas da original.
   reference: Uma referência é uma linha de texto.
+  refund_exceeds_paid: "O reembolso excede o que foi pago."
+  reminder_days_before: "Dias antes do vencimento: de 0 a 60."
+  reminder_every_days: "Intervalo após o vencimento: de 1 a 90 dias."
+  reminder_max: "Lembretes após o vencimento: de 1 a 12."
   retention_years: A conservação é de 4 a 30 anos.
   sending_unavailable: O envio não está disponível neste momento.
   series_unknown: Série desconhecida ou indisponível.
@@ -93,6 +107,8 @@ error:
   total_too_large: Os valores são demasiado grandes.
   unit_price: O preço unitário está fora do intervalo.
   vies_changed: 'A resposta do VIES mudou desde que o rascunho foi guardado: reveja o tratamento fiscal e confirme.'
+  void_confirm: "Marque a caixa para confirmar."
+  void_exceeds_paid: "Anule primeiro os reembolsos: o pago ficaria abaixo de zero."
   withholding_rate: Escreva a taxa de retenção em percentagem (0 – 100).
 exemption:
   E1: E1 · art. 20 LIVA
@@ -108,7 +124,12 @@ flash:
   invalid: Não foi possível guardar o formulário.
   issued: Fatura %number% emitida.
   issued_pdf_pending: Fatura %number% emitida; o PDF será guardado em breve.
+  marked_paid: "Fatura marcada como paga."
+  payment_recorded: "Pagamento registado. Em dívida: %outstanding%."
+  payment_replayed: "Este pagamento já estava registado. Em dívida: %outstanding%."
+  payment_voided: "Pagamento anulado."
   rectifying_created: Rascunho retificativo criado.
+  refund_recorded: "Reembolso registado. Em dívida: %outstanding%."
   saved: Guardado.
   sent: Fatura %number% enviada a %count% destinatário(s).
   vies_invalid: 'Emitida com IVA nacional: o número de IVA não é válido no VIES.'
@@ -232,7 +253,14 @@ mail:
     Cumprimentos,
 
     {issuer}'
+  pay_link: "Pagar online: %link%"
+  reminder_body: "Olá {customer},\n\nRecordamos que a fatura {number}, com vencimento a {due_date}, ainda tem {outstanding} em dívida. Segue em anexo.\n\nSe já pagou, ignore esta mensagem.\n\nCom os melhores cumprimentos,\n{issuer}"
+  reminder_subject: "Lembrete: fatura {number} de {issuer}"
   subject: Fatura {number} de {issuer}
+mark_paid:
+  intro: "Regista um pagamento de todo o montante em dívida."
+  submit: "Marcar como paga"
+  title: "Marcar como paga"
 mention:
   eu:
     exempt: "Operação isenta de IVA."
@@ -264,6 +292,34 @@ payment:
   partially_paid: Parcialmente paga
   refundable: A reembolsar
   unpaid: Por pagar
+payment_form:
+  amount: "Montante"
+  amount_help: "Na moeda da fatura; no máximo o montante em dívida."
+  intro: "Um pagamento recebido ou um reembolso feito desta fatura."
+  kind: "Tipo"
+  kind_payment: "Pagamento"
+  kind_refund: "Reembolso"
+  method: "Meio"
+  paid_on: "Data"
+  reference: "Referência"
+  reference_help: "Opcional: referência da transferência ou do recibo. Nunca um número de cartão."
+  submit: "Registar"
+  title: "Registar um pagamento"
+  void_confirm: "Sim, anular este pagamento"
+payment_method:
+  card: "Cartão"
+  cash: "Numerário"
+  direct_debit: "Débito direto"
+  gateway: "Pagamento online"
+  other: "Outro"
+  transfer: "Transferência"
+payment_origin:
+  gateway: "gateway"
+  manual: "manual"
+payment_void:
+  intro: "O pagamento de %amount% de %date% fica listado como anulado e deixa de contar."
+  submit: "Anular"
+  title: "Anular um pagamento"
 pdf:
   base: Base
   customer: Cliente
@@ -347,8 +403,17 @@ settings:
   issuer_tax_id: NIF
   mail_body: Mensagem do e-mail
   mail_subject: Assunto do e-mail
-  mail_tokens: 'Marcadores: {number}, {customer}, {total}, {due_date}, {issuer}.'
+  mail_tokens: 'Marcadores: {number}, {customer}, {total}, {due_date}, {issuer}, {outstanding}, {pay_link}.'
   missing: Em falta para emitir
+  reminder_body: "Mensagem do lembrete"
+  reminder_days_before: "Lembrete antes do vencimento (dias)"
+  reminder_days_before_help: "0: sem lembrete antes do vencimento."
+  reminder_every_days: "Depois, a cada (dias) após o vencimento"
+  reminder_max: "Lembretes após o vencimento (máximo)"
+  reminder_subject: "Assunto do lembrete"
+  reminder_tokens: "Marcadores: {number}, {customer}, {total}, {outstanding}, {due_date}, {issuer}, {pay_link}. Vazio: o texto predefinido."
+  reminders_enabled: "Enviar lembretes de pagamento"
+  reminders_help: "Enviados pela tarefa agendada aos destinatários do último envio da fatura enquanto houver montante em dívida."
   retention_years: Conservação (anos)
   retention_years_help: Anos conservados após o fim do ano de emissão (mínimo 4).
   title: Definições de faturação
@@ -358,10 +423,13 @@ show:
     delete: Eliminar
     edit: Editar
     issue: Emitir
+    mark_paid: "Marcar como paga"
     pdf: Descarregar PDF
     preview: Pré-visualizar PDF
+    record_payment: "Registar pagamento"
     rectify: Retificar
     send: Enviar
+    void_payment: "Anular"
     withdraw: Retirar
   converted_into: Convertida em
   customer: Nome
@@ -372,6 +440,7 @@ show:
   delete_confirm: Eliminar este rascunho? Não tem número, por isso não deixa lacunas.
   deliveries: Envios
   delivery: Envio
+  delivery_reminder: "Lembrete"
   details: Detalhes
   draft_title: Rascunho de fatura
   due_date: Vencimento
@@ -386,8 +455,16 @@ show:
   net: Base tributável
   no_deliveries: Ainda não enviada.
   no_lines: Ainda sem linhas.
+  no_payments: "Sem pagamentos registados."
   number: Número
+  outstanding: "Em dívida"
+  paid: "Pago"
+  pay_link: "Ligação de pagamento"
   payment: Pagamento
+  payment_live: "Registado"
+  payment_state: "Estado"
+  payment_voided: "Anulado"
+  payments: "Pagamentos"
   pdf: Documento
   rate: Taxa de câmbio
   recargo: Recargo de equivalência

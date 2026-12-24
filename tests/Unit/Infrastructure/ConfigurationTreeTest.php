@@ -40,6 +40,7 @@ final class ConfigurationTreeTest extends TestCase
     {
         $config = $this->process([]);
         self::assertFalse($config['enabled']);
+        self::assertSame(['link_provider' => null, 'system_actor' => 'system'], $config['payments']);
         self::assertSame(['nowo_invoice_kit.enabled' => false], array_slice(ParameterFlattener::flatten('nowo_invoice_kit', $config), 0, 1));
         self::assertSame(['a', 'b'], ConfigurationTree::keyIds(['a' => 'x', 'b' => 'y']));
         self::assertTrue(ConfigurationTree::keys(['k1' => 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=']));
@@ -74,6 +75,8 @@ final class ConfigurationTreeTest extends TestCase
         yield 'bad table prefix' => [['doctrine' => ['table_prefix' => 'X']]];
         yield 'bad currency' => [['money' => ['default_currency' => 'XXX']]];
         yield 'bad key id' => [['secrets' => ['doctrine_encrypt' => ['key_id' => 'BAD ID']]]];
+        yield 'bad system actor' => [['payments' => ['system_actor' => "two\nlines"]]];
+        yield 'system actor not a string' => [['payments' => ['system_actor' => 5]]];
     }
 
     /**

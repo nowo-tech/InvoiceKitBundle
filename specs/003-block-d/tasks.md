@@ -1,0 +1,16 @@
+# Tasks: block D (0.5.0)
+
+- [x] T1 Domain: `PaymentMethod`, `PaymentOrigin`, `ReminderStatus`, `InvoiceAction::Pay|Refund`, codes `INV_017`,
+      `INV_018`, `IDEMP_002`; `InvoicePayment`, `InvoiceReminder`, `ReminderSettings`; `Invoice::recordPayment()`,
+      `reversePayment()`, `derivedPaymentStatus()`, `markReminded()`; XML mapping, metadata listener, `ImmutabilityGuard`.
+- [x] T2 Store: payments by id / key / invoice, reminder candidates, reminders; actor export and erasure.
+- [x] T3 Services: `InvoicePaymentService` (record, markPaid, void, list, payLink, recordFromGateway; lock then
+      re-read; idempotency with the unique-key backstop), `InvoiceReminderService` (dueFor, send: claim, mail, record),
+      `PayLinks`, `MailTokens`, `PaymentRules`, `SystemCaller`; DI and `payments.*`.
+- [x] T4 Console: `nowo:invoice-kit:reminders:send`.
+- [x] T5 UI: payments section and actions on the invoice page, record / refund, mark as paid, void, reminder settings;
+      7 locales; UiKit / FormKit forms only.
+- [x] T6 Pay link port in the send and reminder e-mails and on the page (D3).
+- [x] T7 Tests: unit (model, rules, race branches), Database flows (payments, reminders, command), `PaymentRaceTest`,
+      UI pages.
+- [x] T8 Docs: CONTRACT §9c and tables, CONCURRENCY, UPGRADING "To 0.5.0" (DDL per platform), CHANGELOG.

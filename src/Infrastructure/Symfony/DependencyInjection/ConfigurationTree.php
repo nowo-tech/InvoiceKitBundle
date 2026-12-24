@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Nowo\InvoiceKitBundle\Domain\Numbering\NumberFormat;
 use Nowo\InvoiceKitBundle\Domain\Value\Currency;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
+use Nowo\InvoiceKitBundle\Domain\Value\Text;
 use Symfony\Component\Config\Definition\Builder\ArrayNodeDefinition;
 
 use function array_keys;
@@ -104,6 +105,11 @@ final class ConfigurationTree
                 ->booleanNode('enabled')->defaultFalse()->end()
                 ->scalarNode('from')->defaultNull()->info('The From address (required when enabled).')->end()
             ->end()->validate()->ifTrue(static fn (array $v): bool => $v['enabled'] === true && !is_string($v['from']))->thenInvalid('mail.symfony_mailer.enabled needs mail.symfony_mailer.from.')->end()->end()
+        ->end()->end();
+        $c->arrayNode('payments')->addDefaultsIfNotSet()->info('Block D: payments, reminders and the Pay link. The kit stores no gateway key and moves no money.')->children()
+            ->scalarNode('link_provider')->defaultNull()->info('Service id of an InvoicePaymentLinkProviderInterface (the host\'s online Pay link); null = no link.')->end()
+            ->scalarNode('system_actor')->defaultValue('system')->info('The actor of the reminder sweep and of the gateway payments (recordFromGateway()).')
+                ->validate()->ifTrue(static fn (mixed $v): bool => !is_string($v) || !Text::isLine($v, 128))->thenInvalid('payments.system_actor is one line of 1 to 128 characters.')->end()->end()
         ->end()->end();
         $c->arrayNode('secrets')->addDefaultsIfNotSet()->children()
             ->scalarNode('box')->defaultNull()->info('Service id of an InvoiceSecretBoxInterface (Nowo\\InvoiceKitBundle\\Bridge\\DoctrineEncrypt\\DoctrineEncryptInvoiceSecretBox for DoctrineEncrypt); null = libsodium with secrets.keys. With issuer.storage: kit one of the two is required (the container build fails otherwise).')->end()
