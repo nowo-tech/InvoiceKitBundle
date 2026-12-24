@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Application\Support;
 
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
 use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Model\InvoiceLine;
@@ -42,7 +43,8 @@ final class DocumentBuilder
         $money    = static fn (int $minor): string => Money::format($minor, $e);
         $rows     = [];
         $scenario = $invoice->getTaxScenario();
-        $draft    = $invoice->getLifecycle() === Lifecycle::Draft;
+        // A draft's and a pro-forma's lines are stored as typed (a pro-forma is never frozen: no fiscal value).
+        $draft = $invoice->getLifecycle() === Lifecycle::Draft || $invoice->getDocumentType() === DocumentType::Proforma;
         foreach ($lines as $line) {
             // A draft's lines are stored as typed (the scenario's rules give the printed tax); an issued invoice's as
             // the issue froze them.

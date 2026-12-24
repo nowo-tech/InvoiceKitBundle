@@ -405,9 +405,10 @@ class Invoice
      * (`abs(Σ rectifying totals) ≤ total`, one currency); the outstanding follows (`total − rectified − paid`); the
      * invoice becomes `voided` when the reduction reaches the total or the rectifying invoice is full, else
      * `rectified_partially`. A full rectifying invoice negates the whole original: it is refused once the original was
-     * rectified at all (an increase included, else the voided original would still be owed). The payment status follows
-     * the outstanding: nothing left → `paid` (settled by the rectification), below zero → `refundable`. Answers the new
-     * lifecycle.
+     * rectified at all (an increase included, else the voided original would still be owed). The payment status only
+     * moves when something was paid (block D): nothing left → `paid`, below zero → `refundable`; an original never paid
+     * keeps `unpaid` (a voided one is annulled, not paid: it is left out of the payment buckets and filters). Answers
+     * the new lifecycle.
      *
      * @throws InvoiceLockedException not an issued or partially rectified invoice
      * @throws InvalidInputException `INV_014` the limit would be exceeded, or a full one of a rectified original
@@ -427,12 +428,21 @@ class Invoice
         $this->rectifiedTotalMinor = $reduction;
         $this->outstandingMinor    = $this->totalMinor - $reduction - $this->paidMinor;
         $this->lifecycle           = ($full || $reduction === $this->totalMinor ? Lifecycle::Voided : Lifecycle::RectifiedPartially)->value;
-        if ($this->outstandingMinor <= 0) {
+        if ($this->paidMinor > 0 && $this->outstandingMinor <= 0) {
             $this->paymentStatus = ($this->outstandingMinor < 0 ? PaymentStatus::Refundable : PaymentStatus::Paid)->value;
         }
         $this->touch($now);
 
         return $this->getLifecycle();
+    }
+
+    /**
+     * Whether this document is in the payment buckets and filters: an issued invoice that is not voided (a rectifying
+     * invoice is settled through its original, a pro-forma has nothing to collect, a voided invoice is annulled).
+     */
+    public function isPayable(): bool
+    {
+        return $this->getDocumentType() === DocumentType::Invoice && $this->getLifecycle() !== Lifecycle::Voided;
     }
 
     /**
@@ -1091,11 +1101,12 @@ class Invoice
 
     /**
      * Whether the recargo de equivalencia applies: the draft's choice, else the customer snapshot's flag. The regime is
-     * for retail businesses: a choice of `true` counts for a business customer only.
+     * for retail businesses: a choice of `true` counts for a business customer only (none without a customer, as the
+     * pricing).
      */
     public function appliesRecargo(): bool
     {
-        $choice = $this->recargoOverride === true && $this->customerKind !== CustomerKind::Business->value ? null : $this->recargoOverride;
+        $choice = $this->recargoOverride === true && ($this->customerKind !== CustomerKind::Business->value || !$this->getCustomer() instanceof CustomerSnapshot) ? null : $this->recargoOverride;
 
         return $choice ?? $this->customerEquivalenceSurcharge;
     }

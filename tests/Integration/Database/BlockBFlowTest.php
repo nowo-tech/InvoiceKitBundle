@@ -13,7 +13,9 @@ use Nowo\InvoiceKitBundle\Application\Access\SessionCaller;
 use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
 use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
 use Nowo\InvoiceKitBundle\Application\Input\IssueOptions;
+use Nowo\InvoiceKitBundle\Application\Input\IssuerInput;
 use Nowo\InvoiceKitBundle\Application\Input\RectificationInput;
+use Nowo\InvoiceKitBundle\Application\InvoiceSettingsServiceInterface;
 use Nowo\InvoiceKitBundle\Application\ProformaService;
 use Nowo\InvoiceKitBundle\Application\ProformaServiceInterface;
 use Nowo\InvoiceKitBundle\Application\RectificationService;
@@ -43,6 +45,8 @@ use Nowo\InvoiceKitBundle\Domain\Value\AuditEntry;
 use Nowo\InvoiceKitBundle\Domain\Value\Currency;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
+use Nowo\InvoiceKitBundle\Domain\Value\DateImmutable;
+use Nowo\InvoiceKitBundle\Domain\Value\ExchangeRate;
 use Nowo\InvoiceKitBundle\Domain\Value\Iban;
 use Nowo\InvoiceKitBundle\Domain\Value\InvoiceId;
 use Nowo\InvoiceKitBundle\Domain\Value\IssuerProfile;
@@ -533,7 +537,8 @@ final class BlockBFlowTest extends InvoiceTestCase
         $voided = $this->reader()->get($original)->invoice;
         self::assertSame(Lifecycle::Voided, $voided->lifecycle);
         self::assertSame(0, $voided->outstandingMinor);
-        self::assertSame(PaymentStatus::Paid, $voided->payment);
+        // Annulled, not paid: `unpaid` stays, and the payment buckets leave it out.
+        self::assertSame(PaymentStatus::Unpaid, $voided->payment);
     }
 
     public function testPaymentsOfRectifyingInvoicesAndOriginals(): void
@@ -554,7 +559,7 @@ final class BlockBFlowTest extends InvoiceTestCase
         self::assertSame([$original], array_map(static fn (InvoiceView $v): string => $v->id, $unpaid->items));
         $rest = $this->rectification()->createDraft(new InvoiceId($original), new RectificationInput(RectificationKind::Differences, RectificationCause::R1, null, [new DraftLineInput('Rest', 10_000, -6_000, 210_000)]));
         $this->issue($rest->id);
-        self::assertSame(['paid' => 1], $this->reader()->counts($ref)->byPayment);
+        self::assertSame([], $this->reader()->counts($ref)->byPayment);
         self::assertSame(0, $this->reader()->list(new InvoiceListQuery(new InvoiceFilter(payments: [PaymentStatus::Unpaid])))->total);
     }
 
@@ -667,6 +672,89 @@ final class BlockBFlowTest extends InvoiceTestCase
         self::assertSame(70_000, $record->withholdingRateE4);
         self::assertSame(10_000 + 2_100 + 520 - 700, $record->totalMinor);
         self::assertSame(10_000 + 2_100 + 520, $record->grossMinor());
+    }
+
+    public function testConvertingAnIntraEuProformaReappliesTheScenario(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $this->st()->vies = ViesStatus::Valid;
+        $proforma         = $this->drafts()->createBlank(new DraftInput(customer: self::french(), lines: [new DraftLineInput('Consulting', 10_000, 10_000, 210_000)], type: DocumentType::Proforma));
+        $this->issue($proforma);
+        // An issued pro-forma keeps its typed lines (no fiscal value); its page shows them reverse charged.
+        self::assertSame(TaxCategory::Standard->value, $this->lineCategory($proforma));
+        $shown = $this->reader()->get($proforma);
+        self::assertSame(TaxCategory::ReverseCharge, $shown->lines[0]->taxCategory);
+        self::assertSame(10_000, $shown->invoice->totalMinor);
+        $invoice = $this->proformas()->convertToInvoice(new InvoiceId($proforma));
+        self::assertSame(10_000, $invoice->totalMinor);
+        // VIES no longer answers: the issue refuses the silent change, the draft re-checked becomes domestic 21 %.
+        $this->st()->vies = ViesStatus::Unavailable;
+        try {
+            $this->issue($invoice->id);
+            self::fail('The VIES answer changed.');
+        } catch (InvalidInputException $e) {
+            self::assertSame(InvalidInputException::VIES_CHANGED, $e->inputCode);
+        }
+        $this->drafts()->update($invoice->id, new DraftInput(), $this->version($invoice->id));
+        self::assertSame(12_100, $this->reader()->get($invoice->id)->invoice->totalMinor);
+        $this->issue($invoice->id);
+        $record = $this->lastRecord();
+        self::assertSame(TaxScenario::Domestic, $record->scenario);
+        self::assertSame(12_100, $record->totalMinor);
+        self::assertSame(TaxCategory::Standard, $record->groups[0]->category);
+        self::assertSame(210_000, $record->groups[0]->taxRateE4);
+        self::assertSame(TaxCategory::Standard->value, $this->lineCategory($invoice->id));
+    }
+
+    public function testConvertingAnExportProformaReappliesTheScenario(): void
+    {
+        $this->kit();
+        $this->issuer();
+        $proforma = $this->drafts()->createBlank(new DraftInput(customer: self::customer('US', '10001'), lines: [new DraftLineInput('Consulting', 10_000, 10_000, 210_000)], type: DocumentType::Proforma));
+        $this->issue($proforma);
+        self::assertSame(TaxCategory::NotSubject, $this->reader()->get($proforma)->lines[0]->taxCategory);
+        $invoice = $this->proformas()->convertToInvoice(new InvoiceId($proforma));
+        self::assertSame(10_000, $invoice->totalMinor);
+        // The invoice's customer becomes a domestic one: the typed 21 % applies again.
+        $this->drafts()->update($invoice->id, new DraftInput(customer: self::customer()), $this->version($invoice->id));
+        $draft = $this->reader()->get($invoice->id);
+        self::assertSame(TaxCategory::Standard, $draft->lines[0]->taxCategory);
+        self::assertSame(12_100, $draft->invoice->totalMinor);
+        $this->issue($invoice->id);
+        self::assertSame(TaxScenario::Domestic, $this->lastRecord()->scenario);
+        self::assertSame(12_100, $this->lastRecord()->totalMinor);
+    }
+
+    public function testEurCounterValuesOfTheGross(): void
+    {
+        $this->kit();
+        $this->service($this->c, InvoiceSettingsServiceInterface::class)->updateIssuer(new IssuerInput(new IssuerProfile('Seller SL', new TaxId('A58818501', 'ES'), new PostalAddress('ES', 'Gran Via 1', null, '28013', 'Madrid'), iban: new Iban('ES9121000418450200051332'), defaultWithholding: new Percent(150_000))), 0);
+        $this->st()->rates['USD'] = new ExchangeRate(Currency::of('USD'), 1_100_000, new DateImmutable('2026-11-29'));
+        $id                       = $this->draft(new DraftInput(customer: self::customer(), currency: 'USD', lines: [new DraftLineInput('Work', 10_000, 10_000, 210_000, subjectToWithholding: true)]));
+        $this->issue($id);
+        $record = $this->lastRecord();
+        self::assertSame(1_500, $record->withholdingMinor);
+        self::assertNotNull($record->grossEurMinor);
+        self::assertNotNull($record->totalEurMinor);
+        self::assertSame($record->grossEurMinor - $record->totalEurMinor, $record->withholdingEurMinor());
+        self::assertGreaterThan(0, $record->withholdingEurMinor());
+        // A euro invoice has no EUR counter-values.
+        $euro = $this->draft();
+        $this->issue($euro);
+        self::assertNull($this->lastRecord()->grossEurMinor);
+        self::assertNull($this->lastRecord()->withholdingEurMinor());
+    }
+
+    private function lineCategory(string $invoiceId): string
+    {
+        $em = $this->c->get('nowo_invoice_kit.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $em);
+
+        $category = $em->getConnection()->fetchOne('SELECT tax_category FROM nowo_invoice_line WHERE invoice_id = ?', [$invoiceId]);
+        self::assertIsString($category);
+
+        return $category;
     }
 
     private function rectification(): RectificationServiceInterface

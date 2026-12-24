@@ -63,9 +63,10 @@ final readonly class TaxOptions
         $business = ($customer->kind ?? CustomerKind::Business) === CustomerKind::Business;
         $rate     = $invoice->getWithholdingChoiceE4() ?? $issuer?->defaultWithholding?->e4;
         $held     = $rate !== null && TaxRuleResolver::offersWithholding($issuer?->country(), $customer?->address, $business) ? new Percent($rate) : null;
-        // The regime is for retail businesses: a choice of "yes" counts for a business customer only.
+        // The regime is for retail businesses: a choice of "yes" counts for a business customer only (none without a
+        // customer, as Invoice::appliesRecargo()).
         $choice  = $invoice->getRecargoOverride();
-        $recargo = ($choice === true && !$business ? null : $choice) ?? $customer->equivalenceSurcharge ?? false;
+        $recargo = ($choice === true && (!$business || !$customer instanceof CustomerSnapshot) ? null : $choice) ?? $customer->equivalenceSurcharge ?? false;
         $map     = [];
         if ($recargo) {
             foreach ($catalogue as $option) {

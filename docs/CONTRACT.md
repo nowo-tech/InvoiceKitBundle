@@ -283,8 +283,9 @@ after step 1: `SELECT original FOR UPDATE` and its re-read under the lock (`HINT
 `Invoice::recordRectification()`: the original must still allow `rectify` (409 `INV_002`; voided ⇒ 422 `INV_014`), share
 the currency, and `|rectified_total − rectifying total| ≤ original total` (422 `INV_014`, nothing drawn); the original
 becomes `rectified_partially`, or `voided` when full or when the remainder is rectified exactly; its outstanding
-follows, and its payment status with it (`paid` once nothing is left: a voided original is settled by its
-rectification; `refundable` below zero; block D adds payments). Lock order: rectifying draft → original → sequence row. The participant receives `rectificationKind` `I`
+follows. Its payment status only moves once something was paid (block D): nothing left ⇒ `paid`, below zero ⇒
+`refundable`; an original never paid keeps `unpaid`, and a voided one (annulled, not paid) is left out of the payment
+buckets and filters, so block D can tell `paid` from annulled. Lock order: rectifying draft → original → sequence row. The participant receives `rectificationKind` `I`
 (both kinds; substitution `S` is not issued in v1), the cause and the rectified invoice. Audit `invoice.rectified`
 (ids, numbers, kind, cause; no amount), event `InvoiceRectified`.
 
@@ -317,10 +318,16 @@ lines when the draft's choice (`recargo_override`; a "yes" counts for a business
 snapshot's flag says so, at the catalogue's recargo rate for the line's VAT rate (bundled ES: 5.2 / 1.4 / 0.5 %). The
 issue freezes both in the lines (each line's applied category, rate, recargo rate and exemption), the groups and the
 totals. `IssuedInvoiceRecord::$totalMinor` is the amount payable after the withholding; `grossMinor()` (bases + VAT +
-recargo) is the VeriFactu `ImporteTotal`; `surchargeMinor` and `withholdingMinor` carry both amounts.
+recargo) is the VeriFactu `ImporteTotal`; `surchargeMinor` and `withholdingMinor` carry both amounts. For a non-euro
+invoice with EUR counter-values, `totalEurMinor` is the EUR payable and `grossEurMinor` the EUR gross (EUR net + VAT +
+recargo); `withholdingEurMinor()` is their difference. The recargo choice needs a business customer: without a
+customer no recargo applies (the price and the page agree). A pro-forma's lines are never frozen (no fiscal value):
+they stay as typed, its page and PDF apply its scenario when shown, and `convertToInvoice()` copies the typed tax so
+the invoice draft re-applies its own scenario (a VIES answer or customer that changed since the pro-forma).
 
-**Payments and counts.** A rectifying invoice and a pro-forma are never in a payment bucket of `counts()` nor matched by
-the list's payment filter (a rectifying invoice is settled through its original, a pro-forma has nothing to collect).
+**Payments and counts.** A rectifying invoice, a pro-forma and a voided invoice are never in a payment bucket of
+`counts()` nor matched by the list's payment filter (a rectifying invoice is settled through its original, a pro-forma
+has nothing to collect, a voided invoice is annulled).
 
 ## 10. Concurrency
 
@@ -389,7 +396,8 @@ use a rate of the issuer country's catalogue when it has one. An amount discount
 refused. **Intra-EU B2B** (block B, a valid VIES answer or a confirmed failed one): every line reverse charge at 0 %,
 goods `E5`, services `N2`, with the mention per supply kind. Recargo and withholding: §9b. A draft's lines are stored
 as typed (the scenario's rules are applied when priced and on the draft preview); the issue freezes the applied tax
-onto them, and the issued page and PDF read the frozen lines.
+onto them (an invoice or a rectifying invoice; a pro-forma stays typed), and the issued page and PDF read the frozen
+lines.
 
 **Exchange rate source**: a rate from the host's exchange-rate port is stored as `ecb`; a rate given on the draft (form,
 API) is always stored as `manual`, whatever source the caller claims; both are audited (`invoice.rate.set`, source

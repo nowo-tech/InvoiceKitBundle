@@ -74,7 +74,8 @@ CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_in
    IRPF withholding) and `withholdingRateE4`. **`totalMinor` is the amount payable, after the withholding**
    (bases + VAT + recargo − withholding); the VeriFactu `ImporteTotal` is `grossMinor()` (bases + VAT + recargo, the
    withholding not deducted). A participant that mapped `totalMinor` to `ImporteTotal` must switch to `grossMinor()`
-   (they only differ when a withholding applies, which 0.3.x could not reach from the UI). A pro-forma never reaches the participant. A host that refused rectifying
+   (they only differ when a withholding applies, which 0.3.x could not reach from the UI). For a non-euro invoice
+   `grossEurMinor` is the EUR gross and `withholdingEurMinor()` the EUR withholding. A pro-forma never reaches the participant. A host that refused rectifying
    invoices while VeriFactu was on (D-20261201-13 C7) can now chain them as R1 – R4 records with these fields and lift
    that refusal.
 4. **New services and routes.** `RectificationServiceInterface` and `ProformaServiceInterface`; with `ui.enabled` the
@@ -83,19 +84,20 @@ CREATE INDEX nowo_invoice_rectifies_idx ON nowo_invoice (tenant_id, rectifies_in
    same access rules as the other invoice pages (`issue` + `amounts_view`).
 5. **Behaviour changes.** Draft lines are stored as typed (the scenario's rules are applied when priced and on the draft
    preview): an invoice draft's lines keep their typed rate when its customer changes. The issue freezes the applied
-   category, rate, recargo rate and exemption onto the issued lines (as 0.3.x stored them), so an issued invoice never
-   changes with a later version of the rules. **Drafts saved before 0.4.0** hold the applied tax, not the typed one: a
+   category, rate, recargo rate and exemption onto the issued lines of an invoice or a rectifying invoice (as 0.3.x
+   stored them), so an issued invoice never changes with a later version of the rules; a pro-forma's lines stay typed,
+   and its conversion re-applies the invoice's scenario. **Drafts saved before 0.4.0** hold the applied tax, not the typed one: a
    draft of an export or intra-EU customer holds, for example, `E2` / `E5` / `N2` lines; if its customer becomes a
    domestic one the lines keep that exemption without a reason. Re-check (re-type the rate of) such drafts before
    issuing them. `invoice.draft.created`
    and `invoice.issued` carry `type`. `CustomerInvoiceSummary` (`counts()`) counts pro-formas and rectifying invoices by lifecycle only
    (never in the payment buckets; a rectifying invoice's total is in the amounts, a pro-forma's never), and the
-   list's payment filter matches invoices only. The outstanding amount of an issued rectifying invoice or pro-forma is
-   0; the original carries the rectified amount (`outstanding = total − rectified − paid`), and its payment status
-   follows: `paid` once nothing is left (a voided original is settled by its rectification), `refundable` below
-   zero. Against a source (`sourceLedger()`, the over-invoicing check) an invoice counts its total less its
+   list's payment filter matches invoices only (never a voided one). The outstanding amount of an issued rectifying invoice or pro-forma is
+   0; the original carries the rectified amount (`outstanding = total − rectified − paid`). Its payment status stays
+   `unpaid` while nothing was paid (block D moves it to `paid` / `refundable` from the payments); a voided invoice
+   is in no payment bucket or filter. Against a source (`sourceLedger()`, the over-invoicing check) an invoice counts its total less its
    rectifications (a voided one 0); pro-formas never count. The draft's withholding choice is stored apart from the
-   applied rate (`withholding_choice_e4`). A recargo choice of "yes" counts for business customers only. A host override of
+   applied rate (`withholding_choice_e4`). A recargo choice of "yes" counts for business customers only (none without a customer). A host override of
    `pdf/invoice.html.twig` or `invoice/show.html.twig` should add the block B parts (see the templates: the pro-forma
    legend, the rectified invoice, the recargo column, the withholding rate).
 6. **Constructors.** `IssueOptions`, `DraftInput`, `DraftLineInput`, `IssuedInvoiceRecord`, `InvoiceDetail`,

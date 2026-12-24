@@ -49,6 +49,7 @@ use Nowo\InvoiceKitBundle\Domain\Port\InvoiceViesCheckerInterface;
 use Nowo\InvoiceKitBundle\Domain\Read\IssuedInvoiceRecord;
 use Nowo\InvoiceKitBundle\Domain\Read\IssueOutcome;
 use Nowo\InvoiceKitBundle\Domain\Read\RectifiedInvoiceRef;
+use Nowo\InvoiceKitBundle\Domain\Tax\Rounding;
 use Nowo\InvoiceKitBundle\Domain\Tax\TaxRuleResolver;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerRef;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
@@ -212,8 +213,11 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                 }
                 $fields = IssuerSnapshot::fields($issuer);
                 // The applied tax is frozen onto the lines (still draft rows in this unit): an issued invoice reads as issued.
-                foreach ($lines as $n => $line) {
-                    $line->freezeTax($applied[$n]);
+                // A pro-forma (no fiscal value) keeps its typed lines: its conversion re-applies the invoice's scenario.
+                if ($type !== DocumentType::Proforma) {
+                    foreach ($lines as $n => $line) {
+                        $line->freezeTax($applied[$n]);
+                    }
                 }
                 $invoice->issue($number, $series, $today, $context->actor->value, $fields, $sealed, $mentions === [] ? null : implode("\n", $mentions), $scenario, $totals, $context->now);
                 foreach ($totals->groups as $group) {
@@ -245,6 +249,7 @@ final readonly class InvoiceIssuerService implements InvoiceIssuerServiceInterfa
                         $totals->surchargeMinor,
                         $totals->withholdingMinor,
                         $totals->withholdingRateE4,
+                        $totals->netEurMinor === null ? null : Rounding::add(Rounding::add($totals->netEurMinor, (int) $totals->taxEurMinor), (int) $totals->surchargeEurMinor),
                     ));
                     if ($status !== VerifactuStatus::Off) {
                         $invoice->markVerifactu($status, $context->now);

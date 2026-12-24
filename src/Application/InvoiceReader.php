@@ -120,10 +120,13 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
             $invoice = $this->kit->invoice($context, $invoiceId);
             $lines   = $this->kit->store->lines($context->tenant, $invoiceId);
             $draft   = $invoice->getLifecycle() === Lifecycle::Draft;
+            $typed   = !$draft && $invoice->getDocumentType() === DocumentType::Proforma;
             $views   = [];
             foreach ($lines as $line) {
-                // A draft's lines as typed (the edit form); an issued document's as the issue froze them.
-                $views[] = new InvoiceLineView($line->getId(), $line->getPosition(), $line->getDescription(), $line->getQuantityE4(), $line->getUnitPriceMinor(), $line->getDiscountPercentE4(), $line->getDiscountMinor(), $line->getBaseMinor(), $line->getTaxCategory(), $line->getTaxRateE4(), $line->getExemptionCode(), $line->getExemptionReason(), $line->getSupplyKind(), $line->getProductRef(), $line->getSku(), $line->getSourceLineRef(), $line->isSubjectToWithholding());
+                // A draft's lines as typed (the edit form); an issued pro-forma's typed lines as its scenario applied
+                // them; any other issued document's as the issue froze them.
+                $tax     = $typed ? TaxRuleResolver::apply($invoice->getTaxScenario(), $line->toInput()) : $line->toInput();
+                $views[] = new InvoiceLineView($line->getId(), $line->getPosition(), $line->getDescription(), $line->getQuantityE4(), $line->getUnitPriceMinor(), $line->getDiscountPercentE4(), $line->getDiscountMinor(), $line->getBaseMinor(), $tax->category, $tax->taxRateE4, $tax->exemptionCode, $line->getExemptionReason(), $line->getSupplyKind(), $line->getProductRef(), $line->getSku(), $line->getSourceLineRef(), $line->isSubjectToWithholding());
             }
             $profile = $this->issuers->issuerOf($context->tenant);
             if ($draft) {
@@ -383,8 +386,9 @@ final readonly class InvoiceReader implements InvoiceReaderInterface, InvoiceTot
                 // A pro-forma has no fiscal value: counted by lifecycle only, never in the payments or the amounts.
                 continue;
             }
-            // A rectifying invoice is settled through its original (outstanding 0): never in a payment bucket.
-            if ($view->type === DocumentType::Invoice) {
+            // Payment buckets hold invoices to collect: never a rectifying invoice (settled through its original) nor a
+            // voided invoice (annulled, not paid).
+            if ($invoice->isPayable()) {
                 $byPay[$view->payment->value] = ($byPay[$view->payment->value] ?? 0) + 1;
             }
             $unsent += $view->delivery === DeliveryStatus::NotSent ? 1 : 0;

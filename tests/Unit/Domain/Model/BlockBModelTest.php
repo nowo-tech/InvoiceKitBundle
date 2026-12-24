@@ -40,6 +40,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\TaxRateOption;
 use Nowo\InvoiceKitBundle\Domain\Value\ViesResult;
 use Nowo\InvoiceKitBundle\Infrastructure\Symfony\Port\NullViesChecker;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 
@@ -105,8 +106,10 @@ final class BlockBModelTest extends TestCase
         self::assertSame(PaymentStatus::Unpaid, $original->getPaymentStatus());
         self::assertSame(12_100, $original->invoicedMinor());
         self::assertSame(Lifecycle::Voided, $original->recordRectification(-12_100, true, self::now()));
-        // Settled by its rectification: nothing outstanding, nothing invoiced against a source.
-        self::assertSame(PaymentStatus::Paid, $original->getPaymentStatus());
+        // Annulled, not paid: it keeps `unpaid` and leaves the payment buckets; nothing invoiced against a source.
+        self::assertSame(PaymentStatus::Unpaid, $original->getPaymentStatus());
+        self::assertFalse($original->isPayable());
+        self::assertFalse(self::issue(self::invoice(DocumentType::Proforma))->isPayable());
         self::assertSame(0, $original->invoicedMinor());
         self::assertSame(0, self::invoice(DocumentType::Proforma)->invoicedMinor());
         $this->expectException(InvoiceLockedException::class);
@@ -255,6 +258,23 @@ final class BlockBModelTest extends TestCase
         self::assertSame(PaymentStatus::Unpaid, $other->getPaymentStatus());
     }
 
+    public function testThePaymentStatusMovesOnlyOnceSomethingWasPaid(): void
+    {
+        // Block D sets the paid amount; the rectification then settles or over-settles it.
+        $paid = new ReflectionProperty(Invoice::class, 'paidMinor');
+        $one  = self::issue(self::invoice());
+        self::assertTrue($one->isPayable());
+        $paid->setValue($one, 2_100);
+        self::assertSame(Lifecycle::RectifiedPartially, $one->recordRectification(-10_000, false, self::now()));
+        self::assertSame(0, $one->getOutstandingMinor());
+        self::assertSame(PaymentStatus::Paid, $one->getPaymentStatus());
+        $two = self::issue(self::invoice());
+        $paid->setValue($two, 1_000);
+        $two->recordRectification(-12_100, true, self::now());
+        self::assertSame(-1_000, $two->getOutstandingMinor());
+        self::assertSame(PaymentStatus::Refundable, $two->getPaymentStatus());
+    }
+
     public function testMentionsPerIssuerCountry(): void
     {
         $goods    = TaxRuleResolver::apply(TaxScenario::IntraEuB2b, new LineInput(10_000, 100, 210_000, supplyKind: SupplyKind::Goods));
@@ -285,6 +305,11 @@ final class BlockBModelTest extends TestCase
         self::assertFalse($consumer->appliesRecargo());
         self::assertSame([], TaxOptions::of($consumer, $issuer, $catalogue)->surcharges);
         self::assertTrue($draft->appliesRecargo());
+        // Without a customer no recargo applies, in the price and on the page alike.
+        $nobody = new Invoice('0193a0b4-1111-7aaa-8bbb-123456789abd', 'default', 'invoice', 'default', 'F', 'EUR', 2, 'es', 'alice', self::now());
+        $nobody->changeTaxChoices(null, true, self::now());
+        self::assertFalse($nobody->appliesRecargo());
+        self::assertSame([], TaxOptions::of($nobody, $issuer, $catalogue)->surcharges);
         // A full rectifying invoice keeps its lines' recargo rates; its catalogue is its original's issue date.
         $full = self::invoice(DocumentType::Rectifying);
         $full->markRectifying('x', 'F2026-1', new DateImmutable('2026-10-01'), RectificationKind::Full, RectificationCause::R1, TaxScenario::Domestic, self::now());

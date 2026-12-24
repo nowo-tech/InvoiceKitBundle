@@ -280,8 +280,9 @@ final readonly class DoctrineInvoiceStore implements InvoiceStoreInterface
             $qb->andWhere('i.deliveryStatus IN (:deliveries)')->setParameter('deliveries', array_map(static fn (DeliveryStatus $d): string => $d->value, $query->deliveries));
         }
         if ($query->payments !== []) {
-            // Payments are an invoice's: a rectifying invoice (settled through its original) or a pro-forma never matches.
-            $qb->andWhere('i.paymentStatus IN (:payments)')->andWhere('i.documentType = :payable')->setParameter('payments', array_map(static fn (PaymentStatus $p): string => $p->value, $query->payments))->setParameter('payable', DocumentType::Invoice->value);
+            // Payments are an invoice's: a rectifying invoice (settled through its original), a pro-forma or a voided
+            // invoice (annulled, not paid) never matches.
+            $qb->andWhere('i.paymentStatus IN (:payments)')->andWhere('i.documentType = :payable')->andWhere('i.lifecycle <> :annulled')->setParameter('payments', array_map(static fn (PaymentStatus $p): string => $p->value, $query->payments))->setParameter('payable', DocumentType::Invoice->value)->setParameter('annulled', Lifecycle::Voided->value);
         }
         if ($query->overdue !== null) {
             $overdue = 'i.lifecycle IN (:open) AND i.outstandingMinor > 0 AND i.dueDate < :today';

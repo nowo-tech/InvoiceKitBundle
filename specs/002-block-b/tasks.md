@@ -22,3 +22,7 @@
       choice column; applied tax frozen on issued lines; payment status after a rectification and payment buckets of
       invoices only; guard moves keyed by type; `EL` to VIES; `as()` on the new services; Directive-only mentions for
       non-Spanish issuers; recargo choice for business customers only.
+- [x] T10 Audit ZPM-v (649896d): pro-forma lines are never frozen and their conversion copies the typed tax (the
+      invoice draft re-applies its scenario); a never-paid voided original keeps `unpaid` and voided invoices leave
+      the payment buckets and filters; `grossEurMinor` / `withholdingEurMinor()` on the issue record; no recargo
+      without a customer, in the price and on the page alike.
