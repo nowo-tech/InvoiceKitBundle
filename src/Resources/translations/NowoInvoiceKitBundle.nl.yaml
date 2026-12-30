@@ -211,20 +211,32 @@ list:
   empty: Geen facturen
   empty_hint: Maak een concept om te beginnen met factureren.
   filter:
-    any: Alle
+    any_delivery: Elke verzending
+    any_lifecycle: Elke status
+    any_payment: Elke betaling
+    any_series: Elke reeks
+    any_type: Elk type
     currency: Valuta
+    currency_placeholder: Valutacode
     delivery: Verzending
     direction: Volgorde
     from: Van
     lifecycle: Status
     payment: Betaling
     per_page: Rijen per pagina
+    per_page_option: '%count% per pagina'
     q: Zoek nummer of klant
+    q_placeholder: Nummer of klant
+    q_too_long: Maximaal 100 tekens.
     series: Reeksen
+    series_too_many: Maximaal 50 reeksen.
+    several_series: '%count% reeksen'
     sort: Sorteren op
     to: Tot
     type: Type
   intro: Concepten en uitgegeven facturen van de organisatie.
+  invalid: Sommige filters zijn ongeldig
+  invalid_hint: Corrigeer de gemarkeerde filters, of wis ze, om de facturen te zien.
   new: Nieuwe factuur
   new_proforma: Nieuwe pro forma
   open: Openen

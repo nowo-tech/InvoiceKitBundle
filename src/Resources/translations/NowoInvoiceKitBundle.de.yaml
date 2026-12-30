@@ -211,20 +211,32 @@ list:
   empty: Keine Rechnungen
   empty_hint: Legen Sie einen Entwurf an, um mit der Rechnungsstellung zu beginnen.
   filter:
-    any: Alle
+    any_delivery: Jeder Versand
+    any_lifecycle: Jeder Status
+    any_payment: Jede Zahlung
+    any_series: Jede Serie
+    any_type: Jeder Typ
     currency: Währung
+    currency_placeholder: Währungscode
     delivery: Versand
     direction: Reihenfolge
     from: Von
     lifecycle: Status
     payment: Zahlung
     per_page: Zeilen pro Seite
+    per_page_option: '%count% pro Seite'
     q: Nummer oder Kunde suchen
+    q_placeholder: Nummer oder Kunde
+    q_too_long: Höchstens 100 Zeichen.
     series: Serien
+    series_too_many: Höchstens 50 Serien.
+    several_series: '%count% Serien'
     sort: Sortieren nach
     to: Bis
     type: Typ
   intro: Entwürfe und ausgestellte Rechnungen der Organisation.
+  invalid: Einige Filter sind ungültig
+  invalid_hint: Korrigieren Sie die markierten Filter oder setzen Sie sie zurück, um die Rechnungen zu sehen.
   new: Neue Rechnung
   new_proforma: Neue Proforma
   open: Öffnen

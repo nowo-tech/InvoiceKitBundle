@@ -211,20 +211,32 @@ list:
   empty: No invoices
   empty_hint: Create a draft to start invoicing.
   filter:
-    any: Any
+    any_delivery: Any delivery
+    any_lifecycle: Any status
+    any_payment: Any payment
+    any_series: Any series
+    any_type: Any type
     currency: Currency
+    currency_placeholder: Currency code
     delivery: Delivery
     direction: Order
     from: From
     lifecycle: Status
     payment: Payment
     per_page: Rows per page
+    per_page_option: '%count% per page'
     q: Search number or customer
+    q_placeholder: Number or customer
+    q_too_long: At most 100 characters.
     series: Series
+    series_too_many: At most 50 series.
+    several_series: '%count% series'
     sort: Sort by
     to: To
     type: Type
   intro: Drafts and issued invoices of the organization.
+  invalid: Some filters are not valid
+  invalid_hint: Correct the marked filters, or clear them, to see the invoices.
   new: New invoice
   new_proforma: New pro-forma
   open: Open

@@ -211,20 +211,32 @@ list:
   empty: Aucune facture
   empty_hint: Créez un brouillon pour commencer à facturer.
   filter:
-    any: Tous
+    any_delivery: Tous les envois
+    any_lifecycle: Tous les statuts
+    any_payment: Tous les paiements
+    any_series: Toutes les séries
+    any_type: Tous les types
     currency: Devise
+    currency_placeholder: Code de devise
     delivery: Envoi
     direction: Ordre
     from: Du
     lifecycle: Statut
     payment: Paiement
     per_page: Lignes par page
-    q: Rechercher un numéro ou un client
+    per_page_option: '%count% par page'
+    q: Rechercher numéro ou client
+    q_placeholder: Numéro ou client
+    q_too_long: Au plus 100 caractères.
     series: Séries
+    series_too_many: Au plus 50 séries.
+    several_series: '%count% séries'
     sort: Trier par
     to: Au
     type: Type
   intro: Brouillons et factures émises de l’organisation.
+  invalid: Certains filtres ne sont pas valides
+  invalid_hint: Corrigez les filtres signalés, ou effacez-les, pour voir les factures.
   new: Nouvelle facture
   new_proforma: Nouvelle pro forma
   open: Ouvrir

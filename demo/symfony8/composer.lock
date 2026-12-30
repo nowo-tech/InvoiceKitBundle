@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "732f00074b3b1fad1adac98bc8ec8238",
+    "content-hash": "0de8d77b8646499080592fb4e379737e",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -1105,16 +1105,16 @@
         },
         {
             "name": "egulias/email-validator",
-            "version": "4.0.5",
+            "version": "4.0.7",
             "source": {
                 "type": "git",
                 "url": "https://github.com/egulias/EmailValidator.git",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102",
-                "reference": "9bef884e12278a7b89b64adbfb9379c021d3c102",
+                "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
+                "reference": "e5e9c9f956ab8539002cc7c5569f119cd7b599b5",
                 "shasum": ""
             },
             "require": {
@@ -1160,7 +1160,7 @@
             ],
             "support": {
                 "issues": "https://github.com/egulias/EmailValidator/issues",
-                "source": "https://github.com/egulias/EmailValidator/tree/4.0.5"
+                "source": "https://github.com/egulias/EmailValidator/tree/4.0.7"
             },
             "funding": [
                 {
@@ -1168,21 +1168,21 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-22T16:52:20+00:00",
-            "published-time": "2026-11-22T22:05:57+00:00"
+            "time": "2026-12-28T15:37:14+00:00",
+            "published-time": "2026-12-28T15:38:22+00:00"
         },
         {
             "name": "masterminds/html5",
-            "version": "2.12.0",
+            "version": "2.15.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Masterminds/html5-php.git",
-                "reference": "15e16663bd6f512352209d0e3a789c0a691c0d9b"
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/15e16663bd6f512352209d0e3a789c0a691c0d9b",
-                "reference": "15e16663bd6f512352209d0e3a789c0a691c0d9b",
+                "url": "https://api.github.com/repos/Masterminds/html5-php/zipball/22508b6c6e2c2755476053289eb98a7241717519",
+                "reference": "22508b6c6e2c2755476053289eb98a7241717519",
                 "shasum": ""
             },
             "require": {
@@ -1235,10 +1235,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Masterminds/html5-php/issues",
-                "source": "https://github.com/Masterminds/html5-php/tree/2.12.0"
+                "source": "https://github.com/Masterminds/html5-php/tree/2.15.1"
             },
-            "time": "2026-10-25T08:57:58+00:00",
-            "published-time": "2026-10-25T08:58:48+00:00"
+            "time": "2026-12-28T19:30:37+00:00",
+            "published-time": "2026-12-28T19:32:46+00:00"
         },
         {
             "name": "nowo-tech/brand-contracts",
@@ -1442,7 +1442,7 @@
             "dist": {
                 "type": "path",
                 "url": "/var/invoice-kit-bundle",
-                "reference": "66995d0384aceb9c0f2ce7a099e5c91418946d97"
+                "reference": "44f08c41dd1a6517640e33b7f8b1ead93b95c9bc"
             },
             "require": {
                 "doctrine/dbal": "^4.0",
@@ -1453,7 +1453,7 @@
                 "nowo-tech/form-kit-bundle": "^2.25.1",
                 "nowo-tech/transaction-contract": "^1.1",
                 "nowo-tech/transaction-doctrine": "^1.10.1",
-                "nowo-tech/ui-kit-bundle": "^2.74",
+                "nowo-tech/ui-kit-bundle": "^2.96",
                 "php": ">=8.2 <8.7",
                 "psr/clock": "^1.0",
                 "psr/event-dispatcher": "^1.0",
@@ -1481,7 +1481,7 @@
             "require-dev": {
                 "deptrac/deptrac": "^4.7.2",
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0 || ^0.13.0",
+                "igor-php/igor-php": "^0.10.1 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0",
                 "nowo-tech/phpstan-frankenphp": "^1.3",
                 "nowo-tech/report-kit-bundle": "^0.3 || ^0.4 || ^0.5",
                 "phpstan/extension-installer": "^1.4",
@@ -2052,16 +2052,16 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.83.0",
+            "version": "v2.96.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "bcf299711c064446ef3b25b1de98280cf7e7063d"
+                "reference": "b9469ddb437dc24a91c7728c4163148e3fbc747b"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/bcf299711c064446ef3b25b1de98280cf7e7063d",
-                "reference": "bcf299711c064446ef3b25b1de98280cf7e7063d",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/b9469ddb437dc24a91c7728c4163148e3fbc747b",
+                "reference": "b9469ddb437dc24a91c7728c4163148e3fbc747b",
                 "shasum": ""
             },
             "require": {
@@ -2082,7 +2082,7 @@
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0",
+                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0 || ^0.14.0",
                 "nowo-tech/brand-contracts": "^1.0",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "phpstan/extension-installer": "^1.0",
@@ -2095,6 +2095,7 @@
                 "symfony/dom-crawler": "^7.4 || ^8.0",
                 "symfony/form": "^7.4 || ^8.0",
                 "symfony/http-client": "^7.4 || ^8.0",
+                "symfony/security-core": "^7.4 || ^8.0",
                 "symfony/validator": "^7.4 || ^8.0",
                 "symfony/yaml": "^7.4 || ^8.0",
                 "vincentlanglet/twig-cs-fixer": "^3.0 || ^4.0"
@@ -2104,6 +2105,7 @@
                 "phpunit/phpunit": "UI bundles: require-dev, to run Nowo\\UiKitBundle\\Test\\PageContractTestCase (REQ-UI-003 contract test)",
                 "symfony/form": "For the optional AppearanceType / AppearancePaletteType forms (appearance SPI)",
                 "symfony/http-client": "For the optional release_check feature (GitHub release-version dialog)",
+                "symfony/security-core": "The header actions slot passes the authenticated user (UserInterface) to providers; add symfony/security-bundle for the token storage. Without them the viewer is null.",
                 "symfony/ux-icons": "For icon_set: ux_icon in row actions and icons",
                 "symfony/validator": "Colour validation in the optional appearance forms"
             },
@@ -2151,8 +2153,8 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-12-13T16:37:00+00:00",
-            "published-time": "2026-12-13T16:40:46+00:00"
+            "time": "2026-12-30T04:46:20+00:00",
+            "published-time": "2026-12-30T04:51:08+00:00"
         },
         {
             "name": "psr/cache",

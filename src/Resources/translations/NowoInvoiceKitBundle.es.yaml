@@ -211,20 +211,32 @@ list:
   empty: No hay facturas
   empty_hint: Crea un borrador para empezar a facturar.
   filter:
-    any: Cualquiera
+    any_delivery: Cualquier envío
+    any_lifecycle: Cualquier estado
+    any_payment: Cualquier cobro
+    any_series: Cualquier serie
+    any_type: Cualquier tipo
     currency: Moneda
+    currency_placeholder: Código de moneda
     delivery: Envío
     direction: Orden
     from: Desde
     lifecycle: Estado
     payment: Cobro
     per_page: Filas por página
+    per_page_option: '%count% por página'
     q: Buscar número o cliente
+    q_placeholder: Número o cliente
+    q_too_long: Como máximo 100 caracteres.
     series: Series
+    series_too_many: Como máximo 50 series.
+    several_series: '%count% series'
     sort: Ordenar por
     to: Hasta
     type: Tipo
   intro: Borradores y facturas emitidas de la organización.
+  invalid: Algunos filtros no son válidos
+  invalid_hint: Corrige los filtros marcados, o límpialos, para ver las facturas.
   new: Nueva factura
   new_proforma: Nueva proforma
   open: Abrir

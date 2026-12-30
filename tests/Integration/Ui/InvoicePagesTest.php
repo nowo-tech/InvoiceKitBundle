@@ -32,7 +32,7 @@ final class InvoicePagesTest extends UiTestCase
         self::assertStringContainsString('No invoices', (string) $b->getResponse()->getContent());
         $id = $this->issued();
         $this->draft();
-        $b->request('GET', '/invoices?q=Buyer&type=invoice&lifecycle=issued&delivery=not_sent&payment=unpaid&series_key[]=default&from=2026-01-01&to=bad&currency=EUR&sort=number&direction=asc&per_page=10&page=1');
+        $b->request('GET', '/invoices?q=Buyer&type=invoice&lifecycle=issued&delivery=not_sent&payment=unpaid&series_key[]=default&from=2026-01-01&to=2099-12-31&currency=EUR&sort=number&direction=asc&per_page=10&page=1');
         $this->assertResponseStatus(200);
         self::assertStringContainsString('F2026-00001', (string) $b->getResponse()->getContent());
         $b->request('GET', '/invoices?q=' . str_repeat('x', 150) . '&page=99999');

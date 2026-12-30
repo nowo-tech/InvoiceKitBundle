@@ -14,7 +14,7 @@
         "nowo-tech/invoice-kit-bundle": "@dev",
         "nowo-tech/report-kit-bundle": "^0.4",
         "nowo-tech/transaction-doctrine": "^1.10.1",
-        "nowo-tech/ui-kit-bundle": "^2.74",
+        "nowo-tech/ui-kit-bundle": "^2.96",
         "symfony/asset": "8.2.*",
         "symfony/console": "8.2.*",
         "symfony/dotenv": "8.2.*",
