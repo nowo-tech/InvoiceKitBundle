@@ -211,20 +211,32 @@ list:
   empty: Sem faturas
   empty_hint: Crie um rascunho para começar a faturar.
   filter:
-    any: Qualquer
+    any_delivery: Qualquer envio
+    any_lifecycle: Qualquer estado
+    any_payment: Qualquer pagamento
+    any_series: Qualquer série
+    any_type: Qualquer tipo
     currency: Moeda
+    currency_placeholder: Código da moeda
     delivery: Envio
     direction: Ordem
     from: De
     lifecycle: Estado
     payment: Pagamento
     per_page: Linhas por página
+    per_page_option: '%count% por página'
     q: Pesquisar número ou cliente
+    q_placeholder: Número ou cliente
+    q_too_long: No máximo 100 caracteres.
     series: Séries
+    series_too_many: No máximo 50 séries.
+    several_series: '%count% séries'
     sort: Ordenar por
     to: Até
     type: Tipo
   intro: Rascunhos e faturas emitidas da organização.
+  invalid: Alguns filtros não são válidos
+  invalid_hint: Corrija os filtros assinalados, ou limpe-os, para ver as faturas.
   new: Nova fatura
   new_proforma: Nova pró-forma
   open: Abrir

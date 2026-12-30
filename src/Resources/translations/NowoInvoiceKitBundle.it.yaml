@@ -211,20 +211,32 @@ list:
   empty: Nessuna fattura
   empty_hint: Crea una bozza per iniziare a fatturare.
   filter:
-    any: Qualsiasi
+    any_delivery: Qualsiasi invio
+    any_lifecycle: Qualsiasi stato
+    any_payment: Qualsiasi pagamento
+    any_series: Qualsiasi serie
+    any_type: Qualsiasi tipo
     currency: Valuta
+    currency_placeholder: Codice valuta
     delivery: Invio
     direction: Ordine
     from: Dal
     lifecycle: Stato
     payment: Pagamento
     per_page: Righe per pagina
+    per_page_option: '%count% per pagina'
     q: Cerca numero o cliente
+    q_placeholder: Numero o cliente
+    q_too_long: Al massimo 100 caratteri.
     series: Serie
+    series_too_many: Al massimo 50 serie.
+    several_series: '%count% serie'
     sort: Ordina per
     to: Al
     type: Tipo
   intro: Bozze e fatture emesse dell’organizzazione.
+  invalid: Alcuni filtri non sono validi
+  invalid_hint: Correggi i filtri segnalati, o cancellali, per vedere le fatture.
   new: Nuova fattura
   new_proforma: Nuova proforma
   open: Apri

@@ -33,6 +33,7 @@ use Nowo\InvoiceKitBundle\Domain\Exception\UnavailableException;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceDetail;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
+use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListResult;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceView;
 use Nowo\InvoiceKitBundle\Domain\Read\RectificationView;
 use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
@@ -57,6 +58,7 @@ use Nowo\UiKitBundle\View\Confirm;
 use Nowo\UiKitBundle\View\DetailItem;
 use Nowo\UiKitBundle\View\DetailSection;
 use Nowo\UiKitBundle\View\EmptyState;
+use Nowo\UiKitBundle\View\FilterField;
 use Nowo\UiKitBundle\View\FormPage;
 use Nowo\UiKitBundle\View\ListPage;
 use Nowo\UiKitBundle\View\PageHeader;
@@ -64,6 +66,7 @@ use Nowo\UiKitBundle\View\PageStatus;
 use Nowo\UiKitBundle\View\Pagination;
 use Nowo\UiKitBundle\View\ShowPage;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -72,11 +75,14 @@ use Symfony\Component\HttpFoundation\Response;
 use function array_filter;
 use function array_map;
 use function array_values;
+use function count;
 use function explode;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_numeric;
 use function is_string;
+use function preg_match;
 use function trim;
 
 /**
@@ -117,14 +123,15 @@ final readonly class InvoiceController
         foreach ($this->reader->seriesInUse() as $usage) {
             $series[$usage->seriesLabel . ' (' . $usage->seriesKey . ')'] = $usage->seriesKey;
         }
-        $form = $this->ui->form(InvoiceFilterType::class, ['sort' => 'created_at', 'direction' => 'desc', 'per_page' => 25], ['series' => $series], '');
+        $form = $this->ui->form(InvoiceFilterType::class, ['sort' => 'created_at', 'direction' => 'desc', 'per_page' => 25], ['series' => $series, 'with_series' => $series !== [] || $request->query->has('series_key')], '');
         if ($request->query->count() > 0) {
             $form->submit($request->query->all(), false);
         }
-        /** @var array<string, mixed> $data */
-        $data   = (array) $form->getData();
-        $query  = $this->query($data, (int) ($request->query->get('page') ?? 1));
-        $result = $this->reader->list($query);
+        $filter = $this->filter($form);
+        $query  = $this->query($form, $filter ?? new InvoiceFilter(), (int) ($request->query->get('page') ?? 1));
+        // A filter that cannot be read shows its error and no rows: never the wider list it was meant to narrow
+        // (seriesInUse() above already asked for the permissions).
+        $result = $filter instanceof InvoiceFilter ? $this->reader->list($query) : new InvoiceListResult([], 0, $query->page, $query->perPage);
         $rows   = [];
         foreach ($result->items as $item) {
             $rows[] = $this->row($item);
@@ -150,13 +157,25 @@ final readonly class InvoiceController
             $form->createView(),
             fn (mixed $row): array => [Action::view($this->ui->url('nowo_invoice_kit_show', ['id' => is_array($row) && is_string($row['id'] ?? null) ? $row['id'] : '']), UiSupport::label('list.open'))], // @igor-ignore - per-row factory called during the render; keeps nothing
             Pagination::fromTotal($result->total, $query->page, $query->perPage, InvoiceListQuery::PER_PAGE, 25, 'nowo_invoice_kit_list', $request->query->all()),
-            new EmptyState(UiSupport::label('list.empty'), UiSupport::label('list.empty_hint'), $create),
+            $filter instanceof InvoiceFilter ? new EmptyState(UiSupport::label('list.empty'), UiSupport::label('list.empty_hint'), $create) : new EmptyState(UiSupport::label('list.invalid'), UiSupport::label('list.invalid_hint')),
             $this->ui->url('nowo_invoice_kit_list'),
             $query->sort,
             $query->direction,
             bundle: UiSupport::DOMAIN,
             layout: $this->ui->layout(),
             attributes: ['data-testid' => 'invoice-list'],
+            filterFields: [
+                new FilterField('q', UiSupport::label('list.filter.q_placeholder')),
+                new FilterField('delivery', more: true),
+                new FilterField('series_key', UiSupport::label('list.filter.any_series'), more: true, several: UiSupport::label('list.filter.several_series')),
+                new FilterField('currency', UiSupport::label('list.filter.currency_placeholder'), more: true),
+                new FilterField('sort', more: true),
+                new FilterField('direction', more: true),
+                // The class gives the actions two columns of the grid with the labels above (UiKit: "2 with header actions in
+                // the filter row"): beside the rows per page, the text of Filter and Clear is cut in one.
+                new FilterField('per_page', rowClass: 'nowo-ui-filters__header-actions', pager: true),
+            ],
+            filtersMoreOpen: $this->foldedFilterActive($form),
         );
 
         return $this->ui->render('@NowoUiKit/page/list.html.twig', ['page' => $page]);
@@ -703,29 +722,47 @@ final readonly class InvoiceController
     }
 
     /**
-     * The list query of the filter data (invalid values are dropped).
+     * Whether "More filters" starts open: one of its filters narrows the list or has an error. The order of the rows does
+     * not open it, or every click on a column header would.
      *
-     * @param array<string, mixed> $data
+     * @param FormInterface<mixed> $form
      */
-    private function query(array $data, int $page): InvoiceListQuery
+    private function foldedFilterActive(FormInterface $form): bool
     {
-        $date = static function (mixed $value): ?DateImmutable {
-            try {
-                return is_string($value) && $value !== '' ? new DateImmutable($value) : null;
-            } catch (InvalidArgumentException) {
-                return null;
-            }
-        };
-        $series = [];
-        foreach (is_array($data['series_key'] ?? null) ? $data['series_key'] : [] as $key) {
-            if (is_string($key)) {
-                $series[] = $key;
+        foreach (['delivery', 'series_key', 'currency', 'sort', 'direction'] as $name) {
+            $field = $form->has($name) ? $form->get($name) : null;
+            if ($field instanceof FormInterface && ($field->getErrors(true)->count() > 0 || (!in_array($name, ['sort', 'direction'], true) && !in_array($field->getData(), [null, '', []], true)))) {
+                return true;
             }
         }
-        $text     = is_string($data['q'] ?? null) && trim($data['q']) !== '' ? trim($data['q']) : null;
-        $currency = is_string($data['currency'] ?? null) && $data['currency'] !== '' ? $data['currency'] : null;
+
+        return false;
+    }
+
+    /**
+     * The filter of the form; null when a value that would narrow the list is not valid (its field has the error).
+     *
+     * @param FormInterface<mixed> $form
+     */
+    private function filter(FormInterface $form): ?InvoiceFilter
+    {
+        foreach (['q', 'type', 'lifecycle', 'payment', 'from', 'to', 'delivery', 'series_key', 'currency'] as $name) {
+            if ($form->has($name) && $form->get($name)->getErrors(true)->count() > 0) {
+                return null;
+            }
+        }
+        $data   = $this->data($form);
+        $series = is_array($data['series_key'] ?? null) ? array_values(array_filter($data['series_key'], is_string(...))) : [];
+        $code   = $this->optional($data, 'currency');
+        if ($code !== null && preg_match('/\A[A-Za-z]{3}\z/', $code) !== 1) {
+            $form->get('currency')->addError(new FormError($this->ui->trans('error.currency')));
+
+            return null;
+        }
+        $from = $this->optional($data, 'from');
+        $to   = $this->optional($data, 'to');
         try {
-            $filter = new InvoiceFilter(
+            return new InvoiceFilter(
                 $this->enums(DocumentType::class, $data['type'] ?? null),
                 $this->enums(Lifecycle::class, $data['lifecycle'] ?? null),
                 $this->enums(DeliveryStatus::class, $data['delivery'] ?? null),
@@ -733,18 +770,31 @@ final readonly class InvoiceController
                 null,
                 null,
                 $series,
-                $date($data['from'] ?? null),
-                $date($data['to'] ?? null),
-                $currency,
+                $from !== null ? new DateImmutable($from) : null,
+                $to !== null ? new DateImmutable($to) : null,
+                $code,
                 null,
-                $text,
+                $this->optional($data, 'q'),
             );
         } catch (InvalidArgumentException) {
-            $filter = new InvoiceFilter();
+            $tooMany = count($series) > InvoiceFilter::MAX_SERIES;
+            $form->get($tooMany ? 'series_key' : 'q')->addError(new FormError($this->ui->trans($tooMany ? 'list.filter.series_too_many' : 'list.filter.q_too_long')));
+
+            return null;
         }
-        $sort      = is_string($data['sort'] ?? null) && in_array($data['sort'], InvoiceListQuery::SORTS, true) ? $data['sort'] : 'created_at';
+    }
+
+    /**
+     * The list query: the filter, and the order and page of the form (its defaults for a value that is not valid).
+     *
+     * @param FormInterface<mixed> $form
+     */
+    private function query(FormInterface $form, InvoiceFilter $filter, int $page): InvoiceListQuery
+    {
+        $data      = $this->data($form);
+        $sort      = is_string($data['sort'] ?? null) ? $data['sort'] : 'created_at';
         $direction = ($data['direction'] ?? null) === 'asc' ? 'asc' : 'desc';
-        $perPage   = in_array($data['per_page'] ?? null, InvoiceListQuery::PER_PAGE, true) ? (int) $data['per_page'] : 25;
+        $perPage   = is_int($data['per_page'] ?? null) ? $data['per_page'] : 25;
 
         return new InvoiceListQuery($filter, $sort, $direction, $page >= 1 && $page <= 10_000 ? $page : 1, $perPage);
     }

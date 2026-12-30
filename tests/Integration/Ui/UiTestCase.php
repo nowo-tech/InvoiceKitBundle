@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\InvoiceKitBundle\Tests\Integration\Ui;
 
+use Closure;
 use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
 use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
 use Nowo\InvoiceKitBundle\Application\Input\IssuerInput;
@@ -21,6 +22,7 @@ use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
 use Nowo\InvoiceKitBundle\Tests\Integration\Kernel\KernelTestCase;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\DependencyInjection\ContainerInterface;
+use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator;
 
 use function array_replace_recursive;
 
@@ -34,15 +36,16 @@ abstract class UiTestCase extends KernelTestCase
     protected KernelBrowser $browser;
 
     /**
-     * Boots the pages (`$config` merged).
+     * Boots the pages (`$config` merged) on a host (default: the standard one).
      *
      * @param array<string, mixed> $config
+     * @param Closure(ContainerConfigurator, string): void|null $host
      */
-    protected function ui(array $config = []): KernelBrowser
+    protected function ui(array $config = [], ?Closure $host = null): KernelBrowser
     {
         /** @var array<string, mixed> $merged */
         $merged  = array_replace_recursive(['ui' => ['enabled' => true]], $config);
-        $this->c = $this->boot($merged, null, ['nowo_invoice_kit_ui', 'nowo_invoice_kit_settings_ui']);
+        $this->c = $this->boot($merged, $host, ['nowo_invoice_kit_ui', 'nowo_invoice_kit_settings_ui']);
         $browser = $this->c->get('test.client');
         self::assertInstanceOf(KernelBrowser::class, $browser);
         $browser->disableReboot();

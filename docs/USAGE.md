@@ -4,6 +4,7 @@
 
 - [Services](#services)
 - [Sources](#sources)
+- [Filters of the invoice list](#filters-of-the-invoice-list)
 - [Totals by series](#totals-by-series)
 - [Retry documents](#retry-documents)
 - [Override templates](#override-templates)
@@ -86,6 +87,33 @@ final readonly class QuoteSource implements InvoiceSourceProviderInterface
 
 Then `$drafts->createFromSource(SourceRef::parse('crm.quote:…'))`, or the page `/invoices/new?source=crm.quote:…`.
 `InvoiceReaderInterface::sourceLedger()` gives the invoiced total and the remainder for your source page.
+
+## Filters of the invoice list
+
+`/invoices` takes its filters from the URL, so a link or a bookmark opens a filtered list:
+
+| Parameter | Value |
+| --- | --- |
+| `q` | text in the number or the customer name, at most 100 characters |
+| `type`, `lifecycle`, `delivery`, `payment` | one value of the enum (`invoice`, `issued`, `not_sent`, `unpaid`, …) |
+| `from`, `to` | issue dates, `YYYY-MM-DD` |
+| `series_key[]` | one or more series keys, archived ones included, at most 50 |
+| `currency` | three letters (`EUR`) |
+| `sort`, `direction`, `per_page`, `page` | order, `asc` / `desc`, 10 / 25 / 50 / 100, page |
+
+A filter that cannot be read shows its error and no rows, never a wider list. An unknown `sort`, `direction` or
+`per_page` shows its error and the list keeps its default.
+
+The page shows the main filters and folds delivery, series, currency, sort and order under "More filters", which says how
+many are set and opens when one of them narrows the list. Labels stand above the fields, or inside them if your
+application asks UiKit for it:
+
+```yaml
+nowo_ui_kit:
+    theme:
+        pages:
+            list: { filters: { names: inside } }   # default: above
+```
 
 ## Totals by series
 

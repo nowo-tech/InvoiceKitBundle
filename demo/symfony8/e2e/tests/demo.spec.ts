@@ -122,4 +122,36 @@ test.describe('Invoice Kit demo', () => {
     await page.goto('/invoices');
     await expectNoHorizontalScroll(page);
   });
+
+  test('the list filters fold the secondary ones, keep their values and show an unreadable one', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await login(page, 'ana');
+    await page.goto('/invoices');
+    const more = page.locator('[data-nowo-ui-filters-more]');
+    await expect(more).not.toHaveAttribute('open');
+    await expect(page.locator('#delivery')).toBeHidden();
+    await expectNoHorizontalScroll(page);
+
+    // Keyboard only: open "More filters", tick a series, submit.
+    await more.locator('summary').first().focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#delivery')).toBeVisible();
+    await page.locator('input[name="series_key[]"]').first().focus();
+    await page.keyboard.press('Space');
+    await page.locator('#from').fill('2026-01-01');
+    await page.locator('#q').focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/from=2026-01-01/);
+    await expect(page).toHaveURL(/series_key/);
+    await expect(more).toHaveAttribute('open');
+    await expect(more.locator('[data-nowo-ui-filters-more-count]')).toBeVisible();
+    await expect(page.getByTestId('invoice-list')).toContainText(customer);
+    await expectNoHorizontalScroll(page);
+
+    // An old link with a date that is not one: an answer with the error and no rows, not the whole list.
+    const response = await page.goto('/invoices?from=nope');
+    expect(response?.status()).toBe(200);
+    await expect(page.getByTestId('invoice-list')).toContainText('Some filters are not valid');
+    await expect(page.getByTestId('invoice-list')).not.toContainText(customer);
+  });
 });
