@@ -43,8 +43,8 @@ use function implode;
 use function is_bool;
 use function preg_match;
 use function range;
+use function sprintf;
 use function str_repeat;
-use function strlen;
 use function substr;
 use function trim;
 
@@ -332,7 +332,8 @@ final class InvoiceFiltersTest extends UiTestCase
         $keys  = ['default'];
         foreach (range(1, InvoiceFilter::MAX_SERIES) as $n) {
             $keys[] = 's' . $n;
-            $connection->insert($table, ['id' => substr($row['id'], 0, 33) . str_repeat('0', 3 - strlen((string) $n)) . $n, 'series_key' => 's' . $n, 'series_label' => 'Series ' . $n, 'number' => 'S' . $n, 'period_key' => 'p' . $n] + $row, $types);
+            // Fixed ids that cannot meet the random id of the issued invoice (its last digits could be 001 to 050).
+            $connection->insert($table, ['id' => sprintf('00000000-0000-4000-8000-%012d', $n), 'series_key' => 's' . $n, 'series_label' => 'Series ' . $n, 'number' => 'S' . $n, 'period_key' => 'p' . $n] + $row, $types);
         }
         $page = $this->page($b, '/invoices?' . http_build_query(['series_key' => $keys]));
         self::assertStringContainsString('At most 50 series.', implode(' ', $this->errors($page, 'series_key', 'inside')));
