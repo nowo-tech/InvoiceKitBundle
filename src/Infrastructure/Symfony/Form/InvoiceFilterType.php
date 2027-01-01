@@ -12,17 +12,24 @@ use Nowo\InvoiceKitBundle\Domain\Enum\Lifecycle;
 use Nowo\InvoiceKitBundle\Domain\Enum\PaymentStatus;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceListQuery;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Exception\TransformationFailedException;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\DateType;
 use Symfony\Component\Form\Extension\Core\Type\SearchType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\Form\FormView;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 
 use function array_combine;
 use function array_map;
+use function checkdate;
+use function is_int;
+use function is_string;
+use function preg_match;
 
 /**
  * The invoice list filters (GET, no CSRF): text, document type, the three status dimensions, issue date range, series
@@ -34,8 +41,11 @@ use function array_map;
 #[FormKitConfig('invoice_kit')]
 final class InvoiceFilterType extends AbstractType
 {
+    /** The order and the rows per page of the list when the URL does not say, or says one that does not exist. */
+    public const ORDER = ['sort' => 'created_at', 'direction' => 'desc', 'per_page' => 25];
+
     /** A native date input that reads and gives `YYYY-MM-DD`. */
-    private const DATE = ['required' => false, 'widget' => 'single_text', 'input' => 'string', 'input_format' => 'Y-m-d'];
+    private const DATE = ['required' => false, 'trim' => false, 'widget' => 'single_text', 'input' => 'string', 'input_format' => 'Y-m-d'];
 
     /**
      * Adds the fields.
@@ -69,20 +79,40 @@ final class InvoiceFilterType extends AbstractType
                 'choice_label'                  => static fn (): string => 'list.filter.per_page_option',
                 'choice_translation_parameters' => static fn (int $rows): array => ['%count%' => $rows],
             ]);
+        foreach (['from', 'to'] as $name) {
+            $builder->get($name)->addEventListener(FormEvents::PRE_SUBMIT, self::exactDate(...));
+        }
     }
 
     /**
-     * Leaves the default direction out of the view: UiKit counts every folded field that has a value as an active
-     * filter, and "Newest first" is not one. The select shows it all the same, as its first option.
+     * Refuses a text that is not exactly a real `YYYY-MM-DD`: the date field alone reads `26-01-01` as the year 26 and
+     * `2026-01-01xyz` as the day it begins with.
+     *
+     * @throws TransformationFailedException shown by the field as its error
+     */
+    private static function exactDate(FormEvent $event): void
+    {
+        $text = $event->getData();
+        if (is_string($text) && $text !== '' && (preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $text, $part) !== 1 || !checkdate((int) $part[2], (int) $part[3], (int) $part[1]))) {
+            throw new TransformationFailedException('Not a real YYYY-MM-DD date.');
+        }
+    }
+
+    /**
+     * Shows the order and the rows per page that the list really uses, also when the URL asks for one that does not exist
+     * (the select has its error). They order the rows and filter nothing, so none counts as an active filter: UiKit
+     * leaves `sort` and `per_page` out by name, and a field that is not `checked`.
      *
      * @param FormInterface<mixed> $form
      * @param array<string, mixed> $options
      */
     public function finishView(FormView $view, FormInterface $form, array $options): void
     {
-        if ($form->get('direction')->getData() === 'desc') {
-            $view->children['direction']->vars['value'] = '';
+        foreach (self::ORDER as $name => $default) {
+            $data                                 = $form->get($name)->getData();
+            $view->children[$name]->vars['value'] = (string) (is_string($data) || is_int($data) ? $data : $default);
         }
+        $view->children['direction']->vars['checked'] = false;
     }
 
     /**

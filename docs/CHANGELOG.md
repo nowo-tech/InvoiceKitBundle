@@ -21,22 +21,30 @@
 - **Invoice list filters.** Every filter says what it filters: the number or customer and the currency have a
   placeholder, and type, status, delivery and payment read "Any type", "Any status", "Any delivery" and "Any payment"
   instead of one "Any" for the four. *From* and *To* are date fields, the rows per page read "25 per page" next to
-  Filter and Clear, and the series are check boxes, with no field while no invoice has a series. Number or customer,
+  Filter and Clear, and the series are check boxes, with no field while no document has a series. Number or customer,
   type, status, payment and the period stay visible; delivery, series, currency, sort and order are under "More
-  filters", which opens with the number of active ones when one is set (the order counts, but does not open it). The
-  fields follow the host's option for the names of the list filters (UiKit 2.96, labels above by default). In the 7
-  languages.
+  filters", which opens with the number of active ones when one is set (sort and order filter nothing: they neither
+  count nor open it). The fields follow the host's option for the names of the list filters (UiKit 2.96, labels above by
+  default). In the 7 languages.
+- **The series of every document type can be chosen.** The list shows invoices, rectifying invoices and pro-formas, but
+  the filter offered only the series of invoices. `seriesInUse()` still answers for one type.
 - **A filter that cannot be read no longer widens the list.** A date that is not one, a value no longer offered (a series
   no longer in use, for example), a text over 100 characters or more than 50 series used to be dropped, some of them with
   every other filter, and the list showed more invoices than asked for. Now the field shows its error and the list no
-  rows. A currency that is not three letters shows its error too (bytes that are not text ended in a 500 on PostgreSQL).
+  rows; when several cannot be read, each shows its own. A date is exactly `YYYY-MM-DD` and exists. A currency that is not
+  three letters shows its error too. On PostgreSQL, a date in the year 0000 and a currency with bytes that are not text
+  ended in a 500.
+- An unknown sort, order or page size shows its error, and the field shows the value that the list uses. A currency in
+  small letters (`currency=eur`) is read as `EUR`, and an empty `series_key=` is no filter.
 
 ### Changed
 
 - The URL parameters of the list and their `YYYY-MM-DD` dates are the same: links and bookmarks keep working.
-- Requires `nowo-tech/ui-kit-bundle` ^2.96.
+- Requires `nowo-tech/ui-kit-bundle` ^2.96.1.
 - Development: `igor-php/igor-php` ^0.14.0 allowed and the PHPStan packages updated; `masterminds/html5` 2.15.1 and
-  `egulias/email-validator` 4.0.7 in the development locks. The demos use UiKit's form theme.
+  `egulias/email-validator` 4.0.7 in the development locks. The demos use UiKit's form theme and answer
+  in the language of the browser.
+  Development locks: Symfony 7.4.28 / 8.2.3 patches for the dev-only advisories.
 
 ## [0.5.0] - 2026-12-24
 

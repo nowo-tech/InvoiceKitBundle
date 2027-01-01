@@ -154,4 +154,54 @@ test.describe('Invoice Kit demo', () => {
     await expect(page.getByTestId('invoice-list')).toContainText('Some filters are not valid');
     await expect(page.getByTestId('invoice-list')).not.toContainText(customer);
   });
+
+  for (const locale of ['de-DE', 'es-ES']) {
+    test(`the texts of Filter and Clear fit in their buttons (${locale})`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const context = await browser.newContext({ locale });
+      const page = await context.newPage();
+      await login(page, 'ana');
+      for (const width of [320, 390, 600]) {
+        for (const text of [100, 130, 200]) {
+          for (const query of ['', '?per_page=7']) {
+            await page.setViewportSize({ width, height: 800 });
+            await page.goto(`/invoices${query}`);
+            await page.addStyleTag({ content: `html { font-size: ${text}% !important; }` });
+            const where = `${locale}, ${width} px, text at ${text} %, "${query}"`;
+            const form = page.locator('form[data-nowo-ui-filters]');
+            await expect(form.locator('button[type="submit"]'), where).toHaveText(locale === 'de-DE' ? /Filter/ : /Filtrar/);
+            // The text is measured against its own button (the inside of its border and padding), not against the
+            // viewport: at 320 px with the text at 200 % the demo page scrolls sideways (the app-shell column is about
+            // 406 px wide), which is a UiKit follow-up of its own and not what this test checks.
+            const cut = await form.evaluate((element) => {
+              const actions = [...element.querySelectorAll('.nowo-ui-filter-bar__actions button, .nowo-ui-filter-bar__actions a')];
+
+              return actions.map((action) => {
+                const range = document.createRange();
+                range.selectNodeContents(action);
+                const words = range.getBoundingClientRect();
+                const box = action.getBoundingClientRect();
+                const style = getComputedStyle(action);
+                const innerLeft = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+                const innerRight = box.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+
+                return {
+                  text: action.textContent?.trim() ?? '',
+                  out: Math.max(innerLeft - words.left, words.right - innerRight, box.top - words.top, words.bottom - box.bottom),
+                };
+              });
+            });
+            expect(cut.length, where).toBe(2);
+            for (const action of cut) {
+              expect(action.out, `${where}: "${action.text}" out of its button, in px`).toBeLessThanOrEqual(0.5);
+            }
+            if (text === 100) {
+              await expectNoHorizontalScroll(page);
+            }
+          }
+        }
+      }
+      await context.close();
+    });
+  }
 });

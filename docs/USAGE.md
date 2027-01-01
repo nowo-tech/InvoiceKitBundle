@@ -96,16 +96,21 @@ Then `$drafts->createFromSource(SourceRef::parse('crm.quote:…'))`, or the page
 | --- | --- |
 | `q` | text in the number or the customer name, at most 100 characters |
 | `type`, `lifecycle`, `delivery`, `payment` | one value of the enum (`invoice`, `issued`, `not_sent`, `unpaid`, …) |
-| `from`, `to` | issue dates, `YYYY-MM-DD` |
-| `series_key[]` | one or more series keys, archived ones included, at most 50 |
-| `currency` | three letters (`EUR`) |
+| `from`, `to` | issue dates, exactly `YYYY-MM-DD` |
+| `series_key[]` | one or more keys of series with documents of any type, archived ones included, at most 50 |
+| `currency` | three letters (`EUR`, or `eur`) |
 | `sort`, `direction`, `per_page`, `page` | order, `asc` / `desc`, 10 / 25 / 50 / 100, page |
 
-A filter that cannot be read shows its error and no rows, never a wider list. An unknown `sort`, `direction` or
-`per_page` shows its error and the list keeps its default.
+An empty parameter is no filter. A filter that cannot be read shows its error and no rows, never a wider list; when
+several cannot be read, each shows its own. An unknown `sort`, `direction` or `per_page` shows its error, and the list and
+the field keep the default (`created_at`, `desc`, 25).
+
+A series key that several document types share is one choice, with the label of the first type that uses it (invoice,
+rectifying invoice, pro-forma), and finds the documents of all of them; add `type` to narrow it.
 
 The page shows the main filters and folds delivery, series, currency, sort and order under "More filters", which says how
-many are set and opens when one of them narrows the list. Labels stand above the fields, or inside them if your
+many of delivery, series and currency are set and opens when there is one. Sort and order filter nothing, so they neither
+count nor open it. Labels stand above the fields, or inside them if your
 application asks UiKit for it:
 
 ```yaml
