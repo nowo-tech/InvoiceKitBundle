@@ -7,8 +7,25 @@ namespace Nowo\InvoiceKitBundle\Tests\Integration\Ui;
 use Closure;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
+use Nowo\InvoiceKitBundle\Application\Input\DraftInput;
+use Nowo\InvoiceKitBundle\Application\Input\DraftLineInput;
+use Nowo\InvoiceKitBundle\Application\Input\RectificationInput;
+use Nowo\InvoiceKitBundle\Application\InvoiceDraftServiceInterface;
+use Nowo\InvoiceKitBundle\Application\InvoiceIssuerServiceInterface;
+use Nowo\InvoiceKitBundle\Application\InvoiceReaderInterface;
+use Nowo\InvoiceKitBundle\Application\RectificationServiceInterface;
+use Nowo\InvoiceKitBundle\Domain\Enum\DocumentType;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationCause;
+use Nowo\InvoiceKitBundle\Domain\Enum\RectificationKind;
 use Nowo\InvoiceKitBundle\Domain\Model\Invoice;
 use Nowo\InvoiceKitBundle\Domain\Read\InvoiceFilter;
+use Nowo\InvoiceKitBundle\Domain\Read\SeriesUsage;
+use Nowo\InvoiceKitBundle\Domain\Value\CustomerSnapshot;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceId;
+use Nowo\InvoiceKitBundle\Domain\Value\InvoiceSeries;
+use Nowo\InvoiceKitBundle\Domain\Value\PostalAddress;
+use Nowo\InvoiceKitBundle\Domain\Value\TaxId;
+use Nowo\InvoiceKitBundle\Tests\Fixtures\TestSeriesProvider;
 use Nowo\InvoiceKitBundle\Tests\Integration\Kernel\Host;
 use Nowo\UiKitBundle\Test\FilterBarNames;
 use Nowo\UiKitBundle\Test\FilterBarNamesAssertions;
@@ -119,9 +136,11 @@ final class InvoiceFiltersTest extends UiTestCase
         $page = $this->page($b, '/invoices?delivery=not_sent&series_key[]=default');
         self::assertNotNull($this->more($page)->attr('open'));
         self::assertSame('2', $page->filter('[data-nowo-ui-filters-more-count] [aria-hidden]')->text());
-        // The order of a column header does not unfold the filters.
+        // The order of a column header does not unfold the filters and is not counted, neither the column nor the direction.
         $page = $this->page($b, '/invoices?sort=number&direction=asc');
         self::assertNull($this->more($page)->attr('open'));
+        self::assertCount(0, $page->filter('[data-nowo-ui-filters-more-count]'));
+        self::assertSame('number', $page->filter('#sort option[selected]')->attr('value'));
         self::assertSame('asc', $page->filter('#direction option[selected]')->attr('value'));
         // An error in a folded field does, also in the order.
         self::assertNotNull($this->more($this->page($b, '/invoices?sort=nope'))->attr('open'));
@@ -153,6 +172,14 @@ final class InvoiceFiltersTest extends UiTestCase
         yield 'a date that is not one' => ['from=bad', 'from'];
         yield 'a day that does not exist' => ['to=2026-02-30', 'to'];
         yield 'a year over 9999' => ['from=12026-01-01', 'from'];
+        yield 'a year of two digits' => ['from=26-01-01', 'from'];
+        yield 'a year of three digits' => ['from=026-01-01', 'from'];
+        yield 'the year 0' => ['from=0000-01-01', 'from'];
+        yield 'a date and more text' => ['from=2026-01-01xyz', 'from'];
+        yield 'a date and a time' => ['from=2026-01-01T00:00', 'from'];
+        yield 'a date and a new line' => ['from=2026-01-01%0A', 'from'];
+        yield 'a date without its zeros' => ['from=2026-2-3', 'from'];
+        yield 'a date with a sign' => ['from=2026-%2B1-01', 'from'];
         yield 'a date as a list' => ['from[]=2026-01-01', 'from'];
         yield 'a type that does not exist' => ['type=gone', 'type'];
         yield 'a status as a list' => ['lifecycle[]=issued', 'lifecycle'];
@@ -185,15 +212,93 @@ final class InvoiceFiltersTest extends UiTestCase
         }
     }
 
-    public function testAnUnknownOrderOrPageSizeShowsItsErrorAndKeepsTheDefault(): void
+    #[DataProvider('looks')]
+    public function testEveryUnreadableFilterIsMarkedAtOnce(string $look): void
+    {
+        $b = $this->look($look);
+        $this->issued();
+        $page = $this->page($b, '/invoices?' . http_build_query(['q' => str_repeat('x', 101), 'type' => 'gone', 'from' => 'bad', 'to' => '26-01-01', 'series_key' => ['gone'], 'currency' => 'euro']));
+        foreach (['q', 'type', 'from', 'to', 'series_key', 'currency'] as $field) {
+            self::assertCount(1, $this->errors($page, $field, $look), $field);
+        }
+        self::assertSame([], $this->errors($page, 'payment', $look));
+        self::assertStringNotContainsString('F2026-00001', $page->text());
+    }
+
+    #[DataProvider('looks')]
+    public function testAnUnknownOrderOrPageSizeShowsItsErrorAndTheDefaultInUse(string $look): void
+    {
+        $b = $this->look($look);
+        $this->issued();
+        foreach (['sort=nope' => ['sort', 'created_at'], 'direction=up' => ['direction', 'desc'], 'per_page=7' => ['per_page', '25']] as $query => [$field, $used]) {
+            $page = $this->page($b, '/invoices?' . $query);
+            self::assertStringContainsString('F2026-00001', $page->text(), $query);
+            self::assertNotSame([], $this->errors($page, $field, $look), $query);
+            self::assertSame([$used], $page->filter('#' . $field . ' option[selected]')->each(static fn (Crawler $o): string => (string) $o->attr('value')), $query);
+        }
+        // An empty one is the default too, without an error.
+        $page = $this->page($b, '/invoices?sort=&direction=&per_page=');
+        foreach (['sort' => 'created_at', 'direction' => 'desc', 'per_page' => '25'] as $field => $used) {
+            self::assertSame($used, $page->filter('#' . $field . ' option[selected]')->attr('value'));
+            self::assertSame([], $this->errors($page, $field, $look), $field);
+        }
+    }
+
+    public function testACurrencyInSmallLettersIsRead(): void
     {
         $b = $this->look('inside');
         $this->issued();
-        foreach (['sort=nope' => 'sort', 'direction=up' => 'direction', 'per_page=7' => 'per_page'] as $query => $field) {
+        $page = $this->page($b, '/invoices?currency=eur');
+        self::assertStringContainsString('F2026-00001', $page->text());
+        self::assertSame([], $this->errors($page, 'currency', 'inside'));
+        self::assertStringNotContainsString('F2026-00001', $this->page($b, '/invoices?currency=usd')->text());
+    }
+
+    public function testAnEmptySeriesIsNoFilter(): void
+    {
+        $b = $this->look('inside');
+        foreach (['series_key=', 'series_key[]='] as $query) {
+            self::assertCount(0, $this->page($b, '/invoices?' . $query)->filter('details[data-nowo-ui-filter-choices]'), $query);
+        }
+        $this->issued();
+        foreach (['series_key=', 'series_key[]='] as $query) {
             $page = $this->page($b, '/invoices?' . $query);
             self::assertStringContainsString('F2026-00001', $page->text(), $query);
-            self::assertNotSame([], $this->errors($page, $field, 'inside'), $query);
+            self::assertSame([], $this->errors($page, 'series_key', 'inside'), $query);
         }
+    }
+
+    public function testTheSeriesOfEveryDocumentTypeCanBeChosen(): void
+    {
+        $b                             = $this->ui(['series' => ['provider' => TestSeriesProvider::class]], $this->host('inside'));
+        $this->state($this->c)->series = [
+            new InvoiceSeries(DocumentType::Invoice, 'shop', 'Shop', 'S{NUM}'),
+            new InvoiceSeries(DocumentType::Rectifying, 'credit', 'Credit notes', 'R{NUM}'),
+            new InvoiceSeries(DocumentType::Rectifying, 'shop', 'Shop credit notes', 'SR{NUM}'),
+            new InvoiceSeries(DocumentType::Proforma, 'offer', 'Offers', 'P{NUM}'),
+        ];
+        $drafts = $this->service($this->c, InvoiceDraftServiceInterface::class);
+        // Only a pro-forma: the field is there, and the filter finds it.
+        $drafts->createBlank(new DraftInput(customer: new CustomerSnapshot('Offer Buyer', new PostalAddress('ES', 'Calle 1', null, '28001', 'Madrid'), new TaxId('B12345674', 'ES')), seriesKey: 'offer', lines: [new DraftLineInput('A', 10_000, 100, 210_000)], type: DocumentType::Proforma));
+        self::assertSame(['offer'], $this->seriesOffered($this->page($b, '/invoices')));
+        self::assertStringContainsString('Offer Buyer', $this->page($b, '/invoices?series_key[]=offer')->text());
+        // An invoice and its rectifying invoice, in a series of its own.
+        $this->issuer();
+        $id = $drafts->createBlank(new DraftInput(customer: new CustomerSnapshot('Shop Buyer', new PostalAddress('ES', 'Calle 1', null, '28001', 'Madrid'), new TaxId('B12345674', 'ES')), seriesKey: 'shop', lines: [new DraftLineInput('A', 10_000, 100, 210_000)]));
+        $this->service($this->c, InvoiceIssuerServiceInterface::class)->issue($id, $this->version($id));
+        $rectification = $this->service($this->c, RectificationServiceInterface::class);
+        $rectification->createDraft(new InvoiceId($id), new RectificationInput(RectificationKind::Differences, RectificationCause::R1, 'credit', [new DraftLineInput('Discount', 10_000, -10, 210_000)]));
+        $page = $this->page($b, '/invoices');
+        self::assertSame(['credit', 'offer', 'shop'], $this->seriesOffered($page));
+        self::assertStringContainsString('Credit notes (credit)', $page->text());
+        self::assertStringContainsString('Shop (shop)', $page->text());
+        self::assertStringNotContainsString('Offer Buyer', $this->page($b, '/invoices?series_key[]=credit')->filter('[data-testid="invoice-list"]')->text());
+        // The other callers of seriesInUse() still get the series of one type.
+        self::assertSame(['shop'], array_map(static fn (SeriesUsage $usage): string => $usage->seriesKey, $this->service($this->c, InvoiceReaderInterface::class)->seriesInUse()));
+        // Nothing of it for who may not see the invoices.
+        $this->state($this->c)->grants['view'] = false;
+        $b->request('GET', '/invoices');
+        self::assertSame(404, $b->getResponse()->getStatusCode());
     }
 
     public function testSeriesFilter(): void
@@ -232,7 +337,7 @@ final class InvoiceFiltersTest extends UiTestCase
         $page = $this->page($b, '/invoices?' . http_build_query(['series_key' => $keys]));
         self::assertStringContainsString('At most 50 series.', implode(' ', $this->errors($page, 'series_key', 'inside')));
         self::assertStringNotContainsString('F2026-00001', $page->filter('[data-testid="invoice-list"]')->text());
-        self::assertSame([], array_diff($keys, $page->filter('input[name="series_key[]"]')->each(static fn (Crawler $i): string => (string) $i->attr('value'))));
+        self::assertSame([], array_diff($keys, $this->seriesOffered($page)));
     }
 
     public function testAnUnreadableValueStillNeedsThePermission(): void
@@ -279,6 +384,14 @@ final class InvoiceFiltersTest extends UiTestCase
     private function more(Crawler $page): Crawler
     {
         return $page->filter('details[data-nowo-ui-filters-more]');
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function seriesOffered(Crawler $page): array
+    {
+        return $page->filter('input[name="series_key[]"]')->each(static fn (Crawler $i): string => (string) $i->attr('value'));
     }
 
     /**

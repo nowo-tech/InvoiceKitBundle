@@ -5,6 +5,9 @@ framework:
   csrf_protection: true
   session: true
   default_locale: en
+  # The invoice pages in the language of the browser, one of the kit's 7.
+  enabled_locales: ['en', 'es', 'it', 'fr', 'pt', 'de', 'nl']
+  set_locale_from_accept_language: true
   translator:
     default_path: '%kernel.project_dir%/translations'
     fallbacks: ['en']

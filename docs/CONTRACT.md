@@ -593,8 +593,9 @@ static English; no id, name or amount in an error.
 
 ## 16. UI routes
 
-The list filters come from the URL: one that cannot be read (a date that is not one, a value no longer offered) shows its
-error and no rows, never a wider list; an unknown sort, direction or page size keeps the default.
+The list filters come from the URL: each one that cannot be read (a date that is not exactly a real `YYYY-MM-DD`, a value
+no longer offered) shows its error, and the list no rows, never a wider list; an unknown sort, direction or page size
+shows its error and keeps the default. The series filter offers the keys in use of every document type.
 
 Two loaders (with `ui.enabled`), each mounted by the host where it wants: `nowo_invoice_kit_ui` (the invoices) and
 `nowo_invoice_kit_settings_ui` (the settings page; no routes with `ui.settings_page: false`). UiKit pages, FormKit

@@ -82,7 +82,10 @@ use function is_array;
 use function is_int;
 use function is_numeric;
 use function is_string;
+use function ksort;
+use function mb_strlen;
 use function preg_match;
+use function strtoupper;
 use function trim;
 
 /**
@@ -119,13 +122,14 @@ final readonly class InvoiceController
      */
     public function list(Request $request): Response
     {
-        $series = [];
-        foreach ($this->reader->seriesInUse() as $usage) {
-            $series[$usage->seriesLabel . ' (' . $usage->seriesKey . ')'] = $usage->seriesKey;
+        $series = $this->seriesInUse();
+        $asked  = $request->query->all();
+        if (in_array($asked['series_key'] ?? '', ['', ['']], true)) {
+            unset($asked['series_key']); // empty is no filter, like the other parameters
         }
-        $form = $this->ui->form(InvoiceFilterType::class, ['sort' => 'created_at', 'direction' => 'desc', 'per_page' => 25], ['series' => $series, 'with_series' => $series !== [] || $request->query->has('series_key')], '');
-        if ($request->query->count() > 0) {
-            $form->submit($request->query->all(), false);
+        $form = $this->ui->form(InvoiceFilterType::class, InvoiceFilterType::ORDER, ['series' => $series, 'with_series' => $series !== [] || isset($asked['series_key'])], '');
+        if ($asked !== []) {
+            $form->submit($asked, false);
         }
         $filter = $this->filter($form);
         $query  = $this->query($form, $filter ?? new InvoiceFilter(), (int) ($request->query->get('page') ?? 1));
@@ -156,7 +160,7 @@ final readonly class InvoiceController
             $rows,
             $form->createView(),
             fn (mixed $row): array => [Action::view($this->ui->url('nowo_invoice_kit_show', ['id' => is_array($row) && is_string($row['id'] ?? null) ? $row['id'] : '']), UiSupport::label('list.open'))], // @igor-ignore - per-row factory called during the render; keeps nothing
-            Pagination::fromTotal($result->total, $query->page, $query->perPage, InvoiceListQuery::PER_PAGE, 25, 'nowo_invoice_kit_list', $request->query->all()),
+            Pagination::fromTotal($result->total, $query->page, $query->perPage, InvoiceListQuery::PER_PAGE, 25, 'nowo_invoice_kit_list', $asked),
             $filter instanceof InvoiceFilter ? new EmptyState(UiSupport::label('list.empty'), UiSupport::label('list.empty_hint'), $create) : new EmptyState(UiSupport::label('list.invalid'), UiSupport::label('list.invalid_hint')),
             $this->ui->url('nowo_invoice_kit_list'),
             $query->sort,
@@ -171,9 +175,7 @@ final readonly class InvoiceController
                 new FilterField('currency', UiSupport::label('list.filter.currency_placeholder'), more: true),
                 new FilterField('sort', more: true),
                 new FilterField('direction', more: true),
-                // The class gives the actions two columns of the grid with the labels above (UiKit: "2 with header actions in
-                // the filter row"): beside the rows per page, the text of Filter and Clear is cut in one.
-                new FilterField('per_page', rowClass: 'nowo-ui-filters__header-actions', pager: true),
+                new FilterField('per_page', pager: true),
             ],
             filtersMoreOpen: $this->foldedFilterActive($form),
         );
@@ -740,48 +742,48 @@ final readonly class InvoiceController
     }
 
     /**
-     * The filter of the form; null when a value that would narrow the list is not valid (its field has the error).
+     * The filter of the form; null when a value that would narrow the list is not valid. Every field that is not valid
+     * has its error, not only the first one.
      *
      * @param FormInterface<mixed> $form
      */
     private function filter(FormInterface $form): ?InvoiceFilter
     {
+        $data   = $this->data($form);
+        $series = is_array($data['series_key'] ?? null) ? array_values(array_filter($data['series_key'], is_string(...))) : [];
+        $code   = $this->optional($data, 'currency');
+        $text   = $this->optional($data, 'q');
+        if ($code !== null && preg_match('/\A[A-Za-z]{3}\z/', $code) !== 1) {
+            $form->get('currency')->addError(new FormError($this->ui->trans('error.currency')));
+        }
+        if (count($series) > InvoiceFilter::MAX_SERIES) {
+            $form->get('series_key')->addError(new FormError($this->ui->trans('list.filter.series_too_many')));
+        }
+        if ($text !== null && mb_strlen($text) > 100) {
+            $form->get('q')->addError(new FormError($this->ui->trans('list.filter.q_too_long')));
+        }
         foreach (['q', 'type', 'lifecycle', 'payment', 'from', 'to', 'delivery', 'series_key', 'currency'] as $name) {
             if ($form->has($name) && $form->get($name)->getErrors(true)->count() > 0) {
                 return null;
             }
         }
-        $data   = $this->data($form);
-        $series = is_array($data['series_key'] ?? null) ? array_values(array_filter($data['series_key'], is_string(...))) : [];
-        $code   = $this->optional($data, 'currency');
-        if ($code !== null && preg_match('/\A[A-Za-z]{3}\z/', $code) !== 1) {
-            $form->get('currency')->addError(new FormError($this->ui->trans('error.currency')));
-
-            return null;
-        }
         $from = $this->optional($data, 'from');
         $to   = $this->optional($data, 'to');
-        try {
-            return new InvoiceFilter(
-                $this->enums(DocumentType::class, $data['type'] ?? null),
-                $this->enums(Lifecycle::class, $data['lifecycle'] ?? null),
-                $this->enums(DeliveryStatus::class, $data['delivery'] ?? null),
-                $this->enums(PaymentStatus::class, $data['payment'] ?? null),
-                null,
-                null,
-                $series,
-                $from !== null ? new DateImmutable($from) : null,
-                $to !== null ? new DateImmutable($to) : null,
-                $code,
-                null,
-                $this->optional($data, 'q'),
-            );
-        } catch (InvalidArgumentException) {
-            $tooMany = count($series) > InvoiceFilter::MAX_SERIES;
-            $form->get($tooMany ? 'series_key' : 'q')->addError(new FormError($this->ui->trans($tooMany ? 'list.filter.series_too_many' : 'list.filter.q_too_long')));
 
-            return null;
-        }
+        return new InvoiceFilter(
+            $this->enums(DocumentType::class, $data['type'] ?? null),
+            $this->enums(Lifecycle::class, $data['lifecycle'] ?? null),
+            $this->enums(DeliveryStatus::class, $data['delivery'] ?? null),
+            $this->enums(PaymentStatus::class, $data['payment'] ?? null),
+            null,
+            null,
+            $series,
+            $from !== null ? new DateImmutable($from) : null,
+            $to !== null ? new DateImmutable($to) : null,
+            $code !== null ? strtoupper($code) : null,
+            null,
+            $text,
+        );
     }
 
     /**
@@ -792,9 +794,9 @@ final readonly class InvoiceController
     private function query(FormInterface $form, InvoiceFilter $filter, int $page): InvoiceListQuery
     {
         $data      = $this->data($form);
-        $sort      = is_string($data['sort'] ?? null) ? $data['sort'] : 'created_at';
-        $direction = ($data['direction'] ?? null) === 'asc' ? 'asc' : 'desc';
-        $perPage   = is_int($data['per_page'] ?? null) ? $data['per_page'] : 25;
+        $sort      = is_string($data['sort'] ?? null) ? $data['sort'] : InvoiceFilterType::ORDER['sort'];
+        $direction = ($data['direction'] ?? null) === 'asc' ? 'asc' : InvoiceFilterType::ORDER['direction'];
+        $perPage   = is_int($data['per_page'] ?? null) ? $data['per_page'] : InvoiceFilterType::ORDER['per_page'];
 
         return new InvoiceListQuery($filter, $sort, $direction, $page >= 1 && $page <= 10_000 ? $page : 1, $perPage);
     }
@@ -813,6 +815,29 @@ final readonly class InvoiceController
         $case = is_string($value) ? $enum::tryFrom($value) : null;
 
         return $case === null ? [] : [$case];
+    }
+
+    /**
+     * The choices of the series filter (label => key): every series with documents of any type, since the list shows them
+     * all. A key that several types share is one choice, with the label of the first type.
+     *
+     * @return array<string, string>
+     */
+    private function seriesInUse(): array
+    {
+        $labels = [];
+        foreach (DocumentType::cases() as $type) {
+            foreach ($this->reader->seriesInUse($type) as $usage) {
+                $labels[$usage->seriesKey] ??= $usage->seriesLabel;
+            }
+        }
+        ksort($labels);
+        $choices = [];
+        foreach ($labels as $key => $label) {
+            $choices[$label . ' (' . $key . ')'] = $key;
+        }
+
+        return $choices;
     }
 
     /**

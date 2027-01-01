@@ -18,7 +18,7 @@
 
 Patch: the filters of the invoice list. No schema, configuration, API or PHP contract change.
 
-1. **Dependency.** `nowo-tech/ui-kit-bundle` ^2.96. Run `assets:install` (or your deploy's equivalent): its stylesheet
+1. **Dependency.** `nowo-tech/ui-kit-bundle` ^2.96.1. Run `assets:install` (or your deploy's equivalent): its stylesheet
    changed and it has a new script.
 2. **What changes on screen**, whatever your host says: a text of its own for each filter, date fields for *From* and
    *To*, "25 per page" next to Filter and Clear, check boxes for the series, and delivery, series, currency, sort and
@@ -26,9 +26,10 @@ Patch: the filters of the invoice list. No schema, configuration, API or PHP con
 3. **Names inside the fields** (optional): the list follows `nowo_ui_kit.theme.pages.list.filters.names`. With `inside`
    no label shows above a field and the series are one line that opens a list; the default, `above`, keeps the labels.
 4. **Links and bookmarks** keep working: same parameters, same `YYYY-MM-DD`. A link with a value that cannot be read (a
-   date that is not one, a series no longer in use, a currency that is not three letters) now shows the error of that
-   field and no rows; before, that filter was dropped and the list was wider than the link asked for. An unknown sort,
-   order or page size shows its error and the list keeps its default.
+   date that is not exactly a real `YYYY-MM-DD`, a series no longer in use, a currency that is not three letters) now
+   shows the error of that field and no rows; before, that filter was dropped and the list was wider than the link asked
+   for. An unknown sort, order or page size shows its error and the list keeps its default. The series filter offers the
+   series of rectifying invoices and pro-formas too, and `currency=eur` is `EUR`.
 5. **If you use these pieces**: `InvoiceFilterType` has the new option `with_series` (default `false`: no series field),
    and the message `list.filter.any` is now `any_type`, `any_lifecycle`, `any_delivery` and `any_payment`. Tests that
    select `select[name="series_key[]"]` need `input[name="series_key[]"]`.
